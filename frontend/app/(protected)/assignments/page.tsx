@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useAssignments } from "@/hooks/useAssignments";
+import { HotelFilter, hotelFilterFor } from "@/components/filters/HotelFilter";
 import { useHotel, useUsersByIds } from "@/hooks/useHotels";
 import { useWorkRequest } from "@/hooks/useWorkRequests";
 import { AssignmentStatusBadge } from "@/components/assignments/AssignmentStatusBadge";
@@ -90,6 +91,15 @@ export default function AssignmentsPage() {
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [page, setPage] = useState(1);
+  // Hotel filter: local state like this page's other filters (none live in
+  // the URL). Changing it goes back to page 1 -- staying on page 4 of the old
+  // result set shows an empty table for a hotel that does have rows. The id
+  // rides in the query object, which is the SWR key, so it refetches.
+  const [hotelId, setHotelId] = useState("");
+  const onHotelChange = (next: string) => {
+    setHotelId(next);
+    setPage(1);
+  };
 
   // Debounced, and searched on the SERVER (owner decision, 2026-08-30). This
   // list is paginated, so filtering the page the browser happens to hold would
@@ -106,6 +116,7 @@ export default function AssignmentsPage() {
   }, [query]);
 
   const { assignments, isLoading, error, hasNext } = useAssignments({
+    hotel_id: hotelFilterFor(hotelId),
     status: status || undefined,
     q: debounced || undefined,
     page,
@@ -147,6 +158,11 @@ export default function AssignmentsPage() {
             options={STATUS_FILTERS}
           />
         </div>
+        <HotelFilter
+          className="w-full sm:w-64"
+          value={hotelId}
+          onChange={onHotelChange}
+        />
       </div>
 
       <Card>
@@ -182,7 +198,7 @@ export default function AssignmentsPage() {
                           // only untranslated strings on this page.)
                           debounced
                             ? t("assignments.searchNoMatch")
-                            : status
+                            : status || hotelId
                               ? t("assignments.filterNoMatch")
                               : t("assignments.noneYet")
                         }

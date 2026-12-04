@@ -20,9 +20,13 @@ import {
   Spacing,
   ThemedView,
   api,
+  scopeOf,
+  useAuthStore,
 } from '@hotel-crm/mobile-shared';
 
 import { BackLink } from '@/components/BackLink';
+import { HotelPicker } from '@/components/HotelPicker';
+import { hotelFilterFor } from '@/lib/hotel-filter';
 import { workRequestStatusLabel } from '@/lib/assignment-format';
 
 const STATUSES = ['DRAFT', 'OPEN', 'PARTIALLY_FILLED', 'FILLED', 'CANCELLED', 'EXPIRED'] as const;
@@ -45,10 +49,14 @@ export default function Requests() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [kind, setKind] = useState<'all' | 'broadcast' | 'standard'>('all');
+  const [hotelId, setHotelId] = useState<string | null>(null);
+  const scope = scopeOf(useAuthStore((s) => s.user));
+  const hotel = hotelFilterFor(hotelId);
 
-  const { data, error, isLoading, mutate } = useSWR(['work-requests', status, kind], () =>
+  const { data, error, isLoading, mutate } = useSWR(['work-requests', status, kind, hotel], () =>
     api.workRequests.list({
       status: status ?? undefined,
+      hotelId: hotel,
       is_broadcast: kind === 'all' ? undefined : kind === 'broadcast',
     })
   );
@@ -79,7 +87,7 @@ export default function Requests() {
           <ScreenHeader title={t('nav.requests')} subtitle={t('requests.pageDescription')} />
           <View style={styles.bar}>
             <FilterBar
-              activeCount={(status ? 1 : 0) + (kind === 'all' ? 0 : 1)}
+              activeCount={(status ? 1 : 0) + (kind === 'all' ? 0 : 1) + (hotel ? 1 : 0)}
               onPress={() => setFiltersOpen(true)}
             />
             <Button
@@ -136,11 +144,12 @@ export default function Requests() {
               <Button
                 label={t('common.reset')}
                 variant="ghost"
-                disabled={status === null && kind === 'all'}
+                disabled={status === null && kind === 'all' && !hotel}
                 style={styles.sheetAction}
                 onPress={() => {
                   setStatus(null);
                   setKind('all');
+                  setHotelId(null);
                 }}
               />
               <Button
@@ -151,6 +160,13 @@ export default function Requests() {
             </View>
           }
         >
+          <HotelPicker
+            scope={scope}
+            value={hotelId}
+            onChange={setHotelId}
+            label={t('fields.hotel')}
+            allLabel={t('filters.allHotels')}
+          />
           <SelectSheet
             label={t('fields.status')}
             value={status}

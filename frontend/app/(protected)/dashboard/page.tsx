@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useDashboardStats, useLeaderboard } from "@/hooks/useAnalytics";
+import { HotelFilter, hotelFilterFor } from "@/components/filters/HotelFilter";
 import { RoleGate, StaffingWriteGate } from "@/components/auth/RoleGate";
 import { LeaderboardTable } from "@/components/analytics/LeaderboardTable";
 import { MyStatsCard } from "@/components/analytics/MyStatsCard";
@@ -29,9 +31,14 @@ import { useDirectionalArrow } from "@/components/ui/BackLink";
 function ManagerOverview() {
   const { t } = useTranslation();
   const forwardArrow = useDirectionalArrow("forward");
-  const { data: stats, isLoading, error } = useDashboardStats();
+  // Local state, like /analytics: no dashboard filter lives in the URL. The
+  // hotel id is part of both SWR keys (["analytics-stats", id]), so changing
+  // it refetches; the dashboard has no pagination to reset.
+  const [hotelId, setHotelId] = useState("");
+  const scope = hotelFilterFor(hotelId);
+  const { data: stats, isLoading, error } = useDashboardStats(scope);
   const { entries, isLoading: leaderboardLoading, error: leaderboardError } =
-    useLeaderboard();
+    useLeaderboard(scope);
 
   return (
     <div className="space-y-4">
@@ -46,6 +53,7 @@ function ManagerOverview() {
           {t("analytics.viewAnalytics")} {forwardArrow}
         </TextLink>
       </div>
+      <HotelFilter value={hotelId} onChange={setHotelId} />
 
       {error ? (
         <Card>

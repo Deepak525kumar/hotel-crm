@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useBroadcasts } from "@/hooks/useWorkRequests";
+import { HotelFilter, hotelFilterFor } from "@/components/filters/HotelFilter";
 import { skillSlotLabel } from "@/lib/skills";
 import { JobDispatchPhase2WriteGate } from "@/components/auth/RoleGate";
 import { WorkRequestStatusBadge } from "@/components/work-requests/StatusBadge";
@@ -58,9 +59,19 @@ function BroadcastRow({ broadcast: wr }: { broadcast: WorkRequest }) {
 export default function BroadcastsPage() {
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
+  // Hotel filter: local state like this page's other filters (none live in
+  // the URL). Changing it goes back to page 1 -- staying on page 4 of the old
+  // result set shows an empty table for a hotel that does have rows. The id
+  // rides in the query object, which is the SWR key, so it refetches.
+  const [hotelId, setHotelId] = useState("");
+  const onHotelChange = (next: string) => {
+    setHotelId(next);
+    setPage(1);
+  };
   const role = useAuthStore((s) => s.user?.role);
 
   const { broadcasts, isLoading, error, hasNext } = useBroadcasts({
+    hotel_id: hotelFilterFor(hotelId),
     page,
     per_page: PER_PAGE,
     // Staff-side callers (worker AND checker -- the two roles a broadcast can
@@ -84,6 +95,14 @@ export default function BroadcastsPage() {
             </Link>
           </JobDispatchPhase2WriteGate>
         }
+      />
+
+      {/* No wrapper: HotelFilter renders null for a hotel manager, and an
+          empty row would still take a space-y-6 gap above the table. */}
+      <HotelFilter
+        className="w-full sm:w-64"
+        value={hotelId}
+        onChange={onHotelChange}
       />
 
       <Card>

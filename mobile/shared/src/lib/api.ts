@@ -594,9 +594,19 @@ export const api = {
      * complaint, so every caller silently got the default page size and a
      * "show me 50" control did nothing at all.
      */
-    list: (params?: { status?: string; page?: number; per_page?: number; is_broadcast?: boolean }) => {
+    list: (params?: {
+      status?: string;
+      page?: number;
+      per_page?: number;
+      is_broadcast?: boolean;
+      hotelId?: string;
+    }) => {
       const qs = new URLSearchParams();
       if (params?.status) qs.set('status', params.status);
+      // ListWorkRequestsQuerySchema already takes hotel_id; for a manager or
+      // RM the service ANDs it with their own scope, so an out-of-group id
+      // yields nothing rather than another group's rows.
+      if (params?.hotelId) qs.set('hotel_id', params.hotelId);
       if (params?.page) qs.set('page', String(params.page));
       if (params?.per_page) qs.set('per_page', String(params.per_page));
       // The backend accepts only the literal strings "true"/"false".

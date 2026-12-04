@@ -25,9 +25,13 @@ import {
   translateApiError,
   useTheme,
   useToast,
+  scopeOf,
+  useAuthStore,
 } from '@hotel-crm/mobile-shared';
 
 import { AddPlacementSheet } from '@/components/AddPlacementSheet';
+import { HotelPicker } from '@/components/HotelPicker';
+import { hotelFilterFor } from '@/lib/hotel-filter';
 import { assignmentStatusLabel, assignmentTone } from '@/lib/assignment-format';
 import { MarkAbsenceSheet } from '@/components/MarkAbsenceSheet';
 import { NotificationBell } from '@/components/NotificationBell';
@@ -73,6 +77,9 @@ export default function Calendar() {
   const [adding, setAdding] = useState(false);
   const [markingAbsence, setMarkingAbsence] = useState(false);
   const [summaryFor, setSummaryFor] = useState<string | null>(null);
+  const [hotelId, setHotelId] = useState<string | null>(null);
+  const scope = scopeOf(useAuthStore((s) => s.user));
+  const hotel = hotelFilterFor(hotelId);
 
   /**
    * The day's STORED summary, loaded before the editor opens.
@@ -99,9 +106,15 @@ export default function Calendar() {
     return { from: grid[0], to: grid[grid.length - 1] };
   }, [day]);
 
-  const placements = useSWR(['calendar-entries', range.from, range.to], () =>
-    api.assignments.calendarEntries({ from: range.from, to: range.to })
+  const placements = useSWR(['calendar-entries', range.from, range.to, hotel], () =>
+    api.assignments.calendarEntries({ from: range.from, to: range.to, hotelId: hotel })
   );
+  // Deliberately NOT narrowed by the hotel picker. A team absence carries a
+  // worker and a day but no hotel, and GET /calendar/absences takes no
+  // hotel_id; inferring one from "has a placement there this month" would
+  // hide someone off sick from the very hotel they were due at, because the
+  // absence is often why the placement is missing. The warning dots and the
+  // day's absence list therefore stay at the caller's full scope.
   const absences = useSWR(['absences', range.from, range.to], () =>
     api.calendar.teamAbsences({ from: range.from, to: range.to })
   );
@@ -187,6 +200,7 @@ export default function Calendar() {
         >
           <View style={styles.header}>
             <ScreenHeader title={t('nav.calendar')} action={<NotificationBell />} />
+            <HotelPicker scope={scope} value={hotelId} onChange={setHotelId} />
           </View>
 
           <ExpandableCalendar

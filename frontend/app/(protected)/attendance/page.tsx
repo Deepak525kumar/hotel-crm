@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useAttendance } from "@/hooks/useAttendance";
+import { HotelFilter, hotelFilterFor } from "@/components/filters/HotelFilter";
 import { useUsersByIds } from "@/hooks/useHotels";
 import { AttendanceStatusBadge } from "@/components/attendance/AttendanceStatusBadge";
 import { VerificationBadge } from "@/components/attendance/VerificationBadge";
@@ -72,8 +73,18 @@ export default function AttendancePage() {
   const [status, setStatus] = useState<AttendanceStatus | "">("");
   const [verified, setVerified] = useState<"" | "true" | "false">("");
   const [page, setPage] = useState(1);
+  // Hotel filter: local state like this page's other filters (none live in
+  // the URL). Changing it goes back to page 1 -- staying on page 4 of the old
+  // result set shows an empty table for a hotel that does have rows. The id
+  // rides in the query object, which is the SWR key, so it refetches.
+  const [hotelId, setHotelId] = useState("");
+  const onHotelChange = (next: string) => {
+    setHotelId(next);
+    setPage(1);
+  };
 
   const { records, isLoading, error, hasNext } = useAttendance({
+    hotel_id: hotelFilterFor(hotelId),
     status: status || undefined,
     is_verified: verified === "" ? undefined : verified === "true",
     page,
@@ -116,6 +127,11 @@ export default function AttendancePage() {
             options={VERIFIED_FILTERS}
           />
         </div>
+        <HotelFilter
+          className="w-full sm:w-64"
+          value={hotelId}
+          onChange={onHotelChange}
+        />
       </div>
 
       <Card>
@@ -144,7 +160,7 @@ export default function AttendancePage() {
                       <EmptyState
                         title={t("attendance.noneFound")}
                         description={
-                          status || verified
+                          status || verified || hotelId
                             ? "Try adjusting your filters."
                             : "Records appear once workers check in to their shifts."
                         }
