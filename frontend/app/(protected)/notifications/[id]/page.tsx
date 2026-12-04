@@ -61,7 +61,7 @@ const DATA_KEY_LABELS: Record<string, string> = {
   assignment_id: "Assignment",
   previous_assignment_id: "Previous assignment",
   work_request_id: "Work request",
-  job_request_id: "Broadcast",
+  job_request_id: "Job request",
   request_id: "Request",
   attendance_id: "Attendance record",
   worker_id: "Worker",

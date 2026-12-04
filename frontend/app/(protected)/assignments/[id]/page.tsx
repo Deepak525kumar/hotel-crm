@@ -379,7 +379,7 @@ export default function AssignmentDetailPage() {
                     {t("assignments.directRequestLegacy")}
                   </TextLink>
                 ) : (
-                  <span className="text-gray-500">Calendar Placement (Direct Schedule)</span>
+                  <span className="text-gray-500">Calendar Plan Placement (Direct Schedule)</span>
                 )
               }
             />

@@ -61,7 +61,7 @@ function AssignmentRow({ assignment: a }: { assignment: Assignment }) {
       <TD>
         {a.job_request_id ? (
           <TextLink href={`/requests/broadcasts/${a.job_request_id}`}>
-            {workRequest?.position ?? "Broadcast"}
+            {workRequest?.position ?? "Job request"}
           </TextLink>
         ) : a.work_request_id ? (
           <TextLink href={`/requests/${a.work_request_id}`}>
