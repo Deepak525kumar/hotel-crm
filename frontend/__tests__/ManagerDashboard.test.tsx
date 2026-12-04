@@ -222,7 +222,7 @@ describe("Today: the day's shape, by name", () => {
     render(<ManagerTomorrow today={DAY} />);
     expect(screen.getByText("Tom")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    expect(screen.queryByText("Raise broadcast")).not.toBeInTheDocument();
+    expect(screen.queryByText("Raise job request")).not.toBeInTheDocument();
   });
 });
 
@@ -280,7 +280,7 @@ describe("Actions", () => {
     );
     expect(screen.getByRole("button", { name: "Verify: Ana" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Mark fulfilled/ })).toBeInTheDocument();
-    expect(screen.getByText("Raise broadcast")).toBeInTheDocument();
+    expect(screen.getByText("Raise job request")).toBeInTheDocument();
     expect(screen.getByText("Place worker")).toBeInTheDocument();
   });
 
@@ -302,7 +302,7 @@ describe("Actions", () => {
       </>,
     );
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    expect(screen.queryByText("Raise broadcast")).not.toBeInTheDocument();
+    expect(screen.queryByText("Raise job request")).not.toBeInTheDocument();
     expect(screen.queryByText("Place worker")).not.toBeInTheDocument();
   });
 
@@ -316,7 +316,7 @@ describe("Actions", () => {
       available: false,
     });
     render(<ManagerToday today={DAY} />);
-    expect(screen.queryByText("Raise broadcast")).not.toBeInTheDocument();
+    expect(screen.queryByText("Raise job request")).not.toBeInTheDocument();
     expect(screen.queryByText("Place worker")).not.toBeInTheDocument();
   });
 });
@@ -327,7 +327,7 @@ describe("Fill the gaps", () => {
       ok([asg({ hotel_id: "h7", status: "NO_SHOW", shift_start_time: "06:00", shift_end_time: "14:30" })]),
     );
     render(<ManagerToday today={DAY} />);
-    expect(screen.getByText("Raise broadcast")).toHaveAttribute(
+    expect(screen.getByText("Raise job request")).toHaveAttribute(
       "href",
       "/requests/broadcasts/new?hotel_id=h7&shift_date=2026-12-04&shift_start_time=06%3A00&shift_end_time=14%3A30&headcount=1",
     );
