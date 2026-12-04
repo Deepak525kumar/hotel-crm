@@ -62,8 +62,10 @@ permissions:
 # matches across the push-triggered and pull_request-triggered run of the
 # same branch/commit, letting GitHub cancel the redundant one instead of
 # running the full Postgres + forward/rollback/recovery harness twice.
+# 2026-12-04: `ref_name`, not `ref` -- `ref` is `refs/heads/x` while
+# `head_ref` is `x`, so the two never shared a group (see ci.yml).
 concurrency:
-  group: migration-harness-${{ github.head_ref || github.ref }}
+  group: migration-harness-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
