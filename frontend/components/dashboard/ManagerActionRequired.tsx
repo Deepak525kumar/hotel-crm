@@ -75,7 +75,7 @@ function PayslipRow({ request, name }: { request: PayslipRequest; name: string }
  * teaches people to stop reading it (mobile manager-app home, band 2).
  *
  * The attendance, review-queue and job-request reads use the same SWR keys as
- * ManagerToday, ReviewQueueTable and ManagerOpenJobRequests, so this card adds
+ * ManagerToday, ReviewQueueTable and ManagerWeek, so this card adds
  * no requests of its own for them.
  */
 export function ManagerActionRequired({ today }: { today?: string }) {

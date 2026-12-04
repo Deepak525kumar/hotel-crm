@@ -7,8 +7,8 @@ import { canAct, placeWorkerHref, raiseJobHref } from "@/lib/dashboard";
 import { TextLink } from "@/components/ui";
 
 /**
- * "Raise job request" and "Place a worker" for one gap -- a no-show today or
- * an unfilled request this week. Both are LINKS to the existing forms with
+ * "Raise job request" and "Place a worker" for one gap -- a no-show or
+ * absence on today's roster. Both are LINKS to the existing forms with
  * the gap prefilled, not forks of those forms: the raise form carries the
  * skill-line and target-role rules, and the placement form the eligible-worker
  * picker, and a second copy of either would drift.

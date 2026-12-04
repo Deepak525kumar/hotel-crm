@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useAssignmentsInRange } from "@/hooks/useAssignments";
 import { useAttendance } from "@/hooks/useAttendance";
 import { useAbsencesInRange } from "@/hooks/useCalendar";
 import { useUserDirectory } from "@/hooks/useUsers";
@@ -11,6 +10,7 @@ import { todayKeyInCalendarTimezone } from "@/lib/calendar";
 import { absenceNames, buildHotelDays, canAct, nowHHmmInCalendarTimezone } from "@/lib/dashboard";
 import { Card, CardContent, CardHeader, CardTitle, Skeleton } from "@/components/ui";
 import { HotelDayList } from "./HotelDayList";
+import { useWeekAssignments } from "./useWeekAssignments";
 
 /** Re-evaluated each minute so a shift's start passing turns its row amber without a reload. */
 function useBerlinClock(): string {
@@ -46,15 +46,20 @@ export function ManagerToday({ today }: { today?: string }) {
   const day = useMemo(() => today ?? todayKeyInCalendarTimezone(), [today]);
   const now = useBerlinClock();
 
-  const assignments = useAssignmentsInRange({ from: day, to: day });
+  const assignments = useWeekAssignments(day);
   const attendance = useAttendance({ from: day, to: day, per_page: 100 });
   const absences = useAbsencesInRange({ from: day, to: day });
   const directory = useUserDirectory(canAct(user, "users:read"));
 
   const dir = directory.data;
   const days = useMemo(
-    () => buildHotelDays(assignments.data ?? [], attendance.records, dir, now),
-    [assignments.data, attendance.records, dir, now],
+    () => buildHotelDays(
+        (assignments.data ?? []).filter((a) => a.day === day),
+        attendance.records,
+        dir,
+        now,
+      ),
+    [assignments.data, attendance.records, dir, now, day],
   );
   const off = useMemo(() => absenceNames(absences.data ?? [], dir ?? new Map()), [absences.data, dir]);
 

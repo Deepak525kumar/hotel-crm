@@ -1304,11 +1304,11 @@
     "needsMe": "Needs your attention",
     "attendanceToVerify": "Attendance to verify today",
     "openJobRequests": "Open job requests",
-    "unfilledThisWeek": "Unfilled this week",
-    "noOpenJobRequests": "No unfilled job requests coming up.",
-    "filledOf": "{{confirmed}}/{{needed}} filled",
     "review": "Review",
     "needsMeLoadFailed": "Some items couldn't be loaded, so this list may be incomplete.",
-    "actionFailed": "That didn't work. Please try again."
+    "actionFailed": "That didn't work. Please try again.",
+    "weekAtAGlance": "This week at a glance",
+    "weekLoadFailed": "Couldn't load this week's schedule.",
+    "unfilledCount": "{{count}} unfilled"
   }
 }

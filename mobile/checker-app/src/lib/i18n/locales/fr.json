@@ -1304,11 +1304,11 @@
     "needsMe": "Requiert votre attention",
     "attendanceToVerify": "Présences à vérifier aujourd'hui",
     "openJobRequests": "Demandes de mission ouvertes",
-    "unfilledThisWeek": "Non pourvues cette semaine",
-    "noOpenJobRequests": "Aucune demande de mission non pourvue à venir.",
-    "filledOf": "{{confirmed}}/{{needed}} pourvus",
     "review": "Examiner",
     "needsMeLoadFailed": "Certains éléments n'ont pas pu être chargés ; cette liste est peut-être incomplète.",
-    "actionFailed": "L'action a échoué. Veuillez réessayer."
+    "actionFailed": "L'action a échoué. Veuillez réessayer.",
+    "weekAtAGlance": "La semaine en un coup d'œil",
+    "weekLoadFailed": "Impossible de charger le planning de la semaine.",
+    "unfilledCount": "{{count}} non pourvu(s)"
   }
 }

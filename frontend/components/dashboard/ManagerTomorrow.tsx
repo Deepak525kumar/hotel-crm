@@ -2,11 +2,11 @@
 
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { useAssignmentsInRange } from "@/hooks/useAssignments";
 import { todayKeyInCalendarTimezone } from "@/lib/calendar";
 import { addDaysToKey, buildHotelDays } from "@/lib/dashboard";
 import { Card, CardContent, CardHeader, CardTitle, Skeleton } from "@/components/ui";
 import { HotelDayList } from "./HotelDayList";
+import { useWeekAssignments } from "./useWeekAssignments";
 
 /**
  * Band 4a: tomorrow's roster per hotel, names only. Read-only -- nobody can be
@@ -15,9 +15,10 @@ import { HotelDayList } from "./HotelDayList";
  */
 export function ManagerTomorrow({ today }: { today?: string }) {
   const { t } = useTranslation();
-  const day = useMemo(() => addDaysToKey(today ?? todayKeyInCalendarTimezone(), 1), [today]);
-  const { data, isLoading, error } = useAssignmentsInRange({ from: day, to: day });
-  const days = useMemo(() => buildHotelDays(data ?? [], []), [data]);
+  const base = useMemo(() => today ?? todayKeyInCalendarTimezone(), [today]);
+  const day = addDaysToKey(base, 1);
+  const { data, isLoading, error } = useWeekAssignments(base);
+  const days = useMemo(() => buildHotelDays((data ?? []).filter((a) => a.day === day), []), [data, day]);
 
   return (
     <Card className="min-w-0">

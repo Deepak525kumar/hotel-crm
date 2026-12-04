@@ -65,8 +65,8 @@ function NewBroadcastForm() {
   const { hotels, isLoading: hotelsLoading } = useHotelOptions();
 
   const searchParams = useSearchParams();
-  // Prefill from the dashboard's "Raise job request" link (a no-show today,
-  // or an unfilled request this week). Read once, as initial state only: the
+  // Prefill from the dashboard's "Raise job request" link on a no-show or
+  // absence in today's roster. Read once, as initial state only: the
   // form stays the single place a request is composed, and every field is
   // still editable and still validated here.
   const [form, setForm] = useState<FormState>(() => {

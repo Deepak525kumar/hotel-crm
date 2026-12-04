@@ -4,22 +4,22 @@ import useSWR, { mutate } from "swr";
 import { ManagerToday } from "@/components/dashboard/ManagerToday";
 import { ManagerTomorrow } from "@/components/dashboard/ManagerTomorrow";
 import { ManagerActionRequired } from "@/components/dashboard/ManagerActionRequired";
-import { ManagerOpenJobRequests } from "@/components/dashboard/ManagerOpenJobRequests";
+import { ManagerWeek } from "@/components/dashboard/ManagerWeek";
 import { useAssignmentsInRange } from "@/hooks/useAssignments";
 import { useAttendance } from "@/hooks/useAttendance";
 import { useAbsencesInRange } from "@/hooks/useCalendar";
 import { useUserDirectory } from "@/hooks/useUsers";
 import { useAllPayslipRequests } from "@/hooks/usePayslipRequests";
 import { useOpenBroadcasts } from "@/hooks/useWorkRequests";
-import { ApiError, attendanceApi, hrApi, workRequestsApi } from "@/lib/api";
+import { ApiError, attendanceApi, hrApi } from "@/lib/api";
 import {
-  addDaysToKey,
   buildHotelDays,
   placeWorkerHref,
   raiseJobHref,
   readPlacePrefill,
   readRaisePrefill,
-  upcomingOpenJobRequests,
+  buildWeekStrip,
+  weekKeys,
 } from "@/lib/dashboard";
 import { useAuthStore } from "@/stores/auth";
 import type { Assignment, Attendance, AuthUser, Role, UserSummary, WorkRequest } from "@/lib/types";
@@ -48,7 +48,6 @@ jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
   attendanceApi: { verify: jest.fn() },
   hrApi: { fulfilPayrollRequest: jest.fn() },
-  workRequestsApi: { manualCloseBroadcast: jest.fn() },
   employeesApi: { getReviewQueue: jest.fn() },
 }));
 jest.mock("swr", () => ({ __esModule: true, default: jest.fn(), mutate: jest.fn() }));
@@ -136,7 +135,6 @@ beforeEach(() => {
   m(useSWR).mockReturnValue(ok([]));
   m(attendanceApi.verify).mockResolvedValue({});
   m(hrApi.fulfilPayrollRequest).mockResolvedValue({});
-  m(workRequestsApi.manualCloseBroadcast).mockResolvedValue({});
 });
 
 /** Whether the action asked swr's global mutate to revalidate this key. */
@@ -192,10 +190,24 @@ describe("Today: the day's shape, by name", () => {
     } finally {
       jest.useRealTimers();
     }
-    expect(m(useAssignmentsInRange)).toHaveBeenCalledWith({ from: "2026-12-04", to: "2026-12-04" });
+    // One week-long read serves Today, Tomorrow and the week strip.
+    expect(m(useAssignmentsInRange)).toHaveBeenCalledWith({ from: "2026-12-04", to: "2026-12-10" });
+    expect(m(useAssignmentsInRange).mock.calls.every(([r]) => r.from === "2026-12-04")).toBe(true);
     expect(m(useAbsencesInRange)).toHaveBeenCalledWith({ from: "2026-12-04", to: "2026-12-04" });
     expect(m(useAttendance)).toHaveBeenCalledWith(expect.objectContaining({ from: "2026-12-04", to: "2026-12-04" }));
-    expect(m(useAssignmentsInRange)).toHaveBeenCalledWith({ from: "2026-12-05", to: "2026-12-05" });
+  });
+
+  it("slices today and tomorrow out of the shared week by day", () => {
+    m(useAssignmentsInRange).mockReturnValue(
+      ok([asg({ worker_name: "Today Tina" }), asg({ worker_name: "Tomorrow Tom", day: "2026-12-05" })]),
+    );
+    const { unmount } = render(<ManagerToday today={DAY} />);
+    expect(screen.getByText("Today Tina")).toBeInTheDocument();
+    expect(screen.queryByText("Tomorrow Tom")).not.toBeInTheDocument();
+    unmount();
+    render(<ManagerTomorrow today={DAY} />);
+    expect(screen.getByText("Tomorrow Tom")).toBeInTheDocument();
+    expect(screen.queryByText("Today Tina")).not.toBeInTheDocument();
   });
 
   it("keeps the names when attendance fails, and shows tomorrow without actions", () => {
@@ -206,7 +218,7 @@ describe("Today: the day's shape, by name", () => {
     expect(screen.getByRole("alert")).toBeInTheDocument();
     unmount();
 
-    m(useAssignmentsInRange).mockReturnValue(ok([asg({ worker_name: "Tom", status: "NO_SHOW" })]));
+    m(useAssignmentsInRange).mockReturnValue(ok([asg({ worker_name: "Tom", status: "NO_SHOW", day: "2026-12-05" })]));
     render(<ManagerTomorrow today={DAY} />);
     expect(screen.getByText("Tom")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
@@ -238,21 +250,6 @@ describe("Actions", () => {
     expect(revalidated(["payslip-requests-all", {}])).toBe(true);
   });
 
-  it("close asks first, then calls manualCloseBroadcast and revalidates job requests", async () => {
-    m(useOpenBroadcasts).mockReturnValue({
-      broadcasts: [job({ id: "jr-5", shift_date: DAY })],
-      isLoading: false,
-      available: true,
-    });
-    render(<ManagerOpenJobRequests today={DAY} />);
-    await userEvent.click(screen.getByRole("button", { name: /^Close broadcast: Adlon/ }));
-    expect(workRequestsApi.manualCloseBroadcast).not.toHaveBeenCalled();
-    const dialog = screen.getByRole("dialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Close broadcast" }));
-    expect(workRequestsApi.manualCloseBroadcast).toHaveBeenCalledWith("jr-5");
-    expect(revalidated(["work-requests-broadcasts", {}])).toBe(true);
-  });
-
   it("shows the server's error inline and re-enables the button when an action fails", async () => {
     m(attendanceApi.verify).mockRejectedValue(new ApiError(409, "CONFLICT", "Already verified"));
     const a = asg({ worker_name: "Ana" });
@@ -278,15 +275,13 @@ describe("Actions", () => {
     render(
       <>
         <ManagerToday today={DAY} />
-        <ManagerOpenJobRequests today={DAY} />
         <ManagerActionRequired today={DAY} />
       </>,
     );
     expect(screen.getByRole("button", { name: "Verify: Ana" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Close broadcast/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Mark fulfilled/ })).toBeInTheDocument();
-    expect(screen.getAllByText("Raise broadcast")).toHaveLength(2);
-    expect(screen.getAllByText("Place worker")).toHaveLength(2);
+    expect(screen.getByText("Raise broadcast")).toBeInTheDocument();
+    expect(screen.getByText("Place worker")).toBeInTheDocument();
   });
 
   it.each(["worker", "checker"] as Role[])("hides every action from %s (real ROLE_PERMISSIONS)", (role) => {
@@ -302,7 +297,7 @@ describe("Actions", () => {
     render(
       <>
         <ManagerToday today={DAY} />
-        <ManagerOpenJobRequests today={DAY} />
+        <ManagerWeek today={DAY} />
         <ManagerActionRequired today={DAY} />
       </>,
     );
@@ -364,16 +359,6 @@ describe("Fill the gaps", () => {
       headcount: undefined,
     });
   });
-
-  it("asks for the unfilled headcount when raising from an open request", () => {
-    m(useOpenBroadcasts).mockReturnValue({
-      broadcasts: [job({ shift_date: DAY, workers_needed: 4, workers_confirmed: 1 })],
-      isLoading: false,
-      available: true,
-    });
-    render(<ManagerOpenJobRequests today={DAY} />);
-    expect(screen.getByText("Raise broadcast").getAttribute("href")).toContain("headcount=3");
-  });
 });
 
 describe("Needs me", () => {
@@ -409,30 +394,79 @@ describe("Needs me", () => {
   });
 });
 
-describe("The week ahead", () => {
-  it("keeps seven Berlin days, soonest first, grouped by day", () => {
-    const list = [
-      job({ id: "d8", shift_date: "2026-12-11" }),
-      job({ id: "d7", shift_date: "2026-12-10" }),
-      job({ id: "past", shift_date: "2026-12-01" }),
-      job({ id: "filled", status: "FILLED", shift_date: DAY }),
-      job({ id: "pm", shift_date: DAY, shift_start_time: "14:00" }),
-      job({ id: "am", shift_date: DAY, shift_start_time: "06:00", status: "PARTIALLY_FILLED" }),
-    ];
-    const to = addDaysToKey(DAY, 6);
-    expect(to).toBe("2026-12-10");
-    expect(upcomingOpenJobRequests(list, DAY, to).map((r) => r.id)).toEqual(["am", "pm", "d7"]);
-    expect(addDaysToKey("2026-12-31", 1)).toBe("2027-01-01");
-    // Across the October DST change, still exactly one calendar day each.
-    expect(addDaysToKey("2026-10-24", 1)).toBe("2026-10-25");
-    expect(addDaysToKey("2026-10-25", 1)).toBe("2026-10-26");
+describe("This week at a glance", () => {
+  it("is today and the next six Berlin days, across month end and DST", () => {
+    expect(weekKeys(DAY)).toEqual([
+      "2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10",
+    ]);
+    expect(weekKeys("2026-12-29").slice(2, 5)).toEqual(["2026-12-31", "2027-01-01", "2027-01-02"]);
+    // 2026-10-25 is the October DST change in Berlin: still one row per day.
+    expect(weekKeys("2026-10-23")).toEqual([
+      "2026-10-23", "2026-10-24", "2026-10-25", "2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29",
+    ]);
+  });
 
-    m(useOpenBroadcasts).mockReturnValue({ broadcasts: list, isLoading: false, available: true });
-    render(<ManagerOpenJobRequests today={DAY} />);
-    const sections = screen.getAllByRole("region");
-    expect(sections).toHaveLength(2);
-    expect(within(sections[0]!).getByText("Today")).toBeInTheDocument();
-    expect(within(sections[0]!).getAllByText("Adlon")).toHaveLength(2);
-    expect(within(sections[1]!).getAllByText("Adlon")).toHaveLength(1);
+  it("counts per hotel and day, marks unfilled headcount and empty days", () => {
+    const days = weekKeys(DAY);
+    const rows = buildWeekStrip(
+      [
+        asg({}),
+        asg({}),
+        asg({ status: "CANCELLED" }),
+        asg({ day: "2026-12-06" }),
+        asg({ day: "2026-12-11" }), // outside the week
+        asg({ hotel_id: "h2", hotel: { id: "h2", name: "Bristol" } as Assignment["hotel"] }),
+      ],
+      [
+        job({ shift_date: "2026-12-05", workers_needed: 3, workers_confirmed: 1 }),
+        job({ shift_date: "2026-12-05", workers_needed: 1, workers_confirmed: 0 }),
+        job({ shift_date: "2026-12-06", status: "FILLED" }),
+        job({ shift_date: "2026-12-12" }),
+      ],
+      days,
+    );
+    expect(rows.map((r) => r.hotelName)).toEqual(["Adlon", "Bristol"]);
+    const adlon = rows[0]!.cells;
+    expect(adlon.map((c) => c.scheduled)).toEqual([2, 0, 1, 0, 0, 0, 0]);
+    expect(adlon[1]).toEqual({ day: "2026-12-05", scheduled: 0, unfilled: 3, empty: true });
+    expect(adlon[2]).toMatchObject({ unfilled: 0, empty: false });
+    // A hotel with no shifts all week is not seven "empty" days.
+    const quiet = buildWeekStrip([], [job({ hotel_id: "h3", shift_date: DAY })], days)[0]!;
+    expect(quiet.cells.every((c) => !c.empty)).toBe(true);
+    expect(quiet.cells[0]!.unfilled).toBe(2);
+  });
+
+  it("renders the strip with today's column marked, markers, links and totals", () => {
+    m(useAssignmentsInRange).mockReturnValue(
+      ok([asg({}), asg({ hotel_id: "h2", hotel: { id: "h2", name: "Bristol" } as Assignment["hotel"] })]),
+    );
+    m(useOpenBroadcasts).mockReturnValue({
+      broadcasts: [job({ shift_date: "2026-12-05", workers_needed: 2, workers_confirmed: 0 })],
+      isLoading: false,
+      available: true,
+    });
+    render(<ManagerWeek today={DAY} />);
+    const headers = screen.getAllByRole("columnheader");
+    expect(headers).toHaveLength(8);
+    expect(headers[1]).toHaveAttribute("aria-current", "date");
+    expect(headers[1]).toHaveTextContent("Today");
+    expect(headers[2]).not.toHaveAttribute("aria-current");
+    expect(screen.getAllByText("2 unfilled")).toHaveLength(2); // Adlon's cell and the total
+    const total = screen.getByRole("rowheader", { name: "Total" }).closest("tr")!;
+    expect(within(total).getAllByRole("cell")[0]).toHaveTextContent("2");
+    expect(screen.getAllByRole("link")[0]).toHaveAttribute("href", "/calendar");
+  });
+
+  it("keeps the strip when the job-request feed 404s (job dispatch off)", () => {
+    m(useOpenBroadcasts).mockReturnValue({
+      broadcasts: [],
+      isLoading: false,
+      error: new ApiError(404, "NOT_FOUND", "x"),
+      available: false,
+    });
+    m(useAssignmentsInRange).mockReturnValue(ok([asg({})]));
+    render(<ManagerWeek today={DAY} />);
+    expect(screen.getByRole("rowheader", { name: "Adlon" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

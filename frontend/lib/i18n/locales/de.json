@@ -1304,11 +1304,11 @@
     "needsMe": "Braucht Ihre Aufmerksamkeit",
     "attendanceToVerify": "Heute zu prüfende Anwesenheit",
     "openJobRequests": "Offene Jobanfragen",
-    "unfilledThisWeek": "Diese Woche unbesetzt",
-    "noOpenJobRequests": "Keine offenen Jobanfragen in nächster Zeit.",
-    "filledOf": "{{confirmed}}/{{needed}} besetzt",
     "review": "Prüfen",
     "needsMeLoadFailed": "Einige Einträge konnten nicht geladen werden, daher ist diese Liste möglicherweise unvollständig.",
-    "actionFailed": "Das hat nicht geklappt. Bitte versuchen Sie es erneut."
+    "actionFailed": "Das hat nicht geklappt. Bitte versuchen Sie es erneut.",
+    "weekAtAGlance": "Diese Woche im Überblick",
+    "weekLoadFailed": "Der Wochenplan konnte nicht geladen werden.",
+    "unfilledCount": "{{count}} unbesetzt"
   }
 }

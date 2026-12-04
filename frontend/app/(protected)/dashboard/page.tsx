@@ -6,10 +6,10 @@ import { RoleGate, StaffingWriteGate } from "@/components/auth/RoleGate";
 import { MyStatsCard } from "@/components/analytics/MyStatsCard";
 import { OnboardingCallout } from "@/components/onboarding/OnboardingCallout";
 import { ManagerActionRequired } from "@/components/dashboard/ManagerActionRequired";
-import { ManagerOpenJobRequests } from "@/components/dashboard/ManagerOpenJobRequests";
 import { ManagerRecentActivity } from "@/components/dashboard/ManagerRecentActivity";
 import { ManagerToday } from "@/components/dashboard/ManagerToday";
 import { ManagerTomorrow } from "@/components/dashboard/ManagerTomorrow";
+import { ManagerWeek } from "@/components/dashboard/ManagerWeek";
 import { WorkerUpcomingSchedule } from "@/components/dashboard/WorkerUpcomingSchedule";
 import { WorkerAlerts } from "@/components/dashboard/WorkerAlerts";
 import { todayKeyInCalendarTimezone } from "@/lib/calendar";
@@ -65,11 +65,12 @@ export default function DashboardPage() {
           <ManagerToday today={today} />
           <ManagerActionRequired today={today} />
           {/* Look-ahead (owner, 2026-12-04): tomorrow's roster beside the
-              week's unfilled requests, so the gaps can be closed while there
-              is still time to fill them. */}
+              week at a glance, so a thin day shows up while there is still
+              time to fill it. The week strip replaced a list of unfilled job
+              requests the owner found less useful than seeing the week. */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <ManagerTomorrow today={today} />
-            <ManagerOpenJobRequests today={today} />
+            <ManagerWeek today={today} />
           </div>
           <ManagerRecentActivity />
         </div>

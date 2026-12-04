@@ -214,15 +214,102 @@ export function upcomingOpenJobRequests(
     );
 }
 
-/** An already-sorted list grouped by day, days in order, empty days omitted. */
-export function groupByShiftDate(requests: WorkRequest[]): { day: string; requests: WorkRequest[] }[] {
-  const groups: { day: string; requests: WorkRequest[] }[] = [];
-  for (const r of requests) {
-    const last = groups[groups.length - 1];
-    if (last && last.day === r.shift_date) last.requests.push(r);
-    else groups.push({ day: r.shift_date, requests: [r] });
+/* ------------------------------------------------------ the week -- */
+
+export const WEEK_DAYS = 7;
+
+/** Today and the six Berlin days after it, as YYYY-MM-DD. */
+export function weekKeys(today: string): string[] {
+  return Array.from({ length: WEEK_DAYS }, (_, i) => addDaysToKey(today, i));
+}
+
+export interface WeekCell {
+  day: string;
+  scheduled: number;
+  /** Headcount still needed on open/part-filled job requests for this hotel and day. */
+  unfilled: number;
+  /** Nobody scheduled here today, though the hotel has shifts on other days this week. */
+  empty: boolean;
+}
+
+export interface WeekRow {
+  hotelId: string;
+  hotelName: string | null;
+  cells: WeekCell[];
+}
+
+/**
+ * Scheduled shifts per hotel per day over the week, with "thin" days marked.
+ *
+ * What "thin" means here, and why it is only this: the honest test -- fewer
+ * people than this hotel usually has on this weekday -- needs a history of
+ * past weeks the dashboard does not load, and a guessed baseline would flag
+ * normal quiet days and teach people to ignore the marker. So a day is thin
+ * only on evidence already in hand:
+ *
+ *   1. UNFILLED: the hotel has open or part-filled job requests for that day.
+ *      The manager has said they need people and not all are confirmed; the
+ *      still-needed headcount (needed - confirmed) is shown.
+ *   2. EMPTY: nobody is scheduled that day although the hotel has shifts on
+ *      other days this week. A hotel with nothing all week is not flagged --
+ *      that is more likely a hotel without work this week than seven gaps.
+ *
+ * Neither rule claims a day is understaffed in absolute terms; each points at
+ * a day worth a look.
+ */
+export function buildWeekStrip(
+  assignments: Assignment[],
+  openRequests: WorkRequest[],
+  days: string[],
+): WeekRow[] {
+  const inWeek = new Set(days);
+  const rows = new Map<string, { hotelName: string | null; scheduled: Map<string, number>; unfilled: Map<string, number> }>();
+  const row = (hotelId: string, name: string | null | undefined) => {
+    let r = rows.get(hotelId);
+    if (!r) {
+      r = { hotelName: name ?? null, scheduled: new Map(), unfilled: new Map() };
+      rows.set(hotelId, r);
+    } else if (!r.hotelName && name) {
+      r.hotelName = name;
+    }
+    return r;
+  };
+
+  for (const a of assignments) {
+    if (NOT_SCHEDULED.has(a.status) || !a.day || !inWeek.has(a.day)) continue;
+    const r = row(a.hotel_id, a.hotel?.name);
+    r.scheduled.set(a.day, (r.scheduled.get(a.day) ?? 0) + 1);
   }
-  return groups;
+  for (const w of openRequests) {
+    if (!OPEN_JOB_STATUSES.includes(w.status) || !inWeek.has(w.shift_date)) continue;
+    const open = Math.max(0, w.workers_needed - w.workers_confirmed);
+    if (open === 0) continue;
+    const r = row(w.hotel_id, w.hotel?.name);
+    r.unfilled.set(w.shift_date, (r.unfilled.get(w.shift_date) ?? 0) + open);
+  }
+
+  return [...rows.entries()]
+    .map(([hotelId, r]) => {
+      const hasShifts = r.scheduled.size > 0;
+      return {
+        hotelId,
+        hotelName: r.hotelName,
+        cells: days.map((day) => {
+          const scheduled = r.scheduled.get(day) ?? 0;
+          return { day, scheduled, unfilled: r.unfilled.get(day) ?? 0, empty: hasShifts && scheduled === 0 };
+        }),
+      };
+    })
+    .sort((a, b) => (a.hotelName ?? a.hotelId).localeCompare(b.hotelName ?? b.hotelId));
+}
+
+/** Column totals: scheduled and unfilled per day across every hotel. */
+export function weekTotals(rows: WeekRow[], days: string[]): { day: string; scheduled: number; unfilled: number }[] {
+  return days.map((day, i) => ({
+    day,
+    scheduled: rows.reduce((n, r) => n + r.cells[i]!.scheduled, 0),
+    unfilled: rows.reduce((n, r) => n + r.cells[i]!.unfilled, 0),
+  }));
 }
 
 /* ------------------------------------------------------ fill the gaps -- */
