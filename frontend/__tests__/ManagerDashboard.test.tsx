@@ -454,7 +454,10 @@ describe("This week at a glance", () => {
     expect(screen.getAllByText("2 unfilled")).toHaveLength(2); // Adlon's cell and the total
     const total = screen.getByRole("rowheader", { name: "Total" }).closest("tr")!;
     expect(within(total).getAllByRole("cell")[0]).toHaveTextContent("2");
-    expect(screen.getAllByRole("link")[0]).toHaveAttribute("href", "/calendar");
+    // Each cell deep-links its own day, not just the calendar's current week.
+    const links = screen.getAllByRole("link");
+    expect(links[0]).toHaveAttribute("href", `/calendar?date=${DAY}`);
+    expect(links[1]).toHaveAttribute("href", "/calendar?date=2026-12-05");
   });
 
   it("keeps the strip when the job-request feed 404s (job dispatch off)", () => {

@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { mutate } from "swr";
 import { useHotelOptions, useHotelOptionsInGroup } from "@/hooks/useWorkRequests";
 import { useHotelGroups } from "@/hooks/useHotels";
@@ -38,6 +39,7 @@ import {
   WEEKDAY_LABEL,
   startOfMonthGrid,
   startOfWeek,
+  readCalendarDateParam,
   toDateKey,
   todayInCalendarTimezone,
   todayKeyInCalendarTimezone,
@@ -47,17 +49,31 @@ import { CalendarFilters } from "@/components/calendar/CalendarFilters";
 import { RangeBreakdown } from "@/components/calendar/RangeBreakdown";
 import { useTranslation } from "react-i18next";
 
+// useSearchParams() needs a Suspense boundary or `next build` bails the whole
+// route out of prerendering -- same wrapper as /requests/broadcasts/new.
 export default function CalendarGridPage() {
+  return (
+    <Suspense fallback={null}>
+      <CalendarGrid />
+    </Suspense>
+  );
+}
+
+function CalendarGrid() {
   const { t } = useTranslation();
   const forwardArrow = useDirectionalArrow("forward");
   const backArrow = useDirectionalArrow("back");
   const { user } = useAuth();
-  const [view, setView] = useState<CalendarView>("week");
+  // `?date=` (the dashboard's week cells) opens that one day in day view;
+  // read once as initial state, so navigating afterwards is the page's own.
+  const searchParams = useSearchParams();
+  const [linkedDay] = useState(() => readCalendarDateParam(searchParams));
+  const [view, setView] = useState<CalendarView>(linkedDay ? "day" : "week");
   // Anchored to Frankfurt, not the browser. A manager east of Frankfurt
   // opening this page just after their local midnight was shown a grid whose
   // "today" was the server's tomorrow, and placing a shift on it produced a
   // check-in the worker could not perform.
-  const [anchor, setAnchor] = useState(todayInCalendarTimezone);
+  const [anchor, setAnchor] = useState(() => linkedDay ?? todayInCalendarTimezone());
   const [addDay, setAddDay] = useState<string | null>(null);
   const [markAbsenceDay, setMarkAbsenceDay] = useState<string | null>(null);
   const [editingEntry, setEditingEntry] = useState<CalendarEntryDto | null>(null);

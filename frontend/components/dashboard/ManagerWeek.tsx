@@ -18,11 +18,11 @@ function localDate(key: string): Date {
 function Cell({ cell, label }: { cell: WeekCell; label: string }) {
   const { t } = useTranslation();
   return (
-    // /calendar honours no date or hotel query parameter (its view and anchor
-    // are plain component state, starting at this week), so the cell opens
-    // the calendar rather than pretending to deep-link a day.
+    // Opens /calendar in day view on this cell's day (readCalendarDateParam).
+    // The hotel is not passed: an admin's hotel filter only applies under a
+    // chosen group, so a bare hotel id would be ignored or mislead.
     <TextLink
-      href="/calendar"
+      href={`/calendar?date=${cell.day}`}
       aria-label={`${label}: ${cell.scheduled}${cell.unfilled ? `, ${t("dashboard.unfilledCount", { count: cell.unfilled })}` : ""}`}
       className={cn(
         "flex min-h-10 flex-col items-center justify-center rounded px-1 py-1 text-sm tabular-nums no-underline",
