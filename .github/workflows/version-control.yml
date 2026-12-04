@@ -34,8 +34,12 @@ defaults:
   run:
     working-directory: daiwi
 
+# Push and pull_request both fire on daiwi/ changes. Keyed like ci.yml
+# (2026-12-04) so the two runs of one branch share a group and the redundant
+# one is cancelled; plain `github.ref` is `refs/pull/N/merge` on a PR and
+# could never match the push run's `refs/heads/x`.
 concurrency:
-  group: version-control-${{ github.ref }}
+  group: version-control-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
