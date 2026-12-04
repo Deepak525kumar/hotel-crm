@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useDashboardStats, useLeaderboard } from "@/hooks/useAnalytics";
-import { useHotels } from "@/hooks/useHotels";
+import { HotelFilter, hotelFilterFor } from "@/components/filters/HotelFilter";
 import { RoleGate } from "@/components/auth/RoleGate";
 import { BreakdownBar } from "@/components/analytics/BreakdownBar";
 import { LeaderboardTable } from "@/components/analytics/LeaderboardTable";
@@ -15,7 +15,6 @@ import {
   CardHeader,
   CardTitle,
   PageHeader,
-  Select,
   Skeleton,
   StatTile,
 } from "@/components/ui";
@@ -33,12 +32,11 @@ function StatTilesSkeleton() {
 function AnalyticsDashboard() {
   const { t } = useTranslation();
   const [hotelId, setHotelId] = useState("");
-  const scope = hotelId || undefined;
+  const scope = hotelFilterFor(hotelId);
 
   const { data: stats, isLoading, error } = useDashboardStats(scope);
   const { entries, isLoading: leaderboardLoading, error: leaderboardError } =
     useLeaderboard(scope);
-  const { hotels } = useHotels({ is_active: "true", limit: 100 });
 
   return (
     <div className="space-y-6">
@@ -46,20 +44,11 @@ function AnalyticsDashboard() {
         title={t("nav.analytics")}
         description={t("analytics.description")}
         actions={
-          <div className="w-full sm:w-64">
-            <Select
-              aria-label={t("analytics.scope")}
-              value={hotelId}
-              onChange={(e) => setHotelId(e.target.value)}
-            >
-              <option value="">{t("filters.allHotels")}</option>
-              {hotels.map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.name}
-                </option>
-              ))}
-            </Select>
-          </div>
+          <HotelFilter
+            ariaLabel={t("analytics.scope")}
+            value={hotelId}
+            onChange={setHotelId}
+          />
         }
       />
 

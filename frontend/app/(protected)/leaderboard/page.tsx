@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useLeaderboard, usePeerLeaderboard } from "@/hooks/useAnalytics";
-import { useHotels } from "@/hooks/useHotels";
+import { HotelFilter, hotelFilterFor } from "@/components/filters/HotelFilter";
 import { RoleGate } from "@/components/auth/RoleGate";
 import { LeaderboardTable } from "@/components/analytics/LeaderboardTable";
 import { PeerLeaderboardTable } from "@/components/analytics/PeerLeaderboardTable";
@@ -13,7 +13,6 @@ import {
   CardHeader,
   CardTitle,
   PageHeader,
-  Select,
 } from "@/components/ui";
 
 /**
@@ -24,11 +23,10 @@ import {
 function ManagerLeaderboardView() {
   const { t } = useTranslation();
   const [hotelId, setHotelId] = useState("");
-  const scope = hotelId || undefined;
+  const scope = hotelFilterFor(hotelId);
 
   const { entries, isLoading: leaderboardLoading, error: leaderboardError } =
     useLeaderboard(scope);
-  const { hotels } = useHotels({ is_active: "true", limit: 100 });
 
   return (
     <div className="space-y-6">
@@ -36,20 +34,11 @@ function ManagerLeaderboardView() {
         title={t("nav.leaderboard") || "Leaderboard"}
         description={t("analytics.leaderboardDescription") || "View top performing workers"}
         actions={
-          <div className="w-full sm:w-64">
-            <Select
-              aria-label={t("analytics.scope")}
-              value={hotelId}
-              onChange={(e) => setHotelId(e.target.value)}
-            >
-              <option value="">{t("filters.allHotels")}</option>
-              {hotels.map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.name}
-                </option>
-              ))}
-            </Select>
-          </div>
+          <HotelFilter
+            ariaLabel={t("analytics.scope")}
+            value={hotelId}
+            onChange={setHotelId}
+          />
         }
       />
 

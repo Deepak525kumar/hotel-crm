@@ -20,9 +20,13 @@ import {
   Spacing,
   ThemedView,
   api,
+  scopeOf,
+  useAuthStore,
 } from '@hotel-crm/mobile-shared';
 
+import { HotelPicker } from '@/components/HotelPicker';
 import { addDays } from '@/lib/agenda';
+import { hotelFilterFor } from '@/lib/hotel-filter';
 import { todayInBerlin } from '@/lib/today';
 import { attendanceTone, personName } from '@/lib/attendance-format';
 
@@ -41,6 +45,9 @@ export default function AttendanceScreen() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [unverifiedOnly, setUnverifiedOnly] = useState(false);
+  const [hotelId, setHotelId] = useState<string | null>(null);
+  const scope = scopeOf(useAuthStore((s) => s.user));
+  const hotel = hotelFilterFor(hotelId);
 
   const range = useMemo(() => {
     const to = todayInBerlin();
@@ -48,8 +55,14 @@ export default function AttendanceScreen() {
   }, []);
 
   const { data, error, isLoading, mutate } = useSWR(
-    ['attendance', range.from, range.to, status],
-    () => api.attendance.listTeam({ from: range.from, to: range.to, status: status ?? undefined })
+    ['attendance', range.from, range.to, status, hotel],
+    () =>
+      api.attendance.listTeam({
+        from: range.from,
+        to: range.to,
+        status: status ?? undefined,
+        hotelId: hotel,
+      })
   );
 
   const onRefresh = useCallback(async () => {
@@ -64,7 +77,7 @@ export default function AttendanceScreen() {
   // Client-side only, and only over rows the server already scoped: this is a
   // view convenience, never the gate.
   const rows = (data ?? []).filter((r) => (unverifiedOnly ? !r.is_verified : true));
-  const activeFilters = (status ? 1 : 0) + (unverifiedOnly ? 1 : 0);
+  const activeFilters = (status ? 1 : 0) + (unverifiedOnly ? 1 : 0) + (hotel ? 1 : 0);
 
   return (
     <ThemedView style={styles.root}>
@@ -120,11 +133,12 @@ export default function AttendanceScreen() {
               <Button
                 label={t('common.reset')}
                 variant="ghost"
-                disabled={status === null && !unverifiedOnly}
+                disabled={status === null && !unverifiedOnly && !hotel}
                 style={styles.sheetAction}
                 onPress={() => {
                   setStatus(null);
                   setUnverifiedOnly(false);
+                  setHotelId(null);
                 }}
               />
               <Button
@@ -135,6 +149,13 @@ export default function AttendanceScreen() {
             </View>
           }
         >
+          <HotelPicker
+            scope={scope}
+            value={hotelId}
+            onChange={setHotelId}
+            label={t('fields.hotel')}
+            allLabel={t('filters.allHotels')}
+          />
           <SelectSheet
             label={t('fields.status')}
             value={status}

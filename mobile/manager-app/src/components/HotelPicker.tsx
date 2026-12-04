@@ -24,10 +24,18 @@ export function HotelPicker({
   scope,
   value,
   onChange,
+  label,
+  allLabel,
 }: {
   scope: ScopeShape;
   value: string | null;
   onChange: (hotelId: string | null) => void;
+  /**
+   * Inside a list's filter sheet the control sits beside "Status", where
+   * "Scope" reads as a different concept; those screens pass fields.hotel.
+   */
+  label?: string;
+  allLabel?: string;
 }) {
   const { t } = useTranslation();
   const choosable = canChooseHotel(scope);
@@ -39,7 +47,7 @@ export function HotelPicker({
   if (!choosable) return null;
 
   const options = [
-    { value: ALL_HOTELS, label: t('common.all') },
+    { value: ALL_HOTELS, label: allLabel ?? t('common.all') },
     ...(data ?? [])
       .filter((hotel) => hotel.is_active)
       .map((hotel) => ({ value: hotel.id, label: hotel.name, hint: hotel.city })),
@@ -47,7 +55,7 @@ export function HotelPicker({
 
   return (
     <SelectSheet
-      label={t('analytics.scope')}
+      label={label ?? t('analytics.scope')}
       value={value ?? ALL_HOTELS}
       options={options}
       // '__all__' is a sentinel for "no filter", not a hotel id. Sending it as

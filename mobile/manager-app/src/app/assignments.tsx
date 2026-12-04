@@ -20,9 +20,13 @@ import {
   Spacing,
   ThemedView,
   api,
+  scopeOf,
+  useAuthStore,
 } from '@hotel-crm/mobile-shared';
 
 import { BackLink } from '@/components/BackLink';
+import { HotelPicker } from '@/components/HotelPicker';
+import { hotelFilterFor } from '@/lib/hotel-filter';
 import {
   ASSIGNMENT_STATUSES,
   assignmentStatusLabel,
@@ -37,12 +41,15 @@ export default function Assignments() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [hotelId, setHotelId] = useState<string | null>(null);
+  const scope = scopeOf(useAuthStore((s) => s.user));
+  const hotel = hotelFilterFor(hotelId);
   // Debounced so a search does not fire a request per keystroke. Every round
   // trip here is on a hotel's mobile data.
   const q = useDebounced(search, 350);
 
-  const { data, error, isLoading, mutate } = useSWR(['assignments', status, q], () =>
-    api.assignments.listFiltered({ status: status ?? undefined, q: q || undefined })
+  const { data, error, isLoading, mutate } = useSWR(['assignments', status, q, hotel], () =>
+    api.assignments.listFiltered({ status: status ?? undefined, q: q || undefined, hotelId: hotel })
   );
 
   const onRefresh = useCallback(async () => {
@@ -68,7 +75,7 @@ export default function Assignments() {
           <BackLink />
           <ScreenHeader title={t('nav.assignments')} />
           <FilterBar
-            activeCount={(status ? 1 : 0) + (q ? 1 : 0)}
+            activeCount={(status ? 1 : 0) + (q ? 1 : 0) + (hotel ? 1 : 0)}
             onPress={() => setFiltersOpen(true)}
           />
 
@@ -111,11 +118,12 @@ export default function Assignments() {
               <Button
                 label={t('common.reset')}
                 variant="ghost"
-                disabled={status === null && search === ''}
+                disabled={status === null && search === '' && !hotel}
                 style={styles.sheetAction}
                 onPress={() => {
                   setStatus(null);
                   setSearch('');
+                  setHotelId(null);
                 }}
               />
               <Button
@@ -127,6 +135,13 @@ export default function Assignments() {
           }
         >
           <Input label={t('common.search')} value={search} onChangeText={setSearch} />
+          <HotelPicker
+            scope={scope}
+            value={hotelId}
+            onChange={setHotelId}
+            label={t('fields.hotel')}
+            allLabel={t('filters.allHotels')}
+          />
           <SelectSheet
             label={t('fields.status')}
             value={status}
