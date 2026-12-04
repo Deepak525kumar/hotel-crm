@@ -4,6 +4,7 @@ import { useState } from "react";
 import { UserRef } from "@/components/users/UserRef";
 import Link from "next/link";
 import { useCalendarEntries } from "@/hooks/useAssignments";
+import { HotelFilter, hotelFilterFor } from "@/components/filters/HotelFilter";
 import { useHotel } from "@/hooks/useHotels";
 import { StaffingWriteGate } from "@/components/auth/RoleGate";
 import { formatDate } from "@/lib/format";
@@ -66,8 +67,18 @@ function CalendarEntryRow({ entry }: { entry: CalendarEntryDto }) {
 export default function CalendarEntriesPage() {
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
+  // Hotel filter: local state like this page's other filters (none live in
+  // the URL). Changing it goes back to page 1 -- staying on page 4 of the old
+  // result set shows an empty table for a hotel that does have rows. The id
+  // rides in the query object, which is the SWR key, so it refetches.
+  const [hotelId, setHotelId] = useState("");
+  const onHotelChange = (next: string) => {
+    setHotelId(next);
+    setPage(1);
+  };
 
   const { calendarEntries, isLoading, error, hasNext } = useCalendarEntries({
+    hotel_id: hotelFilterFor(hotelId),
     page,
     per_page: PER_PAGE,
   });
@@ -84,6 +95,14 @@ export default function CalendarEntriesPage() {
             </Link>
           </StaffingWriteGate>
         }
+      />
+
+      {/* No wrapper: HotelFilter renders null for a hotel manager, and an
+          empty row would still take a space-y-6 gap above the table. */}
+      <HotelFilter
+        className="w-full sm:w-64"
+        value={hotelId}
+        onChange={onHotelChange}
       />
 
       <Card>

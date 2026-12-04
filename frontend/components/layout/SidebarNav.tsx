@@ -87,7 +87,7 @@ export const NAV: NavItem[] = [
   // since target_role landed -- so a checker-targeted broadcast was
   // acceptable on a phone and invisible on the web purely because this list
   // omitted the role.
-  { href: "/requests/broadcasts", label: "Broadcasts", labelKey: "nav.broadcasts", icon: Megaphone, roles: ["worker", "checker", "manager", "regional_manager", "admin"] },
+  { href: "/requests/broadcasts", label: "Job requests", labelKey: "nav.broadcasts", icon: Megaphone, roles: ["worker", "checker", "manager", "regional_manager", "admin"] },
   { href: "/assignments", label: "Assignments", labelKey: "nav.assignments", icon: ClipboardCheck },
   // The worker's own room log (owner decision, 2026-09-01) — web parity with
   // the mobile Rooms tab. `worker` only: logging a room is
@@ -100,7 +100,7 @@ export const NAV: NavItem[] = [
   // — a worker/checker still sees the page, just with an empty placements/absences
   // set until the flag is on, matching the "not visible to me, not an error" pattern
   // this app already uses elsewhere).
-  { href: "/calendar", label: "Calendar", labelKey: "nav.calendar", icon: CalendarDays },
+  { href: "/calendar", label: "Calendar plan", labelKey: "nav.calendar", icon: CalendarDays },
   { href: "/attendance", label: "Attendance", labelKey: "nav.attendance", icon: Clock },
   // The checker's own record of what they have checked. `GET
   // /quality/my-inspections` had no web route at all until 2026-09-22: a

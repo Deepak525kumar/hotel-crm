@@ -32,11 +32,10 @@ import { score } from '@/lib/format-metrics';
  * leaderboard`, which is a different response shape behind a different token.
  * A manager holds analytics:read and never quality:write.
  *
- * No hotel filter yet: narrowing to one hotel inside a group needs a hotels
- * list this client does not have. The server already scopes the unfiltered
- * call to the caller's own hotel or group, so the ranking is correct for
- * everyone -- just not narrowable by an RM or admin until the hotels screens
- * land.
+ * An RM or admin narrows it with HotelPicker, which hits
+ * /analytics/leaderboard/by-hotel/:id; the server re-checks that hotel
+ * against the caller's scope and answers 403 outside it. A hotel manager gets
+ * no picker -- the unfiltered call is already scoped to their one hotel.
  */
 export default function Leaderboard() {
   const { t } = useTranslation();

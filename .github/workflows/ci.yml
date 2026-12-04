@@ -67,8 +67,16 @@ permissions:
 # (d464e68): that was about `pull_request` being filtered OUT entirely by
 # base branch; this still runs pull_request unconditionally, it just stops
 # also running push's duplicate of the same commit.
+#
+# 2026-12-04: the key above NEVER matched, so the dedup never worked. On a
+# pull_request `head_ref` is the bare branch (`feat/x`); on a push `ref` is
+# the full ref (`refs/heads/feat/x`). Two groups, both runs completed: PRs
+# #703-#705 each showed 16 Actions checks (8 jobs x 2 events). `ref_name`
+# is the bare branch on a push, so the two spellings now meet. Pushes to
+# main/develop are unaffected (`ci-main`), so deploy.yml's workflow_run on
+# a green main CI still fires.
 concurrency:
-  group: ci-${{ github.head_ref || github.ref }}
+  group: ci-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:

@@ -26,9 +26,11 @@ import {
 import { ActionCard } from '@/components/ActionCard';
 import { ChatLauncher } from '@/components/ChatLauncher';
 import { DayShape } from '@/components/DayShape';
+import { HotelPicker } from '@/components/HotelPicker';
 import { ScopeNote } from '@/components/ScopeNote';
 import { TrendBar, TrendCard } from '@/components/TrendBar';
 import { percent, score } from '@/lib/format-metrics';
+import { hotelFilterFor } from '@/lib/hotel-filter';
 import { todayInBerlin } from '@/lib/today';
 
 /**
@@ -54,11 +56,21 @@ export default function Home() {
   const [refreshing, setRefreshing] = useState(false);
   const today = useMemo(() => todayInBerlin(), []);
 
-  const stats = useSWR('analytics/stats', () => api.analytics.stats());
-  const board = useSWR('analytics/leaderboard', () => api.analytics.leaderboard());
+  const [hotelId, setHotelId] = useState<string | null>(null);
+  const hotel = hotelFilterFor(hotelId);
+
+  // The hotel is part of every key: SWR would otherwise serve the group-wide
+  // figures cached under the bare key after the RM narrowed to one hotel.
+  const stats = useSWR(['analytics/stats', hotel], () => api.analytics.stats(hotel));
+  const board = useSWR(['analytics/leaderboard', hotel], () => api.analytics.leaderboard(hotel));
+  // Not narrowed: GET /employee/review-queue takes no hotel filter, so this
+  // count stays at the caller's full scope whatever hotel is picked.
   const queue = useSWR('review-queue', () => api.employee.reviewQueue());
-  const attendanceToday = useSWR(['attendance', today], () =>
-    api.attendance.listTeam({ from: today, to: today })
+  // Narrowed with stats, because DayShape sets present/expected (from this)
+  // beside unfilled (from stats); mixing a group count with one hotel's
+  // count would draw a day that never existed.
+  const attendanceToday = useSWR(['attendance', today, hotel], () =>
+    api.attendance.listTeam({ from: today, to: today, hotelId: hotel })
   );
 
   const onRefresh = useCallback(async () => {
@@ -92,6 +104,7 @@ export default function Home() {
         >
           <ScreenHeader title={t('nav.home')} />
           <ScopeNote scope={scope} />
+          <HotelPicker scope={scope} value={hotelId} onChange={setHotelId} />
 
           {loading ? (
             <SkeletonList rows={5} />

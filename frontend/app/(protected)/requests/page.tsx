@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useWorkRequests } from "@/hooks/useWorkRequests";
+import { HotelFilter, hotelFilterFor } from "@/components/filters/HotelFilter";
 import { useHotel } from "@/hooks/useHotels";
 import { StaffingWriteGate } from "@/components/auth/RoleGate";
 import { WorkRequestStatusBadge } from "@/components/work-requests/StatusBadge";
@@ -68,8 +69,18 @@ export default function WorkRequestsPage() {
   const { t } = useTranslation();
   const [status, setStatus] = useState<WorkRequestStatus | "">("");
   const [page, setPage] = useState(1);
+  // Hotel filter: local state like this page's other filters (none live in
+  // the URL). Changing it goes back to page 1 -- staying on page 4 of the old
+  // result set shows an empty table for a hotel that does have rows. The id
+  // rides in the query object, which is the SWR key, so it refetches.
+  const [hotelId, setHotelId] = useState("");
+  const onHotelChange = (next: string) => {
+    setHotelId(next);
+    setPage(1);
+  };
 
   const { requests, isLoading, error, hasNext } = useWorkRequests({
+    hotel_id: hotelFilterFor(hotelId),
     status: status || undefined,
     page,
     per_page: PER_PAGE,
@@ -103,6 +114,11 @@ export default function WorkRequestsPage() {
             options={STATUS_FILTERS}
           />
         </div>
+        <HotelFilter
+          className="w-full sm:w-64"
+          value={hotelId}
+          onChange={onHotelChange}
+        />
       </div>
 
       <Card>
@@ -132,7 +148,7 @@ export default function WorkRequestsPage() {
                       <EmptyState
                         title={t("requests.noneFound")}
                         description={
-                          status
+                          status || hotelId
                             ? "Try adjusting your filters."
                             : "Create a work request to open a shift for staffing."
                         }
