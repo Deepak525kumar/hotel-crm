@@ -1292,5 +1292,23 @@
   },
   "reports": {
     "pageDescription": "Exportez les données de l'équipe sous forme de fichier."
+  },
+  "dashboard": {
+    "todayTitle": "Aujourd'hui dans vos hôtels",
+    "scheduled": "Planifiés",
+    "notYetIn": "Pas encore arrivés",
+    "offToday": "Absents aujourd'hui : {{count}}",
+    "todayLoadFailed": "Impossible de charger le planning du jour.",
+    "attendanceUnavailable": "Les présences n'ont pas pu être chargées : les pointages ne sont pas affichés.",
+    "tomorrowLoadFailed": "Impossible de charger le planning de demain.",
+    "needsMe": "Requiert votre attention",
+    "attendanceToVerify": "Présences à vérifier aujourd'hui",
+    "openJobRequests": "Demandes de mission ouvertes",
+    "review": "Examiner",
+    "needsMeLoadFailed": "Certains éléments n'ont pas pu être chargés ; cette liste est peut-être incomplète.",
+    "actionFailed": "L'action a échoué. Veuillez réessayer.",
+    "weekAtAGlance": "La semaine en un coup d'œil",
+    "weekLoadFailed": "Impossible de charger le planning de la semaine.",
+    "unfilledCount": "{{count}} non pourvu(s)"
   }
 }

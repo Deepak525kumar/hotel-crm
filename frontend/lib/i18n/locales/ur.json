@@ -1293,5 +1293,23 @@
   },
   "reports": {
     "pageDescription": "ٹیم کا ڈیٹا فائل کے طور پر برآمد کریں۔"
+  },
+  "dashboard": {
+    "todayTitle": "آج آپ کے ہوٹلوں میں",
+    "scheduled": "شیڈول شدہ",
+    "notYetIn": "ابھی تک نہیں آئے",
+    "offToday": "آج چھٹی پر: {{count}}",
+    "todayLoadFailed": "آج کا شیڈول لوڈ نہیں ہو سکا۔",
+    "attendanceUnavailable": "حاضری لوڈ نہیں ہو سکی، اس لیے چیک اِن نہیں دکھائے گئے۔",
+    "tomorrowLoadFailed": "کل کا شیڈول لوڈ نہیں ہو سکا۔",
+    "needsMe": "آپ کی توجہ درکار ہے",
+    "attendanceToVerify": "آج تصدیق کے لیے حاضری",
+    "openJobRequests": "کھلی ملازمت کی درخواستیں",
+    "review": "جائزہ لیں",
+    "needsMeLoadFailed": "کچھ آئٹمز لوڈ نہیں ہو سکے، اس لیے یہ فہرست نامکمل ہو سکتی ہے۔",
+    "actionFailed": "یہ کام نہیں ہو سکا۔ براہ کرم دوبارہ کوشش کریں۔",
+    "weekAtAGlance": "اس ہفتے کا مختصر جائزہ",
+    "weekLoadFailed": "اس ہفتے کا شیڈول لوڈ نہیں ہو سکا۔",
+    "unfilledCount": "{{count}} غیر پُر"
   }
 }

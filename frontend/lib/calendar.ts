@@ -87,6 +87,24 @@ export function todayInCalendarTimezone(): Date {
 }
 
 /**
+ * The `?date=YYYY-MM-DD` deep link /calendar accepts, as the same local-midnight
+ * shape todayInCalendarTimezone() returns -- or null when absent or not a real
+ * day. Added 2026-12-04 so the dashboard's week cells open the day they show
+ * instead of this week. `new Date(y, m-1, d)` silently rolls 2026-02-31 into
+ * March, so the round-trip through toDateKey is the validity check: a link
+ * that names a day that doesn't exist opens today, never a neighbouring day.
+ */
+export function readCalendarDateParam(
+  params: { get(name: string): string | null } | null | undefined,
+): Date | null {
+  const raw = params?.get("date");
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const [y, m, d] = raw.split("-").map(Number);
+  const date = new Date(y!, m! - 1, d!);
+  return toDateKey(date) === raw ? date : null;
+}
+
+/**
  * The calendar day `d` represents, as YYYY-MM-DD.
  *
  * Reads the Date's own local y/m/d ON PURPOSE, and must keep doing so: grid

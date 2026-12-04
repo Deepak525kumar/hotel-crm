@@ -1,5 +1,6 @@
 import {
   CALENDAR_TIMEZONE,
+  readCalendarDateParam,
   toDateKey,
   todayInCalendarTimezone,
   todayKeyInCalendarTimezone,
@@ -80,5 +81,31 @@ describe("calendar timezone", () => {
     // being fixed.
     const cell = new Date(2026, 7, 29); // local midnight, 29 Aug
     expect(toDateKey(cell)).toBe("2026-08-29");
+  });
+});
+
+/**
+ * `/calendar?date=` deep link (dashboard week cells, 2026-12-04). The bug to
+ * keep out: `new Date(2026, 1, 31)` is March 3rd, so a lax parser would open
+ * a neighbouring day instead of refusing the link.
+ */
+describe("readCalendarDateParam", () => {
+  const params = (date?: string) => new URLSearchParams(date === undefined ? "" : { date });
+
+  it("returns that day as a local midnight the grid can navigate from", () => {
+    const d = readCalendarDateParam(params("2026-12-05"))!;
+    expect(toDateKey(d)).toBe("2026-12-05");
+    expect([d.getHours(), d.getMinutes()]).toEqual([0, 0]);
+  });
+
+  it.each([undefined, "", "2026-02-31", "2026-13-01", "05.12.2026", "2026-12-5", "x"])(
+    "refuses %p rather than opening some other day",
+    (raw) => {
+      expect(readCalendarDateParam(params(raw))).toBeNull();
+    },
+  );
+
+  it("tolerates no search params at all", () => {
+    expect(readCalendarDateParam(null)).toBeNull();
   });
 });

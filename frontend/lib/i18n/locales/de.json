@@ -1292,5 +1292,23 @@
   },
   "reports": {
     "pageDescription": "Teamdaten als Datei exportieren."
+  },
+  "dashboard": {
+    "todayTitle": "Heute in Ihren Hotels",
+    "scheduled": "Eingeplant",
+    "notYetIn": "Noch nicht da",
+    "offToday": "Heute abwesend: {{count}}",
+    "todayLoadFailed": "Der heutige Plan konnte nicht geladen werden.",
+    "attendanceUnavailable": "Die Anwesenheit konnte nicht geladen werden, daher werden keine Check-ins angezeigt.",
+    "tomorrowLoadFailed": "Der Plan für morgen konnte nicht geladen werden.",
+    "needsMe": "Braucht Ihre Aufmerksamkeit",
+    "attendanceToVerify": "Heute zu prüfende Anwesenheit",
+    "openJobRequests": "Offene Jobanfragen",
+    "review": "Prüfen",
+    "needsMeLoadFailed": "Einige Einträge konnten nicht geladen werden, daher ist diese Liste möglicherweise unvollständig.",
+    "actionFailed": "Das hat nicht geklappt. Bitte versuchen Sie es erneut.",
+    "weekAtAGlance": "Diese Woche im Überblick",
+    "weekLoadFailed": "Der Wochenplan konnte nicht geladen werden.",
+    "unfilledCount": "{{count}} unbesetzt"
   }
 }

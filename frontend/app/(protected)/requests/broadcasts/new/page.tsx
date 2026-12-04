@@ -1,8 +1,9 @@
 "use client";
 
 import { SKILL_OPTIONS } from "@/lib/skills";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { readRaisePrefill } from "@/lib/dashboard";
 import { useHotelOptions } from "@/hooks/useWorkRequests";
 import { useHotel } from "@/hooks/useHotels";
 import { localToday } from "@/lib/format";
@@ -63,7 +64,22 @@ function NewBroadcastForm() {
   const router = useRouter();
   const { hotels, isLoading: hotelsLoading } = useHotelOptions();
 
-  const [form, setForm] = useState<FormState>(INITIAL);
+  const searchParams = useSearchParams();
+  // Prefill from the dashboard's "Raise job request" link on a no-show or
+  // absence in today's roster. Read once, as initial state only: the
+  // form stays the single place a request is composed, and every field is
+  // still editable and still validated here.
+  const [form, setForm] = useState<FormState>(() => {
+    const p = readRaisePrefill(searchParams);
+    return {
+      ...INITIAL,
+      hotel_id: p.hotel_id ?? INITIAL.hotel_id,
+      shift_date: p.shift_date ?? INITIAL.shift_date,
+      shift_start_time: p.shift_start_time ?? INITIAL.shift_start_time,
+      shift_end_time: p.shift_end_time ?? INITIAL.shift_end_time,
+      skills: p.headcount ? [{ skill: "CLEANER", headcount: p.headcount }] : INITIAL.skills,
+    };
+  });
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -363,7 +379,11 @@ export default function NewBroadcastPage() {
         </div>
       }
     >
-      <NewBroadcastForm />
+      {/* useSearchParams() needs a Suspense boundary or the route bails out
+          of prerendering at build time. */}
+      <Suspense fallback={null}>
+        <NewBroadcastForm />
+      </Suspense>
     </JobDispatchPhase2WriteGate>
   );
 }

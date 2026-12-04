@@ -1295,6 +1295,15 @@ export interface Attendance {
 
 /** Query params accepted by `GET /attendance`. */
 export interface ListAttendanceQuery {
+  /**
+   * Day range (YYYY-MM-DD), both or neither -- the backend refuses a lone
+   * bound. It has accepted these since 2026-09-08; this type simply never
+   * caught up, so the web had no way to ask for "today" until the dashboard
+   * redesign needed it. Note the server filters `expected_start` against UTC
+   * day bounds (attendance/service.ts list()), not Berlin ones.
+   */
+  from?: string;
+  to?: string;
   hotel_id?: string;
   worker_id?: string;
   assignment_id?: string;
