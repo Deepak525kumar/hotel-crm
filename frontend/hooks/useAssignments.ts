@@ -83,3 +83,26 @@ export function useCalendarEntriesInRange(
     return all;
   });
 }
+
+/**
+ * Every assignment on the given day range, paged through. The dashboard's
+ * staffing bands read this rather than calendar entries: an assignment exists
+ * for BOTH a direct placement and an accepted job request, carries the
+ * worker's name and the shift times, and is not behind
+ * FEATURE_JOBDISPATCH_PHASE2 -- calendar entries cover only placements and
+ * 404 while that flag is off. The backend filters `day` (a date column), so a
+ * Berlin YYYY-MM-DD selects exactly that Berlin day.
+ */
+export function useAssignmentsInRange(range: { from: string; to: string } | null) {
+  return useSWR(range ? ["assignments-range", range] : null, async ([, r]) => {
+    const all = [];
+    let page = 1;
+    while (true) {
+      const batch = await assignmentsApi.list({ ...r, page, per_page: 100 });
+      all.push(...batch);
+      if (batch.length < 100) break;
+      page += 1;
+    }
+    return all;
+  });
+}

@@ -2,7 +2,7 @@
 
 import useSWR from "swr";
 import { usePaginatedList } from "@/hooks/usePaginatedList";
-import { hotelsApi, workRequestsApi } from "@/lib/api";
+import { ApiError, hotelsApi, workRequestsApi } from "@/lib/api";
 import type { ListWorkRequestsQuery } from "@/lib/types";
 
 /**
@@ -99,4 +99,20 @@ export function useBroadcastEligibility(id: string | null | undefined) {
     id ? ["broadcast-eligibility", id] : null,
     ([, requestId]) => workRequestsApi.getBroadcastEligibility(requestId),
   );
+}
+
+/**
+ * Every open or part-filled job request in the caller's scope, as the
+ * dashboard reads them. One query (one SWR cache entry) shared by the
+ * "needs me" count, the week look-ahead and the fill-gap links.
+ *
+ * `available` is false while FEATURE_JOBDISPATCH_PHASE2 is off: the list,
+ * raise, close and place-on-calendar routes all sit behind that one flag and
+ * 404 together, so a 404 here is the only signal the client has that the
+ * fill-gap actions would fail too.
+ */
+export function useOpenBroadcasts() {
+  const result = useBroadcasts({ status: ["OPEN", "PARTIALLY_FILLED"], per_page: 100 });
+  const available = !(result.error instanceof ApiError && result.error.status === 404);
+  return { ...result, available };
 }

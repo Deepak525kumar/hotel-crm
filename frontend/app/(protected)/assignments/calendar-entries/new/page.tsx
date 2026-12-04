@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { readPlacePrefill } from "@/lib/dashboard";
 import { useHotelOptions } from "@/hooks/useWorkRequests";
 import { useShiftWorkerOptions, useHotel } from "@/hooks/useHotels";
 import { localToday } from "@/lib/format";
@@ -39,7 +40,14 @@ function NewCalendarEntryForm() {
   const router = useRouter();
   const { hotels, isLoading: hotelsLoading } = useHotelOptions();
   
-  const [form, setForm] = useState<FormState>(INITIAL);
+  const searchParams = useSearchParams();
+  // Prefill from the dashboard's "Place a worker" link for a gap. Initial
+  // state only; the worker is always chosen here, from this form's own
+  // eligible-worker list.
+  const [form, setForm] = useState<FormState>(() => {
+    const p = readPlacePrefill(searchParams);
+    return { ...INITIAL, hotel_id: p.hotel_id ?? INITIAL.hotel_id, day: p.day ?? INITIAL.day };
+  });
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -164,7 +172,11 @@ export default function NewCalendarEntryPage() {
         </div>
       }
     >
-      <NewCalendarEntryForm />
+      {/* useSearchParams() needs a Suspense boundary or the route bails out
+          of prerendering at build time. */}
+      <Suspense fallback={null}>
+        <NewCalendarEntryForm />
+      </Suspense>
     </StaffingWriteGate>
   );
 }

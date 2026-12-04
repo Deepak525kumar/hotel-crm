@@ -9,6 +9,7 @@ import { ManagerActionRequired } from "@/components/dashboard/ManagerActionRequi
 import { ManagerOpenJobRequests } from "@/components/dashboard/ManagerOpenJobRequests";
 import { ManagerRecentActivity } from "@/components/dashboard/ManagerRecentActivity";
 import { ManagerToday } from "@/components/dashboard/ManagerToday";
+import { ManagerTomorrow } from "@/components/dashboard/ManagerTomorrow";
 import { WorkerUpcomingSchedule } from "@/components/dashboard/WorkerUpcomingSchedule";
 import { WorkerAlerts } from "@/components/dashboard/WorkerAlerts";
 import { todayKeyInCalendarTimezone } from "@/lib/calendar";
@@ -63,10 +64,14 @@ export default function DashboardPage() {
         <div className="mb-6 grid grid-cols-1 gap-4">
           <ManagerToday today={today} />
           <ManagerActionRequired today={today} />
+          {/* Look-ahead (owner, 2026-12-04): tomorrow's roster beside the
+              week's unfilled requests, so the gaps can be closed while there
+              is still time to fill them. */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <ManagerTomorrow today={today} />
             <ManagerOpenJobRequests today={today} />
-            <ManagerRecentActivity />
           </div>
+          <ManagerRecentActivity />
         </div>
       </StaffingWriteGate>
 

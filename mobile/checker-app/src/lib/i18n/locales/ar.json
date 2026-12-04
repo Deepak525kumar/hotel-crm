@@ -1299,14 +1299,17 @@
     "scheduled": "المجدولون",
     "notYetIn": "لم يصلوا بعد",
     "offToday": "غائبون اليوم: {{count}}",
-    "todayLoadFailed": "تعذّر تحميل حضور اليوم.",
-    "scheduleUnavailable": "تعيينات التقويم غير متاحة، لذلك لا تُعرض أعداد المجدولين ومن لم يصلوا بعد.",
+    "todayLoadFailed": "تعذّر تحميل جدول اليوم.",
+    "attendanceUnavailable": "تعذّر تحميل الحضور، لذلك لا تُعرض تسجيلات الوصول.",
+    "tomorrowLoadFailed": "تعذّر تحميل جدول الغد.",
     "needsMe": "يحتاج إلى انتباهك",
     "attendanceToVerify": "حضور بحاجة إلى التحقق اليوم",
     "openJobRequests": "طلبات العمل المفتوحة",
+    "unfilledThisWeek": "غير مكتملة هذا الأسبوع",
     "noOpenJobRequests": "لا توجد طلبات عمل غير مكتملة قادمة.",
     "filledOf": "{{confirmed}}/{{needed}} مكتمل",
     "review": "مراجعة",
-    "needsMeLoadFailed": "تعذّر تحميل بعض العناصر، لذا قد تكون هذه القائمة غير مكتملة."
+    "needsMeLoadFailed": "تعذّر تحميل بعض العناصر، لذا قد تكون هذه القائمة غير مكتملة.",
+    "actionFailed": "لم تنجح العملية. يُرجى المحاولة مرة أخرى."
   }
 }
