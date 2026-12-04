@@ -1292,5 +1292,20 @@
   },
   "reports": {
     "pageDescription": "Exportez les données de l'équipe sous forme de fichier."
+  },
+  "dashboard": {
+    "todayTitle": "Aujourd'hui dans vos hôtels",
+    "scheduled": "Planifiés",
+    "notYetIn": "Pas encore arrivés",
+    "offToday": "Absents aujourd'hui : {{count}}",
+    "todayLoadFailed": "Impossible de charger les présences du jour.",
+    "scheduleUnavailable": "Les affectations du calendrier sont indisponibles : les colonnes « Planifiés » et « Pas encore arrivés » ne sont pas affichées.",
+    "needsMe": "Requiert votre attention",
+    "attendanceToVerify": "Présences à vérifier aujourd'hui",
+    "openJobRequests": "Demandes de mission ouvertes",
+    "noOpenJobRequests": "Aucune demande de mission non pourvue à venir.",
+    "filledOf": "{{confirmed}}/{{needed}} pourvus",
+    "review": "Examiner",
+    "needsMeLoadFailed": "Certains éléments n'ont pas pu être chargés ; cette liste est peut-être incomplète."
   }
 }

@@ -1,113 +1,32 @@
 "use client";
 
+import { useMemo } from "react";
 import { useAuth } from "@/hooks/useAuth";
-import { useDashboardStats, useLeaderboard } from "@/hooks/useAnalytics";
 import { RoleGate, StaffingWriteGate } from "@/components/auth/RoleGate";
-import { LeaderboardTable } from "@/components/analytics/LeaderboardTable";
 import { MyStatsCard } from "@/components/analytics/MyStatsCard";
 import { OnboardingCallout } from "@/components/onboarding/OnboardingCallout";
 import { ManagerActionRequired } from "@/components/dashboard/ManagerActionRequired";
+import { ManagerOpenJobRequests } from "@/components/dashboard/ManagerOpenJobRequests";
 import { ManagerRecentActivity } from "@/components/dashboard/ManagerRecentActivity";
+import { ManagerToday } from "@/components/dashboard/ManagerToday";
 import { WorkerUpcomingSchedule } from "@/components/dashboard/WorkerUpcomingSchedule";
 import { WorkerAlerts } from "@/components/dashboard/WorkerAlerts";
-import { formatPercent, formatScore } from "@/lib/format";
+import { todayKeyInCalendarTimezone } from "@/lib/calendar";
 import { useTranslation } from "react-i18next";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  PageHeader,
-  Skeleton,
-  StatTile,
-  TextLink,
-} from "@/components/ui";
-import { useDirectionalArrow } from "@/components/ui/BackLink";
-
-
-
-function ManagerOverview() {
-  const { t } = useTranslation();
-  const forwardArrow = useDirectionalArrow("forward");
-  const { data: stats, isLoading, error } = useDashboardStats();
-  const { entries, isLoading: leaderboardLoading, error: leaderboardError } =
-    useLeaderboard();
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
-          {t("analytics.platformOverview")}
-        </h2>
-        <TextLink
-          href="/analytics"
-          className="text-sm"
-        >
-          {t("analytics.viewAnalytics")} {forwardArrow}
-        </TextLink>
-      </div>
-
-      {error ? (
-        <Card>
-          <CardContent className="py-8 text-center text-sm text-red-600 dark:text-red-400">
-            {t("analytics.statsLoadFailedShort")}
-          </CardContent>
-        </Card>
-      ) : isLoading || !stats ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-24 w-full" />
-          ))}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatTile
-            label={t("analytics.openRequests")}
-            value={stats.work_requests.open}
-            hint={`${stats.work_requests.total} total`}
-          />
-          <StatTile
-            label={t("analytics.onTimeRate")}
-            value={formatPercent(stats.attendance.on_time_rate)}
-          />
-          <StatTile
-            label={t("analytics.qualityPassRate")}
-            value={formatPercent(stats.quality.pass_rate)}
-          />
-          <StatTile
-            label={t("analytics.avgRating")}
-            value={formatScore(stats.ratings.average_score, 2)}
-          />
-        </div>
-      )}
-
-      <Card>
-        <CardHeader className="flex items-center justify-between">
-          <CardTitle>{t("users.topWorkers")}</CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          <LeaderboardTable
-            entries={entries}
-            isLoading={leaderboardLoading}
-            error={leaderboardError}
-            limit={5}
-          />
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
+import { PageHeader } from "@/components/ui";
 
 export default function DashboardPage() {
   const { t } = useTranslation();
-  const forwardArrow = useDirectionalArrow("forward");
   const { user } = useAuth();
+  // One Berlin day for all three bands, computed once, so a render straddling
+  // midnight cannot show today's attendance beside tomorrow's job requests.
+  const today = useMemo(() => todayKeyInCalendarTimezone(), []);
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={t("nav.dashboard")}
-        description={`Welcome back${user ? `, ${user.first_name}` : ""}.`}
+        description={`${t("home.greetingNoName")}${user ? `, ${user.first_name}` : ""}.`}
       />
 
       {/* Owner decision 2026-08-12: a brand-new user had NO way to discover
@@ -135,14 +54,23 @@ export default function DashboardPage() {
             `right: 1rem`, and once the page is wider than the screen that
             edge is off-screen. The launcher was never missing -- it was
             parked beyond the right-hand side of a page that had grown. */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 mb-6">
-          <ManagerActionRequired />
-          <ManagerRecentActivity />
+        {/* Owner decision 2026-12-04: the four stat tiles and the Top
+            workers table went. Neither answered the question a manager opens
+            this page with, which is "what needs me today". The bands now
+            follow the manager app's home: the day's shape, then what needs
+            me (hidden when nothing does), then the rest. Rates and the
+            leaderboard remain one click away on /analytics. */}
+        <div className="mb-6 grid grid-cols-1 gap-4">
+          <ManagerToday today={today} />
+          <ManagerActionRequired today={today} />
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <ManagerOpenJobRequests today={today} />
+            <ManagerRecentActivity />
+          </div>
         </div>
-        <ManagerOverview />
       </StaffingWriteGate>
 
-      {/* GD-06: worker-only, self-scoped equivalent of ManagerOverview above
+      {/* GD-06: worker-only, self-scoped counterpart of the staffing dashboard above
           — no leaderboard, no other worker's data (see MyStatsCard's own
           comment). Previously only reachable from /profile. */}
       {/* `checker` added 2026-09-22. A checker signing in got a BLANK page:

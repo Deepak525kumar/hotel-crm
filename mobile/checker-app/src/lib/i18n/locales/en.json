@@ -1292,5 +1292,20 @@
   },
   "reports": {
     "pageDescription": "Export team data as a file."
+  },
+  "dashboard": {
+    "todayTitle": "Today across your hotels",
+    "scheduled": "Scheduled",
+    "notYetIn": "Not yet in",
+    "offToday": "Off today: {{count}}",
+    "todayLoadFailed": "Couldn't load today's attendance.",
+    "scheduleUnavailable": "Calendar placements are unavailable, so scheduled and not-yet-in counts are not shown.",
+    "needsMe": "Needs your attention",
+    "attendanceToVerify": "Attendance to verify today",
+    "openJobRequests": "Open job requests",
+    "noOpenJobRequests": "No unfilled job requests coming up.",
+    "filledOf": "{{confirmed}}/{{needed}} filled",
+    "review": "Review",
+    "needsMeLoadFailed": "Some items couldn't be loaded, so this list may be incomplete."
   }
 }

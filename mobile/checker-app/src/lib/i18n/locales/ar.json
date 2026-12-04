@@ -1293,5 +1293,20 @@
   },
   "reports": {
     "pageDescription": "تصدير بيانات الفريق كملف."
+  },
+  "dashboard": {
+    "todayTitle": "اليوم في فنادقك",
+    "scheduled": "المجدولون",
+    "notYetIn": "لم يصلوا بعد",
+    "offToday": "غائبون اليوم: {{count}}",
+    "todayLoadFailed": "تعذّر تحميل حضور اليوم.",
+    "scheduleUnavailable": "تعيينات التقويم غير متاحة، لذلك لا تُعرض أعداد المجدولين ومن لم يصلوا بعد.",
+    "needsMe": "يحتاج إلى انتباهك",
+    "attendanceToVerify": "حضور بحاجة إلى التحقق اليوم",
+    "openJobRequests": "طلبات العمل المفتوحة",
+    "noOpenJobRequests": "لا توجد طلبات عمل غير مكتملة قادمة.",
+    "filledOf": "{{confirmed}}/{{needed}} مكتمل",
+    "review": "مراجعة",
+    "needsMeLoadFailed": "تعذّر تحميل بعض العناصر، لذا قد تكون هذه القائمة غير مكتملة."
   }
 }

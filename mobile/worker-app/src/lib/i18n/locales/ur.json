@@ -1293,5 +1293,20 @@
   },
   "reports": {
     "pageDescription": "ٹیم کا ڈیٹا فائل کے طور پر برآمد کریں۔"
+  },
+  "dashboard": {
+    "todayTitle": "آج آپ کے ہوٹلوں میں",
+    "scheduled": "شیڈول شدہ",
+    "notYetIn": "ابھی تک نہیں آئے",
+    "offToday": "آج چھٹی پر: {{count}}",
+    "todayLoadFailed": "آج کی حاضری لوڈ نہیں ہو سکی۔",
+    "scheduleUnavailable": "کیلنڈر تقرریاں دستیاب نہیں ہیں، اس لیے شیڈول شدہ اور ابھی تک نہ آنے والوں کی تعداد نہیں دکھائی گئی۔",
+    "needsMe": "آپ کی توجہ درکار ہے",
+    "attendanceToVerify": "آج تصدیق کے لیے حاضری",
+    "openJobRequests": "کھلی ملازمت کی درخواستیں",
+    "noOpenJobRequests": "آنے والی کوئی غیر پُر شدہ ملازمت کی درخواست نہیں۔",
+    "filledOf": "{{confirmed}}/{{needed}} پُر",
+    "review": "جائزہ لیں",
+    "needsMeLoadFailed": "کچھ آئٹمز لوڈ نہیں ہو سکے، اس لیے یہ فہرست نامکمل ہو سکتی ہے۔"
   }
 }

@@ -1292,5 +1292,20 @@
   },
   "reports": {
     "pageDescription": "Teamdaten als Datei exportieren."
+  },
+  "dashboard": {
+    "todayTitle": "Heute in Ihren Hotels",
+    "scheduled": "Eingeplant",
+    "notYetIn": "Noch nicht da",
+    "offToday": "Heute abwesend: {{count}}",
+    "todayLoadFailed": "Die heutige Anwesenheit konnte nicht geladen werden.",
+    "scheduleUnavailable": "Kalendereinplanungen sind nicht verfügbar, daher werden „Eingeplant“ und „Noch nicht da“ nicht angezeigt.",
+    "needsMe": "Braucht Ihre Aufmerksamkeit",
+    "attendanceToVerify": "Heute zu prüfende Anwesenheit",
+    "openJobRequests": "Offene Jobanfragen",
+    "noOpenJobRequests": "Keine offenen Jobanfragen in nächster Zeit.",
+    "filledOf": "{{confirmed}}/{{needed}} besetzt",
+    "review": "Prüfen",
+    "needsMeLoadFailed": "Einige Einträge konnten nicht geladen werden, daher ist diese Liste möglicherweise unvollständig."
   }
 }
