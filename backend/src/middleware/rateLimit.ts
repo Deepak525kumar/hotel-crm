@@ -32,12 +32,12 @@ function authRateLimiter(max: number, name: string) {
     // competing sets of rate-limit headers would be confusing, not helpful.
     standardHeaders: false,
     legacyHeaders: false,
-    // Keyed on req.ip (Express's own resolution of the TCP peer address --
-    // verified against the real deployment that nothing sits in front of
-    // this backend as a reverse proxy, so there is no X-Forwarded-For to
-    // trust and `trust proxy` is deliberately left unset; enabling it
-    // without a real proxy in front would let a client spoof its own IP via
-    // that header and defeat this limiter entirely).
+    // Keyed on req.ip, so its correctness depends on `trust proxy`
+    // (config/trust-proxy.ts, applied in app.ts). This note used to say the
+    // setting could stay unset because no proxy fronts this backend; one
+    // does, and unset made every proxied user share one key. It is now
+    // 'loopback'. Never `true`: that lets a client choose its own req.ip via
+    // X-Forwarded-For and defeats this limiter entirely.
     handler: (_req, _res, next) => {
       const retryAfterSeconds = Math.ceil(windowMs / 1000);
       next(
