@@ -1,6 +1,7 @@
 import express, { Express } from 'express';
 import cookieParser from 'cookie-parser';
 import { getEnv } from './config/env.js';
+import { TRUST_PROXY } from './config/trust-proxy.js';
 import { requestLoggerMiddleware } from './middleware/requestLogger.js';
 // import { authMiddleware } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
@@ -11,6 +12,11 @@ import v1Router from './routes/v1/index.js';
 export function createApp(): Express {
   const app = express();
   const env = getEnv();
+
+  // Before every middleware, so nothing reads req.ip under the default.
+  // The value, and why it must not be `true` or a hop count, is explained
+  // in config/trust-proxy.ts -- read it before changing this.
+  app.set('trust proxy', TRUST_PROXY);
 
   // Middleware
   app.use(express.json());
