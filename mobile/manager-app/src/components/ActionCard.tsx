@@ -14,9 +14,12 @@ export function ActionCard({
   count,
   urgent,
   onPress,
+  display,
 }: {
   label: string;
   count: number;
+  /** Shown instead of `count`, e.g. "100+" when a full page means "at least". */
+  display?: string;
   urgent?: boolean;
   onPress: () => void;
 }) {
@@ -27,7 +30,7 @@ export function ActionCard({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${label}, ${count}`}
+      accessibilityLabel={`${label}, ${display ?? count}`}
       style={({ pressed }) => [
         styles.row,
         {
@@ -42,7 +45,7 @@ export function ActionCard({
           {label}
         </ThemedText>
       </View>
-      <Badge label={String(count)} tone={urgent ? 'warning' : 'neutral'} />
+      <Badge label={display ?? String(count)} tone={urgent ? 'warning' : 'neutral'} />
       <ThemedText themeColor="textSecondary">›</ThemedText>
     </Pressable>
   );

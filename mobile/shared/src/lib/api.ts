@@ -599,14 +599,20 @@ export const api = {
      * "show me 50" control did nothing at all.
      */
     list: (params?: {
-      status?: string;
+      /**
+       * One status, or several sent as repeated keys -- the schema takes
+       * `z.union([enum, z.array(enum)])`. The array form is how the home's
+       * "open" means OPEN *and* PARTIALLY_FILLED in one read, the same query
+       * the web dashboard sends.
+       */
+      status?: string | string[];
       page?: number;
       per_page?: number;
       is_broadcast?: boolean;
       hotelId?: string;
     }) => {
       const qs = new URLSearchParams();
-      if (params?.status) qs.set('status', params.status);
+      for (const st of ([] as string[]).concat(params?.status ?? [])) qs.append('status', st);
       // ListWorkRequestsQuerySchema already takes hotel_id; for a manager or
       // RM the service ANDs it with their own scope, so an out-of-group id
       // yields nothing rather than another group's rows.
@@ -766,10 +772,20 @@ export const api = {
       status?: string;
       q?: string;
       hotelId?: string;
+      /**
+       * Berlin day range, YYYY-MM-DD. Both or neither: the schema refuses a
+       * lone bound rather than reading it as half-open.
+       */
+      from?: string;
+      to?: string;
     }) => {
       const qs = new URLSearchParams();
       qs.set('page', String(params.page ?? 1));
       qs.set('per_page', String(params.perPage ?? 20));
+      if (params.from && params.to) {
+        qs.set('from', params.from);
+        qs.set('to', params.to);
+      }
       if (params.status) qs.set('status', params.status);
       if (params.q) qs.set('q', params.q);
       if (params.hotelId) qs.set('hotel_id', params.hotelId);
@@ -831,8 +847,20 @@ export const api = {
      * The team's attendance. Scope is the server's: a manager sees their
      * hotel's rows, an RM their group's.
      */
-    listTeam: (params: { from?: string; to?: string; status?: string; hotelId?: string }) => {
+    /**
+     * `perPage` (2026-12-06): without it the server's default page of 20
+     * applies, and the home's "verify today" count silently stopped at 20 on
+     * any group with more check-ins than that.
+     */
+    listTeam: (params: {
+      from?: string;
+      to?: string;
+      status?: string;
+      hotelId?: string;
+      perPage?: number;
+    }) => {
       const qs = new URLSearchParams();
+      if (params.perPage) qs.set('per_page', String(params.perPage));
       if (params.from) qs.set('from', params.from);
       if (params.to) qs.set('to', params.to);
       if (params.status) qs.set('status', params.status);
@@ -1507,8 +1535,14 @@ export const api = {
     getContractDownloadUrl: (workerId: string) =>
       `${BASE_URL}/hr/workers/${encodeURIComponent(workerId)}/contract-download`,
 
-    listPayroll: () =>
-      request<PayslipRequestDto[]>('/hr/payroll'),
+    /** `limit`, not `per_page` -- ListPayslipRequestsQuerySchema's name for it. */
+    listPayroll: (params?: { status?: 'REQUESTED' | 'FULFILLED'; limit?: number }) => {
+      const qs = new URLSearchParams();
+      if (params?.status) qs.set('status', params.status);
+      if (params?.limit) qs.set('limit', String(params.limit));
+      const q = qs.toString();
+      return request<PayslipRequestDto[]>(`/hr/payroll${q ? `?${q}` : ''}`);
+    },
 
     /** Contracts the caller may see; scoped server-side. */
     listContracts: () => request<ContractDto[]>('/hr/contracts'),

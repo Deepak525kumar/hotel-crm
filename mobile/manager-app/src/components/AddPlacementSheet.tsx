@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import useSWR from 'swr';
@@ -26,12 +26,15 @@ export function AddPlacementSheet({
   visible,
   day,
   busy,
+  initialHotelId,
   onClose,
   onSubmit,
 }: {
   visible: boolean;
   day: string;
   busy: boolean;
+  /** Preselected hotel when opened from a gap on Home; the manager can still change it. */
+  initialHotelId?: string;
   onClose: () => void;
   onSubmit: (input: { workerId: string; hotelId: string; weeks: number }) => void;
 }) {
@@ -39,6 +42,13 @@ export function AddPlacementSheet({
   const [workerId, setWorkerId] = useState<string | null>(null);
   const [hotelId, setHotelId] = useState<string | null>(null);
   const [weeks, setWeeks] = useState('1');
+
+  // Applied each time the sheet opens with a hotel, not only on mount: the
+  // sheet lives on the calendar tab for the whole session, so a mount-time
+  // initial value would be the first gap's hotel forever.
+  useEffect(() => {
+    if (visible && initialHotelId) setHotelId(initialHotelId);
+  }, [visible, initialHotelId]);
 
   const workers = useSWR(visible ? ['users', 'worker'] : null, () =>
     api.users.list({ role: 'worker', limit: 100 })

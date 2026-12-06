@@ -37,6 +37,14 @@ export interface User {
   scope_hotel_id?: string | null;
   scope_hotel_group_id?: string | null;
   /**
+   * ROLE_PERMISSIONS[role], derived server-side and sent on login and
+   * /auth/me. A client hint for hiding a door the server will refuse --
+   * never the gate, which every route re-derives from the token.
+   */
+  permissions?: string[];
+  /** Served by GET /users to holders of users:read; absent elsewhere. */
+  phone?: string | null;
+  /**
    * Never the raw S3 key -- just whether one exists. The bytes come from the
    * stable, cacheable `GET /users/:id/photo` route (components/UserAvatar.tsx).
    */
@@ -177,6 +185,8 @@ export interface WorkerAssignment {
   // a 20-minute escalation clock the worker cannot see running.
   rework_of_assignment_id?: string | null;
   worker_id: string;
+  /** On the wire (AssignmentDto) all along; the home groups by it. */
+  hotel_id?: string;
   status: AssignmentStatus;
   created_at: string;
   work_request?: WorkRequest;

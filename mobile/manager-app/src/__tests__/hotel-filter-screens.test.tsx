@@ -62,6 +62,8 @@ beforeEach(() => {
     calendarEntries: stub(api.assignments, 'calendarEntries', []),
     teamAbsences: stub(api.calendar, 'teamAbsences', []),
     workRequests: stub(api.workRequests, 'list', []),
+    payroll: stub(api.hr, 'listPayroll', []),
+    users: stub(api.users, 'list', []),
   };
 });
 
@@ -91,20 +93,26 @@ async function chooseHotelB(pickerLabel: RegExp) {
 const lastArg = (spy: jest.SpyInstance) => spy.mock.calls[spy.mock.calls.length - 1][0];
 
 describe('home', () => {
-  it('passes the chosen hotel to stats, leaderboard and today’s attendance', async () => {
+  // Stats and leaderboard left Home with the "how we are doing" band
+  // (owner, 2026-12-04); the roster, attendance and job requests carry the
+  // hotel now. Absences, the review queue and payslips take no hotel filter.
+  it('passes the chosen hotel to the roster, today’s attendance and job requests', async () => {
     await renderAs(RM, <Home />);
     await chooseHotelB(/^analytics\.scope|^Scope/);
-    await waitFor(() => expect(lastArg(spies.stats)).toBe('h-b'));
-    expect(lastArg(spies.leaderboard)).toBe('h-b');
+    await waitFor(() => expect(lastArg(spies.listFiltered)).toMatchObject({ hotelId: 'h-b' }));
     expect(lastArg(spies.listTeam)).toMatchObject({ hotelId: 'h-b' });
+    expect(lastArg(spies.workRequests)).toMatchObject({ hotelId: 'h-b' });
+    expect(lastArg(spies.teamAbsences)).not.toHaveProperty('hotelId');
+    expect(spies.stats).not.toHaveBeenCalled();
+    expect(spies.leaderboard).not.toHaveBeenCalled();
   });
 
   it('shows a hotel manager no picker and never fetches the hotel list', async () => {
     await renderAs(HOTEL_MANAGER, <Home />);
-    await waitFor(() => expect(spies.stats).toHaveBeenCalled());
+    await waitFor(() => expect(spies.listFiltered).toHaveBeenCalled());
     expect(screen.queryByLabelText(/^analytics\.scope|^Scope/)).toBeNull();
     expect(spies.hotels).not.toHaveBeenCalled();
-    expect(lastArg(spies.stats)).toBeUndefined();
+    expect(lastArg(spies.listFiltered).hotelId).toBeUndefined();
   });
 });
 

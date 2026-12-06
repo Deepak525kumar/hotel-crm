@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import useSWR from 'swr';
 
 import {
@@ -30,6 +30,7 @@ import {
   totalHeadcount,
   type SkillLine,
 } from '@/lib/shift-form';
+import { readRaisePrefill } from '@/lib/dashboard';
 import { todayInBerlin } from '@/lib/today';
 
 const NO_SKILL = '__none__';
@@ -50,14 +51,20 @@ export default function NewBroadcast() {
   const { t } = useTranslation();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const params = useLocalSearchParams<Record<string, string>>();
 
-  const [hotelId, setHotelId] = useState<string | null>(null);
-  const [date, setDate] = useState(todayInBerlin());
-  const [start, setStart] = useState('');
-  const [end, setEnd] = useState('');
+  // Prefill from Home's "Raise job request" on a no-show/absent row
+  // (2026-12-06). Read once, as initial state: this is a pushed screen, so
+  // every arrival is a fresh mount. Malformed values are dropped by
+  // readRaisePrefill, leaving the field as it would be with no link.
+  const [prefill] = useState(() => readRaisePrefill(params));
+  const [hotelId, setHotelId] = useState<string | null>(prefill.hotel_id ?? null);
+  const [date, setDate] = useState(prefill.shift_date ?? todayInBerlin());
+  const [start, setStart] = useState(prefill.shift_start_time ?? '');
+  const [end, setEnd] = useState(prefill.shift_end_time ?? '');
   const [rate, setRate] = useState('');
   const [lines, setLines] = useState<SkillLine[]>([
-    { id: '1', skill: 'CLEANER', headcount: '1' },
+    { id: '1', skill: 'CLEANER', headcount: prefill.headcount ?? '1' },
   ]);
 
   const hotels = useSWR('crm/hotels', () => api.crm.hotels());

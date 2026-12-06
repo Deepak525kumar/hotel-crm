@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { CalendarProvider, ExpandableCalendar } from 'react-native-calendars';
+import { router, useLocalSearchParams } from 'expo-router';
 
 import useSWR from 'swr';
 
@@ -43,6 +44,7 @@ import { calendarTheme } from '@/lib/calendar-theme';
 import { monthGrid } from '@/lib/calendar-views';
 import { isCompleteSuccess, weeklyOccurrences, type OccurrenceOutcome } from '@/lib/recurring';
 import { todayInBerlin } from '@/lib/today';
+import { readPlacePrefill } from '@/lib/dashboard';
 
 /**
  * The rota, on `react-native-calendars`.
@@ -78,6 +80,32 @@ export default function Calendar() {
   const [markingAbsence, setMarkingAbsence] = useState(false);
   const [summaryFor, setSummaryFor] = useState<string | null>(null);
   const [hotelId, setHotelId] = useState<string | null>(null);
+  const [placeHotelId, setPlaceHotelId] = useState<string | undefined>(undefined);
+
+  /**
+   * Deep link from Home (2026-12-06): `date` opens that day, and `place=1`
+   * with `hotel_id` opens the placement sheet for a gap on it. Validated like
+   * the web's readCalendarDateParam -- 2026-02-31 is refused, never rolled
+   * into March. This screen is a TAB, so it is usually already mounted when
+   * the link arrives: the params are applied on change rather than read once
+   * as initial state, then cleared so tapping the same week cell again after
+   * scrolling away still lands on it.
+   */
+  const { date, place, hotel_id } = useLocalSearchParams<{
+    date?: string;
+    place?: string;
+    hotel_id?: string;
+  }>();
+  useEffect(() => {
+    const prefill = readPlacePrefill({ date, place, hotel_id });
+    if (!prefill.day && !prefill.open) return;
+    if (prefill.day) setDay(prefill.day);
+    if (prefill.open && prefill.day) {
+      setPlaceHotelId(prefill.hotel_id);
+      setAdding(true);
+    }
+    router.setParams({ date: undefined, place: undefined, hotel_id: undefined });
+  }, [date, place, hotel_id]);
   const scope = scopeOf(useAuthStore((s) => s.user));
   const hotel = hotelFilterFor(hotelId);
 
@@ -359,7 +387,11 @@ export default function Calendar() {
           visible={adding}
           day={day}
           busy={busy}
-          onClose={() => setAdding(false)}
+          initialHotelId={placeHotelId}
+          onClose={() => {
+            setAdding(false);
+            setPlaceHotelId(undefined);
+          }}
           onSubmit={(input) => void createPlacements(input)}
         />
 
