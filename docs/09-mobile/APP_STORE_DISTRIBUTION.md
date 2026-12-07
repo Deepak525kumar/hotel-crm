@@ -88,6 +88,12 @@ throwaway account will block a release months from now.
 This is the only step with real engineering work in it. Everything below is
 form-filling.
 
+What that tenant must contain, the Review Notes to paste for each app and the
+screen recording Apple asks for are in
+[`APP_REVIEW_SUBMISSION.md`](APP_REVIEW_SUBMISSION.md). Leaving them out got
+the first Manager and Worker submissions returned under Guideline 2.1 on
+2026-12-08.
+
 ### 1. Create the app record
 
 App Store Connect → **Apps** → **+** → New App.
