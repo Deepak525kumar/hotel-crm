@@ -1258,6 +1258,7 @@
   },
   "chatbot": {
     "title": "Orla",
+    "aiNotice": "Assistant IA · peut se tromper",
     "subtitle": "Réponses sur vos propres services, votre contrat, vos fiches de paie et vos messages.",
     "greeting": "Comment puis-je aider ?",
     "greetingHint": "Posez une question ou choisissez ci-dessous.",

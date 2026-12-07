@@ -76,10 +76,16 @@ export function ChatWidget() {
           className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] right-4 z-40 flex h-[min(32rem,calc(100dvh-9rem))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-900 sm:right-6"
         >
           <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3 dark:border-gray-700">
-            <p className="flex items-center gap-2 text-sm font-semibold">
-              <OrlaMark className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-              {t("chatbot.title", "Orla")}
-            </p>
+            <div>
+              <p className="flex items-center gap-2 text-sm font-semibold">
+                <OrlaMark className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                {t("chatbot.title", "Orla")}
+              </p>
+              {/* Same notice as /assistant and the apps -- see the comment there. */}
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {t("chatbot.aiNotice", "AI assistant · can make mistakes")}
+              </p>
+            </div>
             <div className="flex items-center gap-1">
               <Link
                 href="/assistant"

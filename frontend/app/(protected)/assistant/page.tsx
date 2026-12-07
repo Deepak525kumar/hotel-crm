@@ -46,6 +46,14 @@ export default function AssistantPage() {
           <OrlaMark className="h-5 w-5 text-blue-600 dark:text-blue-400" />
           {t("chatbot.title", "Orla")}
         </h1>
+        {/* The AI notice is its own line, not folded into the subtitle:
+            the mobile apps show it without the subtitle, and one key keeps
+            the four catalogues saying the same thing (2026-12-08, App
+            Review 2.1 and EU AI Act Art. 50 -- see the mobile assistant
+            screens). */}
+        <p className="mt-0.5 text-xs font-medium text-gray-600 dark:text-gray-300">
+          {t("chatbot.aiNotice", "AI assistant · can make mistakes")}
+        </p>
         <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
           {t(
             "chatbot.subtitle",

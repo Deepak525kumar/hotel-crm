@@ -157,9 +157,20 @@ export default function AssistantScreen() {
           ) : (
             <HeaderAction label={t('chatbot.historyBack', 'Back to chat')} onPress={backToChat} />
           )}
-          <ThemedText type="subtitle" style={styles.title}>
-            {t('chatbot.title', 'Orla')}
-          </ThemedText>
+          {/*
+            Says what Orla is on every screen it appears (2026-12-08). App
+            Review asked which AI services the apps use, and this app family
+            was already rejected once under 2.3.1 over the assistant. The EU AI
+            Act's transparency duty (Art. 50, applicable from 2026-08-02) also
+            expects a person to be told they are dealing with an AI. Before
+            this, nothing here said so: the name alone reads like a colleague.
+          */}
+          <View style={styles.title}>
+            <ThemedText type="subtitle">{t('chatbot.title', 'Orla')}</ThemedText>
+            <ThemedText style={[styles.aiNotice, { color: theme.textSecondary }]}>
+              {t('chatbot.aiNotice', 'AI assistant · can make mistakes')}
+            </ThemedText>
+          </View>
           <HeaderAction label={t('chatbot.history', 'History')} onPress={() => void openHistory()} />
           <HeaderAction
             label={t('chatbot.copy', 'Copy')}
@@ -530,6 +541,7 @@ const styles = StyleSheet.create({
     padding: Spacing.three,
   },
   title: { flex: 1 },
+  aiNotice: { fontSize: 12 },
   headerAction: { paddingHorizontal: Spacing.one, paddingVertical: Spacing.one },
   headerActionText: { fontSize: 13, fontWeight: '600' },
   disabled: { opacity: 0.4 },
