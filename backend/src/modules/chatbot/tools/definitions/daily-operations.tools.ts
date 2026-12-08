@@ -5,7 +5,7 @@ import { attendanceService } from '../../../attendance/service.js';
 import { roomService } from '../../../rooms/service.js';
 import { toServiceActor } from '../actor.js';
 import { APPROVED_2026_09_09 } from '../approvals.js';
-import { registerTool, type CompactResult } from '../registry.js';
+import { registerTool, type CompactResult, SHIFT_STAFF } from '../registry.js';
 import { asRefusal, refuse } from '../tool-errors.js';
 import { CALENDAR_TIMEZONE } from '../../../../lib/utils.js';
 import type { ActorContext } from '../actor.js';
@@ -422,6 +422,9 @@ export const logRoomCleaned = registerTool<LogRoomArgs>({
   args: LogRoomArgs,
   permission: 'rooms:write',
   scopeCheck: 'self',
+  // Offered only to people who work shifts themselves (2026-12-09):
+  // managers hold this token too, and the model picked it for them.
+  audience: SHIFT_STAFF,
 
   invoke: async (args, actor) => {
     const day = todayIso();

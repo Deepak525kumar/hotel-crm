@@ -70,6 +70,24 @@ describe('resolveWorkerReference', () => {
     expect((await resolveWorkerReference('schmidt', manager())).status).toBe('RESOLVED');
   });
 
+  // 2026-12-08: an admin read a name surname-first and was told "not found".
+  it('matches the words of a name in any order', async () => {
+    expect(await resolveWorkerReference('Nowak Tomasz', manager())).toMatchObject({ status: 'RESOLVED', fullName: 'Tomasz Nowak' });
+    expect(await resolveWorkerReference('tom nowak', manager())).toMatchObject({ status: 'RESOLVED', fullName: 'Tomasz Nowak' });
+  });
+
+  it('offers close names from the same roster when nothing matches', async () => {
+    const r = await resolveWorkerReference('Tomas Nowack', manager());
+    expect(r).toEqual({ status: 'NOT_FOUND', query: 'Tomas Nowack', suggestions: ['Tomasz Nowak'] });
+    expect(describeUnresolved(r)).toBe('I couldn\'t find "Tomas Nowack" on the team. Did you mean Tomasz Nowak?');
+  });
+
+  it('offers nothing when no name is close, rather than a random list', async () => {
+    const r = await resolveWorkerReference('Bogdan', manager());
+    expect(r).toEqual({ status: 'NOT_FOUND', query: 'Bogdan' });
+    expect(describeUnresolved(r)).toMatch(/couldn't find anyone called "Bogdan"/);
+  });
+
   it('matches across diacritics, since German and Turkish names carry them', async () => {
     const r = await resolveWorkerReference('ayse unal', manager());
     expect(r).toMatchObject({ status: 'RESOLVED', fullName: 'Ayşe Ünal' });

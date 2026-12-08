@@ -2,6 +2,7 @@ import { refuse } from './tool-errors.js';
 import { getPrisma } from '../../../lib/db.js';
 import { listEligibleWorkerIds } from '../../../lib/roster-scope.js';
 import type { ActorContext } from './actor.js';
+import { fold, nameMatches, closeNames } from './name-match.js';
 
 /**
  * Turning "Anna" into a worker id, inside the caller's own scope.
@@ -35,7 +36,13 @@ import type { ActorContext } from './actor.js';
 export type WorkerReferenceResult =
   | { status: 'RESOLVED'; workerId: string; fullName: string; hotelId: string }
   | { status: 'NO_SCOPE' }
-  | { status: 'NOT_FOUND'; query: string }
+  /**
+   * `suggestions`: up to three in-scope names that are CLOSE to the query
+   * (a typo, a missing letter). Same disclosure boundary as AMBIGUOUS
+   * candidates -- drawn only from the caller's own roster -- and never acted
+   * on: they are offered back to the person to pick from.
+   */
+  | { status: 'NOT_FOUND'; query: string; suggestions?: string[] }
   | { status: 'AMBIGUOUS'; query: string; candidates: string[] }
   /** A real colleague in scope who holds a management role, so cannot be staffed. */
   | { status: 'NOT_STAFFABLE'; query: string; fullName: string; role: string };
@@ -45,26 +52,6 @@ function hotelIdFromScope(actor: ActorContext): string | null {
   const scope = actor.scope;
   if (!scope || scope.type !== 'hotel') return null;
   return scope.hotel_id;
-}
-
-/**
- * Case-, diacritic- and separator-insensitive, so "anna" finds "Anna",
- * "Ünal" finds "unal", and "hotel 1" finds "hotel_1_group_1".
- *
- * The separator rule was added 2026-09-10 after a manager typing "hotel 1"
- * was told no such hotel was in their scope while `hotel_1_group_1` sat in
- * it. Underscores and hyphens are how systems write names; spaces are how
- * people type them, and the difference is not something a user should have
- * to guess. Runs of separators collapse to ONE space so "hotel__1" and
- * "hotel - 1" fold the same way.
- */
-function fold(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/\p{M}+/gu, '')
-    .replace(/[_\-\s]+/g, ' ')
-    .trim();
 }
 
 export async function resolveWorkerReference(
@@ -129,11 +116,17 @@ export async function resolveWorkerReference(
     const full = fold(`${c.first_name} ${c.last_name}`);
     // Substring rather than prefix: managers say "Schmidt" as readily as
     // "Anna", and a prefix match would fail every surname query.
-    return full.includes(needle);
+    return nameMatches(full, needle);
   });
 
   if (matches.length === 0) {
-    return (await nonStaffableMatch(needle, query, hotelId)) ?? { status: 'NOT_FOUND', query };
+    const nonStaffable = await nonStaffableMatch(needle, query, hotelId);
+    if (nonStaffable) return nonStaffable;
+    const suggestions = closeNames(
+      needle,
+      candidates.map((c) => `${c.first_name} ${c.last_name}`)
+    );
+    return suggestions.length > 0 ? { status: 'NOT_FOUND', query, suggestions } : { status: 'NOT_FOUND', query };
   }
 
   // AN EXACT MATCH WINS OUTRIGHT.
@@ -225,7 +218,7 @@ async function nonStaffableMatch(
     select: { id: true, first_name: true, last_name: true, role: true },
   });
 
-  const hits = people.filter((p) => fold(`${p.first_name} ${p.last_name}`).includes(needle));
+  const hits = people.filter((p) => nameMatches(fold(`${p.first_name} ${p.last_name}`), needle));
   const exact = hits.filter((p) => fold(`${p.first_name} ${p.last_name}`) === needle);
   const chosen = exact.length === 1 ? exact : hits;
   if (chosen.length !== 1) return null;
@@ -237,6 +230,20 @@ async function nonStaffableMatch(
     fullName: `${only.first_name} ${only.last_name}`,
     role: String(only.role ?? '').toLowerCase(),
   };
+}
+
+/**
+ * The human-facing Employee ID behind a resolved staff member, for the
+ * employment services that key on it. Only ever called with a `workerId`
+ * that `resolveWorkerReference` returned, i.e. someone already proved to be
+ * on the caller's own roster -- never with an id from the model.
+ */
+export async function employeeIdForResolvedWorker(workerId: string): Promise<string | null> {
+  const record = await getPrisma().employmentRecord.findUnique({
+    where: { user_id: workerId },
+    select: { employee_id: true },
+  });
+  return record?.employee_id ?? null;
 }
 
 /** The sentence a person sees when resolution did not produce exactly one worker. */
@@ -251,15 +258,20 @@ export function describeUnresolved(result: WorkerReferenceResult): string {
         'put on the cleaning schedule. Only workers and checkers can be scheduled.'
       );
     }
+    // "staff member", not "worker" (2026-12-09): the search covers checkers
+    // too, and "no worker matching X" read as "X is the wrong kind of person"
+    // to an admin who knew X was a checker.
     case 'NOT_FOUND':
-      return `No worker matching "${result.query}" is on your team.`;
+      return result.suggestions && result.suggestions.length > 0
+        ? `I couldn't find "${result.query}" on the team. Did you mean ${result.suggestions.join(', ')}?`
+        : `I couldn't find anyone called "${result.query}" on the team at that hotel.`;
     case 'AMBIGUOUS':
       return (
-        `More than one worker matches "${result.query}": ` +
-        `${result.candidates.join(', ')}. Please use a fuller name.`
+        `More than one person matches "${result.query}": ` +
+        `${result.candidates.join(', ')}. Which one did you mean?`
       );
     default:
-      return 'Could not identify that worker.';
+      return 'I could not work out which staff member you meant.';
   }
 }
 

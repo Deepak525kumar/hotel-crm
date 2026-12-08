@@ -185,6 +185,10 @@ export const exportMyData = registerTool<ExportMineArgs>({
   args: ExportMineArgs,
   permission: 'reports:export-own',
   scopeCheck: 'self',
+  // Not offered to workers or checkers (owner decision, 2026-12-09): the
+  // app's export button was removed for them, and the assistant offering
+  // what the app no longer does reads as a second, contradictory product.
+  audience: ['manager', 'regional_manager', 'admin'],
 
   invoke: async (args, actor) => {
     const today = new Date().toISOString().slice(0, 10);

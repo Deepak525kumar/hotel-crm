@@ -11,7 +11,7 @@ import {
 } from '../worker-reference.js';
 import { toServiceActor } from '../actor.js';
 import type { ActorContext } from '../actor.js';
-import { registerTool, type CompactResult } from '../registry.js';
+import { registerTool, type CompactResult, SHIFT_STAFF } from '../registry.js';
 import { asRefusal, refuse } from '../tool-errors.js';
 import { APPROVED_2026_09_15_EVERYDAY } from '../approvals.js';
 import { todayIso } from './daily-operations.tools.js';
@@ -96,6 +96,9 @@ export const fixMyRoom = registerTool<FixRoomArgs>({
   // reaches nothing.
   permission: 'rooms:write',
   scopeCheck: 'self',
+  // Offered only to people who work shifts themselves (2026-12-09):
+  // managers hold this token too, and the model picked it for them.
+  audience: SHIFT_STAFF,
 
   precheck: async (args, actor) => {
     const found = await findMyRoom(args, actor);
@@ -389,8 +392,8 @@ type ListRequestsArgs = z.infer<typeof ListRequestsArgs>;
 export const listTeamRequests = registerTool<ListRequestsArgs>({
   name: 'job_requests.list_for_my_team',
   description:
-    "Lists the staffing requests the manager's hotels still have open -- shifts asked for and " +
-    'not yet filled or cancelled. Use for "what staffing requests are open", "which shifts still ' +
+    "Lists the job requests the manager's hotels still have open -- shifts offered to staff and " +
+    'not yet filled or cancelled. Use for "what job requests are open", "which shifts still ' +
     'need people", "welche Anfragen sind noch offen". Give a day as YYYY-MM-DD to narrow it, and ' +
     'hotel_name for one hotel. Returns each request\'s day, times, headcount, position and ' +
     'status. To raise a new one use job_requests.create_broadcast; a worker looking for extra ' +
@@ -418,11 +421,11 @@ export const listTeamRequests = registerTool<ListRequestsArgs>({
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     const r = raw as { rows: RequestRow[]; hotel: string | null };
     if (r.rows.length === 0) {
-      return { summary: `There are no open staffing requests${r.hotel ? ` at ${r.hotel}` : ''}.`, data: { count: 0 } };
+      return { summary: `There are no open job requests${r.hotel ? ` at ${r.hotel}` : ''}.`, data: { count: 0 } };
     }
     const lines = r.rows.slice(0, 15).map((row) => describeRequest(row, r.hotel));
     return {
-      summary: `${r.rows.length} open staffing request${r.rows.length === 1 ? '' : 's'}:\n${lines.map((l) => `• ${l}`).join('\n')}`,
+      summary: `${r.rows.length} open job request${r.rows.length === 1 ? '' : 's'}:\n${lines.map((l) => `• ${l}`).join('\n')}`,
       // No request ids: cancel_request finds a request by day and position.
       data: { count: r.rows.length, requests: lines },
     };
@@ -449,7 +452,7 @@ async function findRequestToCancel(args: CancelRequestArgs, actor: ActorContext)
   if (matches.length === 0) {
     return refuse(
       'NOT_FOUND',
-      `There is no open staffing request${args.position ? ` for ${args.position}` : ''} on ${args.shift_date}.`
+      `There is no open job request${args.position ? ` for ${args.position}` : ''} on ${args.shift_date}.`
     );
   }
   if (matches.length > 1) {
@@ -466,7 +469,7 @@ async function findRequestToCancel(args: CancelRequestArgs, actor: ActorContext)
 export const cancelTeamRequest = registerTool<CancelRequestArgs>({
   name: 'job_requests.cancel_request',
   description:
-    "Cancels one of the manager's open staffing requests, so workers can no longer take it. Use " +
+    "Cancels one of the manager's open job requests, so staff can no longer take it. Use " +
     'when a shift asked for is no longer needed: "cancel the cleaner request for Friday", "we do ' +
     'not need the extra housekeepers on 2026-09-20 any more", "Anfrage für Samstag stornieren". ' +
     'Give the shift date as YYYY-MM-DD, and the position when more than one request falls on that ' +
@@ -509,7 +512,7 @@ export const cancelTeamRequest = registerTool<CancelRequestArgs>({
     const r = raw as { request?: string } | null;
     if (!r) return { summary: 'Nothing was cancelled.', data: null };
     return {
-      summary: `Cancelled the staffing request ${r.request}. Anyone who had taken it is no longer booked.`,
+      summary: `Cancelled the job request ${r.request}. Anyone who had taken it is no longer booked.`,
       data: { request: r.request },
     };
   },

@@ -337,6 +337,33 @@ backend, live model) is what caught it.
 reading their own transcript on their own screen is not a prompt; the one part a tool passes back
 to the model is the person's own opening message.
 
+## 6b. The evening of 2026-12-08: an admin and a dozen failed placements
+
+An admin spent an evening trying to put two staff members on the calendar plan at one hotel.
+
+**What went wrong:**
+- About twelve attempts failed.
+- The assistant created a job request nobody had asked for.
+- It said "has been assigned" when nothing had been written.
+
+**The root cause was data.** The hotel had been moved to a new group and its old group archived. All ten staff were left on the archived group, so every group-scoped lookup was empty. That is fixed in `crm/service.ts` (ADR-023 Amendment 1), and the data was repaired the same day.
+
+**But the evening also showed tools that could never have worked:**
+
+- **`users.find_team_member`** read `result.data` / `full_name`. `listUsers` returns `{ users }` with `first_name` / `last_name`, so the tool said "not found" for everyone, every time. The test mock had the same invented shape.
+- **`quality.my_inspections`** read `raw.data` / `outcome`. The service returns `{ checks }` with `status` / `rework_required`, so the answer was always "No inspections recorded."
+- **`employees.assign_to_hotel`** resolved its person from the PENDING review queue, but `assign()` refuses anyone not ACTIVE. It could not succeed for anybody.
+- **`analytics.my_stats`** looked for keys `WorkerStats` never had. Forty finished shifts and no rating read as "No statistics yet."
+- **`job_requests.create_broadcast`** made a plain work request with a free-text position the model filled in ("housekeeper"). It matched no skill, notified nobody, and `job_requests.accept` could not accept it. It now raises the app's own skill-slot job request (`raiseBroadcast`), for workers or checkers.
+
+**The lesson is the same one as the permission trap in §6, one level down:** a mock written from the tool's expectations instead of the service's real return value proves only that the two agree with each other. When you mock a service for a tool test, copy the shape from the service's own return statement or DTO mapper, and cite it in a comment.
+
+**Name lookups are friendlier, in `name-match.ts`:**
+- every word of the name matches, in any order ("Ayoubi Tahirullah");
+- a miss offers up to three close names from the caller's own roster, never from outside it.
+
+**The routing check** was run on `main` and on this change twice: 98/100 and 97/100, then 100/100. The cases that failed differed every run, and none were on the tools changed here.
+
 ## 7. Next steps, in order
 
 1. **Close the remaining G2 blockers** (§4). `OD-CHAT-013` is CLOSED (owner assigned 2026-09-04) and

@@ -192,3 +192,12 @@ export const APPROVED_2026_09_12_SHIFT_SUMMARY =
   "the day's room counts. Covers reading and writing one hotel-day's daily shift " +
   'summary, for the roles and hotels the existing route already allows; a later ' +
   'change to scope, risk tier or permission requires re-approval.';
+
+export const APPROVED_2026_12_09_ORLA_TOOL_FIXES =
+  'APPROVED 2026-12-09 by the commissioning human under ADR-053 item 4, by approving ' +
+  'the Orla overhaul plan after the 2026-12-08 production failures (a dozen failed ' +
+  'placements, a stray request, a false "has been assigned"). Covers, as registered on ' +
+  'that date: job_requests.create_broadcast raising the app\'s skill-slot job request ' +
+  '(raiseBroadcast) for workers or checkers; employees.assign_to_hotel resolving ' +
+  'approved staff rather than applicants; quality.my_inspections narrowed to ' +
+  'quality:write. A later change to scope, risk tier or permission requires re-approval.';

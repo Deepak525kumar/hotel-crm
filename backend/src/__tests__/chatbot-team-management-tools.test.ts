@@ -22,6 +22,8 @@ const mockReject = jest.fn() as jest.MockedFunction<(...a: any[]) => any>;
 const mockAssign = jest.fn() as jest.MockedFunction<(...a: any[]) => any>;
 const mockListHotels = jest.fn() as jest.MockedFunction<(...a: any[]) => any>;
 const mockResolveHotel = jest.fn() as jest.MockedFunction<(...a: any[]) => any>;
+const mockResolveWorker = jest.fn() as jest.MockedFunction<(...a: any[]) => any>;
+const mockEmployeeIdFor = jest.fn() as jest.MockedFunction<(...a: any[]) => any>;
 
 jest.mock('../modules/employee-management/service.js', () => ({
   employeeManagementService: {
@@ -63,7 +65,8 @@ jest.mock('../modules/chatbot/tools/worker-reference.js', () => ({
     },
   }),
   resolveHotelReference: mockResolveHotel,
-  resolveWorkerReference: jest.fn(),
+  resolveWorkerReference: mockResolveWorker,
+  employeeIdForResolvedWorker: mockEmployeeIdFor,
   describeUnresolved: (r: any) => `no worker: ${r.status}`,
   describeUnresolvedHotel: (r: any) =>
     r.status === 'NEEDS_NAME'
@@ -95,7 +98,7 @@ const manager = () => actorFor('MANAGER');
 const ANNA = {
   employee_id: 'emp_anna',
   user: { first_name: 'Anna', last_name: 'Schmidt' },
-  position: 'Housekeeping',
+  job_title: 'Housekeeping',
   submitted_for_review_at: '2026-09-01T09:00:00.000Z',
 };
 
@@ -107,6 +110,8 @@ beforeEach(() => {
   mockAssign.mockResolvedValue({});
   mockListHotels.mockResolvedValue({ hotels: [{ name: 'Premier Inn', city: 'Berlin' }] });
   mockResolveHotel.mockResolvedValue({ status: 'RESOLVED', hotelId: 'h1', name: 'Premier Inn' });
+  mockResolveWorker.mockResolvedValue({ status: 'RESOLVED', workerId: 'u_anna', fullName: 'Anna Schmidt', hotelId: 'h1' });
+  mockEmployeeIdFor.mockResolvedValue('emp_anna');
 });
 
 describe('arguments and risk tiers', () => {
@@ -206,10 +211,11 @@ describe('the writes', () => {
   });
 
   it('resolves the hotel before the person, and by name', async () => {
-    await assignApplicantToHotel.invoke(
-      { applicant_name: 'Anna', hotel_name: 'Premier Inn' } as never,
+    const out = await assignApplicantToHotel.invoke(
+      { staff_name: 'Anna', hotel_name: 'Premier Inn' } as never,
       manager()
     );
+    expect(assignApplicantToHotel.compress?.(out).summary).toBe("Anna Schmidt's main hotel is now Premier Inn.");
 
     const [, employeeId, payload] = mockAssign.mock.calls[0] as [
       unknown,
@@ -221,11 +227,32 @@ describe('the writes', () => {
     expect(payload.primary_hotel_id).toBe('h1');
   });
 
+  // 2026-12-09: this searched the PENDING review queue, while assign()
+  // refuses anyone who is not ACTIVE -- so it could never succeed. The person
+  // is now found on the resolved hotel's own roster of approved staff.
+  it('looks the person up among approved staff at that hotel, not the review queue', async () => {
+    await assignApplicantToHotel.invoke({ staff_name: 'Anna', hotel_name: 'Premier Inn' } as never, manager());
+    expect(mockResolveWorker).toHaveBeenCalledWith('Anna', expect.anything(), 'h1');
+    expect(mockQueue).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing when the person is not on that roster', async () => {
+    mockResolveWorker.mockResolvedValue({ status: 'NOT_FOUND', query: 'Zed' });
+    const out = await assignApplicantToHotel.invoke({ staff_name: 'Zed', hotel_name: 'Premier Inn' } as never, manager());
+    expect(mockAssign).not.toHaveBeenCalled();
+    expect(assignApplicantToHotel.compress?.(out).data).toEqual({ refusal_code: 'NOT_FOUND' });
+  });
+
+  it('is not offered for a one-day shift', () => {
+    expect(assignApplicantToHotel.description).toMatch(/NOT for one shift on one day/);
+    expect(assignApplicantToHotel.description).toMatch(/assignments\.place_worker/);
+  });
+
   it('writes nothing when the hotel is outside the caller\'s scope', async () => {
     mockResolveHotel.mockResolvedValue({ status: 'NOT_FOUND', query: 'Ritz' });
 
     const out = await assignApplicantToHotel.invoke(
-      { applicant_name: 'Anna', hotel_name: 'Ritz' } as never,
+      { staff_name: 'Anna', hotel_name: 'Ritz' } as never,
       manager()
     );
 

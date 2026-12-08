@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { ActorContext } from '../tools/actor.js';
-import { listTools, type ToolRegistration } from '../tools/registry.js';
+import { listTools, offeredTo, type ToolRegistration } from '../tools/registry.js';
 import { actorHasPermission } from '../tools/executor.js';
 import type { LlmMessage, LlmToolSpec } from '../provider/llm-provider.js';
 import { CALENDAR_TIMEZONE } from '../../../lib/utils.js';
@@ -40,6 +40,7 @@ import { CALENDAR_TIMEZONE } from '../../../lib/utils.js';
  */
 export function visibleTools(actor: ActorContext): ToolRegistration<any>[] {
   return listTools().filter((tool) => {
+    if (!offeredTo(tool, actor.role)) return false;
     if (tool.permission === null) return true;
     // Delegated to the executor's OWN predicate rather than reimplemented.
     //

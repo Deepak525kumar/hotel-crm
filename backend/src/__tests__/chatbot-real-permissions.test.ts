@@ -68,9 +68,29 @@ describe('registered tools vs. real ROLE_PERMISSIONS', () => {
     expect(worker).not.toContain('staffing:read');
   });
 
+  /**
+   * Self-scoped tools that are about work only a CHECKER does. Named one by
+   * one, never inferred: the rule below exists because a tool once silently
+   * denied every worker, and an inferred exemption would let that happen again
+   * unnoticed. Each entry is proved usable by a real CHECKER instead.
+   *
+   * quality.my_inspections (2026-12-09): lists inspections the caller
+   * PERFORMED. Workers held the token, saw the tool, and picked it for "how
+   * were my rooms rated" -- the answer is analytics.my_stats.
+   */
+  const CHECKER_ONLY_SELF_TOOLS = new Set(['quality.my_inspections']);
+
+  it('lets a real CHECKER use every checker-only self-scoped tool', () => {
+    const checker = realActor('CHECKER');
+    for (const tool of listTools().filter((t) => CHECKER_ONLY_SELF_TOOLS.has(t.name))) {
+      expect({ tool: tool.name, usable: canUse(tool, checker) }).toEqual({ tool: tool.name, usable: true });
+    }
+    expect(listTools().filter((t) => CHECKER_ONLY_SELF_TOOLS.has(t.name)).length).toBe(CHECKER_ONLY_SELF_TOOLS.size);
+  });
+
   it('lets a real WORKER use every self-scoped tool', () => {
     const worker = realActor('WORKER');
-    const selfScoped = listTools().filter((t) => t.scopeCheck === 'self');
+    const selfScoped = listTools().filter((t) => t.scopeCheck === 'self' && !CHECKER_ONLY_SELF_TOOLS.has(t.name));
 
     expect(selfScoped.length).toBeGreaterThan(0);
     for (const tool of selfScoped) {

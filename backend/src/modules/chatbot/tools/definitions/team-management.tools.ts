@@ -2,10 +2,16 @@ import { z } from 'zod';
 import { employeeManagementService } from '../../../employee-management/service.js';
 import { crmService } from '../../../crm/service.js';
 import { toServiceActor } from '../actor.js';
-import { APPROVED_2026_09_09 } from '../approvals.js';
+import { APPROVED_2026_09_09, APPROVED_2026_12_09_ORLA_TOOL_FIXES } from '../approvals.js';
 import { registerTool, type CompactResult } from '../registry.js';
 import { asRefusal, refuse } from '../tool-errors.js';
-import { resolveHotelReference, refuseUnresolvedHotel } from '../worker-reference.js';
+import {
+  resolveHotelReference,
+  refuseUnresolvedHotel,
+  resolveWorkerReference,
+  refuseUnresolved,
+  employeeIdForResolvedWorker,
+} from '../worker-reference.js';
 import type { ActorContext } from '../actor.js';
 
 /**
@@ -48,7 +54,9 @@ import type { ActorContext } from '../actor.js';
 interface ApplicantLike {
   employee_id?: string;
   user?: { first_name?: string | null; last_name?: string | null } | null;
-  position?: string | null;
+  // `job_title`, not `position` (2026-12-09): EmploymentRecord has no
+  // `position` column, so the review queue never showed what anyone applied as.
+  job_title?: string | null;
   submitted_for_review_at?: string | Date | null;
 }
 
@@ -152,7 +160,7 @@ export const listReviewQueue = registerTool<NoArgs>({
   description:
     'List the job applications waiting for the manager\'s review. Use for "who is ' +
     'waiting for approval", "any applications to review", "wer wartet auf Freigabe". ' +
-    'Returns each applicant\'s name, position and how long they have been waiting, for ' +
+    'Returns each applicant\'s name, job title and how long they have been waiting, for ' +
     "the caller's own scope only.",
   tier: 'READ_ONLY',
   confirm: false,
@@ -193,7 +201,7 @@ export const listReviewQueue = registerTool<NoArgs>({
       const since = row.submitted_for_review_at
         ? new Date(row.submitted_for_review_at).toISOString().slice(0, 10)
         : 'unknown';
-      return `${fullName(row)}${row.position ? ` (${row.position})` : ''} — since ${since}`;
+      return `${fullName(row)}${row.job_title ? ` (${row.job_title})` : ''} — since ${since}`;
     });
 
     return {
@@ -391,7 +399,10 @@ export const rejectApplication = registerTool<RejectArgs>({
 
 const AssignArgs = z
   .object({
-    applicant_name: z.string().trim().min(2).max(80),
+    // `staff_name`, not `applicant_name` (2026-12-09): the person must already
+    // be approved -- assign() refuses anyone else -- so "applicant" told the
+    // model to look in the wrong place, and the tool did too.
+    staff_name: z.string().trim().min(2).max(80),
     // A hotel NAME, resolved inside the caller's own scope. `hotel_id` is a
     // FORBIDDEN_ARG_KEY and could not be accepted even if wanted.
     hotel_name: z.string().trim().min(2).max(120),
@@ -403,15 +414,17 @@ type AssignArgs = z.infer<typeof AssignArgs>;
 export const assignApplicantToHotel = registerTool<AssignArgs>({
   name: 'employees.assign_to_hotel',
   description:
-    "Assign an approved person in the manager's own scope to one of their hotels. Use " +
-    'for "put Anna at Premier Inn", "Anna dem Ibis zuordnen". Give the person\'s name ' +
-    'and the hotel name. Sets where that person works.',
+    "Change which of the manager's hotels an approved worker or checker is based at (their " +
+    'main hotel). Use for "move Anna to Premier Inn for good", "make Ibis Anna\'s main hotel", ' +
+    '"Anna dauerhaft dem Ibis zuordnen". Give the person\'s name and the hotel name. Records ' +
+    'where that person normally works. This is NOT for one shift on one day -- to put someone ' +
+    'on the calendar plan for a day, use assignments.place_worker.',
   tier: 'HIGH_RISK_WRITE',
   confirm: true,
 
   interfaceRef: 'IF-EMP-AssignEmployee (employee-management/service.ts assign())',
   approvalRef:
-    APPROVED_2026_09_09 + ' Registration note: ' +
+    APPROVED_2026_12_09_ORLA_TOOL_FIXES + ' Registration note: ' +
     'decides where a person works, which drives their roster eligibility everywhere ' +
     'else on the platform.',
 
@@ -425,17 +438,24 @@ export const assignApplicantToHotel = registerTool<AssignArgs>({
       return refuseUnresolvedHotel(hotel);
     }
 
-    const resolved = await resolveApplicant(actor, args.applicant_name);
+    // Resolved among the ACTIVE staff on that hotel's roster (2026-12-09).
+    // This used to search the PENDING review queue, while assign() refuses
+    // anyone not ACTIVE -- so the tool could not succeed for anybody. The
+    // roster resolver is the same one placement uses: scoped to the hotel the
+    // caller just resolved inside their own scope, ambiguity refused.
+    const resolved = await resolveWorkerReference(args.staff_name, actor, hotel.hotelId);
     if (resolved.status !== 'RESOLVED') {
-      return refuseUnresolvedApplicant(resolved);
+      return refuseUnresolved(resolved);
+    }
+    const employeeId = await employeeIdForResolvedWorker(resolved.workerId);
+    if (!employeeId) {
+      return refuse('NOT_FOUND', `${resolved.fullName} has no employment record, so there is nothing to change.`);
     }
 
-    await employeeManagementService.assign(
-      toServiceActor(actor) as never,
-      resolved.applicant.employee_id as string,
-      { primary_hotel_id: hotel.hotelId }
-    );
-    return { assigned: resolved.name, hotel: hotel.name };
+    await employeeManagementService.assign(toServiceActor(actor) as never, employeeId, {
+      primary_hotel_id: hotel.hotelId,
+    });
+    return { assigned: resolved.fullName, hotel: hotel.name };
   },
 
   compress: (raw: unknown): CompactResult => {
@@ -444,7 +464,7 @@ export const assignApplicantToHotel = registerTool<AssignArgs>({
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     return {
-      summary: `${r.assigned} is assigned to ${r.hotel}.`,
+      summary: `${r.assigned}'s main hotel is now ${r.hotel}.`,
       data: { assigned: r.assigned, hotel: r.hotel },
     };
   },
