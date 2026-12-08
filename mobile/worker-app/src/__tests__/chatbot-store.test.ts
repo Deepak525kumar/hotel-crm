@@ -166,6 +166,23 @@ describe('worker-app chatbot store', () => {
     expect(useChatbotStore.getState().limit).toBe('spent');
   });
 
+  /**
+   * Answers to tap (2026-12-09): the close names or the person's own hotels,
+   * kept on the reply so the screen can show them under the latest one.
+   */
+  it('keeps the answers to tap that came with a reply', async () => {
+    chatbot.startConversation.mockResolvedValue({ id: 'c1', status: 'IN_PROGRESS' });
+    chatbot.sendMessage.mockResolvedValueOnce({
+      reply: 'Did you mean Tahir Ullah?',
+      status: 'IN_PROGRESS',
+      route: 'L1',
+      suggestions: ['Tahir Ullah'],
+    });
+    await useChatbotStore.getState().send('put tahirulah on monday');
+    const messages = useChatbotStore.getState().messages;
+    expect(messages[messages.length - 1].suggestions).toEqual(['Tahir Ullah']);
+  });
+
   it('remembers how full the chat is, for the getting-long note', async () => {
     chatbot.startConversation.mockResolvedValue({ id: 'c1', status: 'IN_PROGRESS' });
     chatbot.sendMessage.mockResolvedValueOnce({

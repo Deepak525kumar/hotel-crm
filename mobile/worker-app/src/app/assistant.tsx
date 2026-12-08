@@ -64,6 +64,7 @@ export default function AssistantScreen() {
     continueInNewChat,
   } = useChatbotStore();
   const [draft, setDraft] = useState('');
+  const lastMessage = messages[messages.length - 1];
 
   // What the field held when dictation started. Speech ADDS to it rather
   // than replacing it, so someone can type half a sentence, tap the
@@ -278,6 +279,26 @@ export default function AssistantScreen() {
               sending ? (
                 <View style={styles.typing}>
                   <ActivityIndicator color={theme.textSecondary} />
+                </View>
+              ) : lastMessage?.role === 'assistant' &&
+                !lastMessage.pendingConfirmation &&
+                (lastMessage.suggestions?.length ?? 0) > 0 ? (
+                // ANSWERS TO TAP (2026-12-09), under the latest reply only: a
+                // close name or one of the person's own hotels, so "did you
+                // mean Tahir Ullah?" is one tap instead of retyping. A tap
+                // sends the text as an ordinary message. Never beside a
+                // confirmation -- the server does not send them there either.
+                <View style={styles.answerChips}>
+                  {lastMessage.suggestions!.map((option) => (
+                    <Pressable
+                      key={option}
+                      accessibilityRole="button"
+                      onPress={() => void send(option)}
+                      style={[styles.chip, { borderColor: theme.border, backgroundColor: theme.backgroundElement }]}
+                    >
+                      <ThemedText style={styles.chipText}>{option}</ThemedText>
+                    </Pressable>
+                  ))}
                 </View>
               ) : limit === 'full' ? (
                 // WHEN A CHAT FILLS UP (2026-12-09). The server's message
@@ -557,6 +578,12 @@ const styles = StyleSheet.create({
   actionText: { color: '#FFFFFF' },
   resolved: { marginTop: Spacing.two, fontSize: 12 },
   typing: { paddingVertical: Spacing.three, alignItems: 'flex-start' },
+  answerChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+    marginTop: Spacing.two,
+  },
   continueButton: {
     alignSelf: 'flex-start',
     marginTop: Spacing.two,

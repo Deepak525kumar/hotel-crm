@@ -601,6 +601,12 @@ export interface ChatbotTurnDto {
   fallbackReason?: string;
   /** How full the conversation is, 0-100. The "getting long" note shows from 80. */
   usage?: { conversationPct: number };
+  /**
+   * Answers to tap under the reply -- close names, or the person's own
+   * hotels. Tapping one only sends its text as the next message. Never sent
+   * beside a `pendingConfirmation`.
+   */
+  suggestions?: string[];
 }
 
 /**

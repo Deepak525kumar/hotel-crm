@@ -328,6 +328,7 @@ async function exchange(
           text: turn.reply,
           route: turn.route,
           pendingConfirmation: turn.pendingConfirmation,
+          ...(turn.suggestions?.length ? { suggestions: turn.suggestions } : {}),
         },
       ],
     }));

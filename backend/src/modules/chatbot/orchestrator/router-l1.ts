@@ -400,6 +400,16 @@ export function buildSystemPrompt(
       ? `- Reply in ${context.language}. That is the language this person chose for the app. If they write to you in a different language, reply in that one instead.`
       : '- Reply in the language the user wrote in. German and English are both common here.',
     '- Be brief. These users are usually on a phone, mid-shift.',
+    // NO "PLAIN WORDS / ASK ONE QUESTION" RULE HERE, and that is measured.
+    //
+    // 2026-12-09 (PR 5) tried two bullets -- "use short, simple words" and
+    // "if unsure, ask one question with options" -- and the live routing
+    // check fell from ~105/107 to 104/110 and 103/110: four or five more
+    // cases, every one `(none)`, the model answering in prose where it used
+    // to act ("verschiebe Annas Schicht", "im here", "cancel my sick day").
+    // Same mechanism as the tool-name rule below. The options a person can
+    // tap come from deterministic lookups instead (orchestrator/suggestions.ts,
+    // CHATBOT_HANDOFF §6d).
     // NO RULE HERE ABOUT NOT NAMING TOOLS, and that is a measured decision.
     //
     // The model recited the manifest to a manager in production, so a prompt

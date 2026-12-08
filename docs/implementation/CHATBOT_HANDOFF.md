@@ -398,6 +398,37 @@ Production's `.env` sets none of these, so the defaults apply. One real conversa
 - Starting from that button sends `continue_from`. The server checks that the old conversation is the caller's own, then copies `recent_actions` (never a pending confirmation). The old chat's last turns are read at replay time.
 - The limit messages no longer say "use the buttons below". There are no buttons under a full chat.
 
+## 6d. Answers to tap, and the false-claim hole (2026-12-09)
+
+**The false claim of 2026-12-08 got past a guard that matched it.** `isUnbackedActionClaim` matched "Tahirullah has been assigned to Hollyday IN East". But the guard stood down whenever `last_action.ok` was true, and a successful READ sets that. The previous turn's name lookup had worked, so the lie went out.
+
+The guard now stands down only after a successful **write** (`lastWriteSucceeded`). It also catches the shapes the old patterns missed:
+- a sentence that ends at the verb ("has been assigned.");
+- "is now on the schedule";
+- "successfully placed";
+- German "ist jetzt eingeplant" and "erfolgreich eingetragen".
+
+**Answers to tap come from lookups, not from the model.** When a name or hotel does not resolve before a confirmation, `reference-precheck.ts` returns options as `TurnResult.suggestions`, all drawn from the caller's own scope:
+- the close names, for a miss;
+- the matches, for an ambiguity;
+- the person's own hotels, when no hotel was named.
+
+The clients show them as buttons under the latest reply. A tap sends the text as an ordinary message. `orchestrator/suggestions.ts` controls what is shown:
+- an option that reads as yes or no to a confirmation is dropped;
+- ids are dropped;
+- labels are capped at 60 characters, and at most four options are shown;
+- `runTurn` shows none while a confirmation is waiting.
+
+**Measured and not shipped: letting the model ask its own question with options.** An `orla.ask_user` tool (question plus 2–4 options) and two prompt rules ("use short, simple words"; "if unsure, ask one question") were built and run through the live routing check:
+
+| Variant | Routed correctly |
+| --- | --- |
+| Both prompt rules + tool | 104/110, 103/110 |
+| Tool only, no prompt rules | 101/110 |
+| Neither (what shipped), same hour | **109/110** |
+
+Every extra miss was `(none)`: the model answered in prose where it used to act. It called `orla.ask_user` only once in 110 cases, on a request it should have acted on. Merely *offering* the tool cost about eight correct actions. This is the mechanism §6a already recorded for prompt rules, and it applies to tools too: anything that reads as permission not to act is taken. If this is tried again on a different model, re-measure first; do not take it on trust.
+
 ## 7. Next steps, in order
 
 1. **Close the remaining G2 blockers** (§4). `OD-CHAT-013` is CLOSED (owner assigned 2026-09-04) and
