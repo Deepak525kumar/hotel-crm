@@ -7,6 +7,7 @@ import { actorHasPermission, executeTool } from '../tools/executor.js';
 import { findPriorCall, recordToolCall } from '../tools/tool-call-log.js';
 import { asRefusal, describeToolError } from '../tools/tool-errors.js';
 import { resolveTool, type CompactResult, offeredTo } from '../tools/registry.js';
+import { cleanSuggestions } from './suggestions.js';
 import {
   actorHotelNames,
   actorLanguage,
@@ -92,6 +93,13 @@ export interface TurnResult {
    * be read -- a missing gauge, never a failed turn.
    */
   usage?: { conversationPct: number };
+  /**
+   * Answers the person can tap under the reply, at most four (2026-12-09).
+   * Each only sends its own text as the next message. Never present while a
+   * confirmation is waiting (enforced in `runTurn`), so a write cannot be
+   * approved by tapping one.
+   */
+  suggestions?: string[];
 }
 
 /**
@@ -130,7 +138,7 @@ export async function runTurn(params: {
       assistantText: result.reply,
     });
     const usage = await conversationUsage(params.conversationId);
-    return usage ? { ...result, usage } : result;
+    return withoutUnsafeSuggestions(usage ? { ...result, usage } : result);
   } catch (error) {
     await recordTurn({
       conversationId: params.conversationId,
@@ -139,6 +147,18 @@ export async function runTurn(params: {
     });
     throw error;
   }
+}
+
+/**
+ * The last word on options: filtered, and none at all beside a waiting
+ * confirmation. Applied here, once, rather than at each of the turn's exits,
+ * so a new exit cannot forget it.
+ */
+export function withoutUnsafeSuggestions(result: TurnResult): TurnResult {
+  const { suggestions, ...rest } = result;
+  if (result.pendingConfirmation) return rest;
+  const clean = cleanSuggestions(suggestions);
+  return clean.length > 0 ? { ...rest, suggestions: clean } : rest;
 }
 
 async function conversationUsage(conversationId: string): Promise<TurnResult['usage'] | null> {
@@ -770,7 +790,7 @@ async function executeTurn(params: {
     // No write ran in this turn (writes end the turn with their own summary),
     // so prose announcing a completed change is unbacked -- unless the
     // previous turn genuinely completed one. See templates.ts.
-    if (spoken && !promptContext.lastAction?.ok && isUnbackedActionClaim(spoken)) {
+    if (spoken && !lastWriteSucceeded(promptContext.lastAction) && isUnbackedActionClaim(spoken)) {
       logger.warn('chatbot_unbacked_action_claim', {
         requestId: params.requestId,
         conversationId: params.conversationId,
@@ -870,6 +890,9 @@ async function executeTurn(params: {
         reply: references.message,
         status: ChatbotConversationStatus.IN_PROGRESS,
         route: 'L1',
+        // The close names or the caller's own hotels, as buttons: a person
+        // who typed "Tahirulah" taps the right name instead of retyping.
+        ...(references.options ? { suggestions: references.options } : {}),
       };
     }
 
@@ -1174,6 +1197,22 @@ async function executeTurn(params: {
     status: ChatbotConversationStatus.IN_PROGRESS,
     route: 'L1',
   };
+}
+
+/**
+ * Did the previous turn really CHANGE something?
+ *
+ * The false-claim guard stands down when it did -- "yes, she's on Tuesday"
+ * after a confirmed placement is true. It used to stand down when the last
+ * action was merely `ok`, and a successful READ is `ok` too. That is the hole
+ * the 2026-12-08 incident went through: a name lookup worked, and on the next
+ * turn "Tahirullah has been assigned to Hollyday IN East" -- which the guard's
+ * own patterns match -- went out unchallenged, with nothing written.
+ */
+export function lastWriteSucceeded(last: { tool: string; ok: boolean } | null | undefined): boolean {
+  if (!last?.ok) return false;
+  const tool = resolveTool(last.tool);
+  return Boolean(tool && tool.tier !== 'READ_ONLY');
 }
 
 /** The turn ceiling, read once so the check and the usage figure agree. */

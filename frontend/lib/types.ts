@@ -2014,6 +2014,12 @@ export interface ChatbotTurn {
   fallbackReason?: string;
   /** How full the conversation is, 0-100. The "getting long" note shows from 80. */
   usage?: { conversationPct: number };
+  /**
+   * Answers to tap under the reply -- close names, or the person's own
+   * hotels. Tapping one only sends its text as the next message. Never sent
+   * beside a `pendingConfirmation`.
+   */
+  suggestions?: string[];
 }
 
 /**
@@ -2052,6 +2058,8 @@ export interface ChatMessage {
    * its label would send different words than the ones that failed.
    */
   retry?: { text?: string; commandId?: string };
+  /** Answers the person can tap; shown only under the latest reply. */
+  suggestions?: string[];
 }
 
 /**

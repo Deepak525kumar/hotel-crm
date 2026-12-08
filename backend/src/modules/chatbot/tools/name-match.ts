@@ -1,3 +1,4 @@
+import type { HotelReferenceResult, WorkerReferenceResult } from './worker-reference.js';
 /**
  * Pure name-matching helpers, shared by the worker resolver and the team
  * lookup. A separate module so tool tests that mock `worker-reference.js`
@@ -99,3 +100,25 @@ export function closeNames(needle: string, names: string[], max = 3): string[] {
     .map((s) => s.name);
 }
 
+/**
+ * The names a person could tap instead of retyping, for an unresolved lookup
+ * (2026-12-09).
+ *
+ * HERE, not in worker-reference.ts beside the result types, for the reason
+ * the helpers above are: a dozen tests mock worker-reference.js wholesale,
+ * and a function added there is undefined in every one of them. Close names for a miss, the matches for an ambiguity, the
+ * caller's own hotels when none was named. All of them come from the
+ * caller's own scope -- the same lists `describeUnresolved*` already prints.
+ */
+export function unresolvedOptions(result: WorkerReferenceResult | HotelReferenceResult): string[] {
+  switch (result.status) {
+    case 'NOT_FOUND':
+      return 'suggestions' in result && result.suggestions ? result.suggestions : [];
+    case 'AMBIGUOUS':
+      return result.candidates;
+    case 'NEEDS_NAME':
+      return result.choices;
+    default:
+      return [];
+  }
+}

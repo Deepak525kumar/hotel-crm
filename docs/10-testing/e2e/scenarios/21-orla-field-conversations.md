@@ -82,6 +82,9 @@ For every write: **read the row back.** A "Scheduled"/"Cancelled"/"Recorded" rep
 | M05 | Locally, set `CHATBOT_CONVERSATION_TOKEN_CAP` low, then chat until it closes | The reply says "This chat is full. Tap "Start new chat" …". `fallbackReason` is `conversation-cap-exhausted`. The button shows on web and in the apps; there is no "buttons below" text. Tap it and ask a follow-up. The new `ChatbotConversation.session_state` has `continued_from` and the old `recent_actions`, and no `pending_confirmation`. The follow-up is answered with the old chat's context. |
 | M06 | `POST /chatbot/conversations {continue_from: <another user's conversation id>}` | 201, the same shape as for an unknown id. Nothing is carried over. |
 | M07 | A chat past 80% of either cap | `usage.conversationPct` ≥ 80, and the quiet "This chat is getting long" note shows. |
+| M08 | `put <a misspelled staff name> on Monday` | Reply: "I couldn't find … Did you mean …?" with the close names as buttons, from the caller's own roster only. Tapping one sends it as a message and leads to a confirmation for that person. No `WorkerAssignment` is written before Confirm. |
+| M09 | Look someone up (a read), then send a message the model answers with "X has been assigned." | The reply is replaced by "I have not changed anything yet …". No row is written. Before 2026-12-09, a successful read let the claim through. |
+| M10 | Any confirmation on screen | No answer buttons show beside it. |
 
 ## Knowingly untested here
 
@@ -105,3 +108,5 @@ For every write: **read the row back.** A "Scheduled"/"Cancelled"/"Recorded" rep
 | 2026-12-09 | Orla never saw its own replies, so it could not tell what "yes" answered, and it claimed a placement that never ran | Replies replayed (ADR-074 §5.3) and server-side `recent_actions` |
 | 2026-12-09 | `turn_count` went up on every model step, so a turn with two lookups counted as three against a ceiling of 50; a chat closed at 307k of the 300k cap mid-task | Counted once per turn; `CHATBOT_MAX_TURNS_PER_CONVERSATION` set to 100; conversation cap raised to 1.2M |
 | 2026-12-09 | Limit messages said "use the buttons below" under a full chat, and the client dropped the closed chat without a word | `fallbackReason` drives a **Start new chat** button; `continue_from` carries the chat on |
+| 2026-12-09 | The false-claim guard stood down after any successful READ, so "has been assigned" went out with nothing written | `lastWriteSucceeded` (writes only), plus wider patterns |
+| 2026-12-09 | "Did you mean X?" made people retype the whole request | `TurnResult.suggestions` from the lookups, shown as buttons |

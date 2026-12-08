@@ -38,6 +38,8 @@ export interface ChatMessage {
    * ones that failed.
    */
   retry?: { text?: string; commandId?: string };
+  /** Answers the person can tap; shown only under the latest reply. */
+  suggestions?: string[];
 }
 
 /** What the screen is showing: the live chat, the History list, or one past conversation. */
@@ -330,6 +332,7 @@ async function exchange(
           text: turn.reply,
           route: turn.route,
           pendingConfirmation: turn.pendingConfirmation,
+          ...(turn.suggestions?.length ? { suggestions: turn.suggestions } : {}),
         },
       ],
     }));

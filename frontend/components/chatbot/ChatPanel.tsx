@@ -42,6 +42,7 @@ export function ChatPanel({ compact = false }: { compact?: boolean }) {
   // only, and a panel that crashed on a missing view would take the whole
   // conversation down with it.
   const view = store.view ?? "chat";
+  const lastMessage = messages[messages.length - 1];
   const [draft, setDraft] = useState("");
   const [copied, setCopied] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
@@ -164,6 +165,28 @@ export function ChatPanel({ compact = false }: { compact?: boolean }) {
               />
             ))}
             {sending && <Typing />}
+            {/* ANSWERS TO TAP (2026-12-09), under the latest reply only: a
+                close name, or one of the person's own hotels, so "did you mean
+                Tahir Ullah?" is one tap instead of retyping the request. A tap
+                sends the text as an ordinary message. The server never sends
+                these beside a confirmation, and they are hidden here too. */}
+            {!sending &&
+              lastMessage?.role === "assistant" &&
+              !lastMessage.pendingConfirmation &&
+              (lastMessage.suggestions?.length ?? 0) > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {lastMessage.suggestions!.map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      onClick={() => void send(option)}
+                      className="rounded-full border border-gray-300 bg-white px-3.5 py-1.5 text-sm text-gray-700 transition hover:border-blue-500 hover:text-blue-700 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-blue-400 dark:hover:text-blue-300"
+                    >
+                      {option}
+                    </button>
+                  ))}
+                </div>
+              )}
             {/* WHEN A CHAT FILLS UP (2026-12-09). The server's message says
                 to tap "Start new chat"; this is that button, keyed on the
                 server's reason, not its wording. The new chat carries on from

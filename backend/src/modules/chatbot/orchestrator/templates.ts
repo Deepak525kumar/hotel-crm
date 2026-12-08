@@ -263,6 +263,15 @@ const UNBACKED_CLAIM = [
   /\b(has|have)\s+been\s+(placed|put|added|scheduled|booked|assigned|moved|cancell?ed|recorded|withdrawn)\s+(on|onto|to|for|from|in)\b/i,
   /\b(ich habe|wir haben)\b[^.]*\b(eingetragen|eingeplant|storniert|angelegt|gebucht|gespeichert|verschoben|zugewiesen)\b/i,
   /\b(wurde|wurden)\b[^.]*\b(eingetragen|eingeplant|storniert|angelegt|gebucht|verschoben|zugewiesen)\b/i,
+  // Added 2026-12-09. Each of these is a shape a claim took, or would have
+  // taken, with none of the patterns above matching it: a sentence that
+  // simply ENDS at the verb ("Tahirullah has been assigned."), "is now on the
+  // schedule", "successfully placed", and the German equivalents.
+  /\b(has|have)\s+been\s+(successfully\s+)?(placed|put|added|scheduled|booked|assigned|moved|cancell?ed|recorded|withdrawn|created)\s*[.!]/i,
+  /\b(is|are)\s+now\s+(scheduled|assigned|placed|booked|on\s+the\s+(schedule|calendar|plan|rota))\b/i,
+  /\bsuccessfully\s+(placed|scheduled|assigned|booked|created|added|moved|cancell?ed|recorded)\b/i,
+  /\b(ist|sind)\s+(jetzt|nun)\s+(eingeteilt|eingeplant|eingetragen|zugewiesen)\b/i,
+  /\berfolgreich\s+(eingetragen|eingeplant|zugewiesen|erstellt|angelegt|gebucht|storniert)\b/i,
 ];
 
 export function isUnbackedActionClaim(text: string): boolean {
@@ -271,8 +280,8 @@ export function isUnbackedActionClaim(text: string): boolean {
 
 export function renderUnbackedClaim(): string {
   return (
-    'I have not changed anything. To make a change, tell me exactly what to do -- for example ' +
-    '"put Anna on Monday" -- and I will show it to you to confirm before it happens.'
+    'I have not changed anything yet. Tell me what to do -- for example "put Anna on Monday" -- ' +
+    'and I will ask you to confirm before anything changes.'
   );
 }
 

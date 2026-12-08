@@ -6,6 +6,7 @@ import {
   resolveHotelReference,
   resolveWorkerReference,
 } from '../tools/worker-reference.js';
+import { unresolvedOptions } from '../tools/name-match.js';
 
 /**
  * RESOLVE EVERY REFERENCE BEFORE ASKING A HUMAN TO APPROVE THE CALL.
@@ -54,7 +55,12 @@ import {
  */
 export type ReferencePrecheck =
   | { status: 'RESOLVED'; args: Record<string, unknown> }
-  | { status: 'REFUSED'; message: string };
+  | {
+      status: 'REFUSED';
+      message: string;
+      /** Names the person could tap instead (worker-reference.ts `unresolvedOptions`). */
+      options?: string[];
+    };
 
 /**
  * The argument names a tool's schema declares.
@@ -92,7 +98,7 @@ export async function precheckReferences(
     const raw = typeof out['hotel_name'] === 'string' ? (out['hotel_name'] as string) : undefined;
     const hotel = await resolveHotelReference(raw, actor);
     if (hotel.status !== 'RESOLVED') {
-      return { status: 'REFUSED', message: describeUnresolvedHotel(hotel) };
+      return { status: 'REFUSED', message: describeUnresolvedHotel(hotel), options: unresolvedOptions(hotel) };
     }
     hotelId = hotel.hotelId;
     // Canonical name, so the confirmation shows the hotel that will actually
@@ -110,7 +116,7 @@ export async function precheckReferences(
     if (raw.trim().length > 0) {
       const worker = await resolveWorkerReference(raw, actor, hotelId);
       if (worker.status !== 'RESOLVED') {
-        return { status: 'REFUSED', message: describeUnresolved(worker) };
+        return { status: 'REFUSED', message: describeUnresolved(worker), options: unresolvedOptions(worker) };
       }
       out[nameKey] = worker.fullName;
     }
@@ -143,6 +149,9 @@ export async function precheckReferences(
   // so the next tool that nests names does not reopen this defect.
   const seen = new Map<string, Awaited<ReturnType<typeof resolveWorkerReference>>>();
   const refusals = new Set<string>();
+  // Options only when exactly ONE name failed: buttons for two different
+  // people's near-misses side by side would not say which is which.
+  const refusalOptions = new Map<string, string[]>();
   for (const listKey of keys) {
     if (!Array.isArray(out[listKey])) continue;
     const rewritten: unknown[] = [];
@@ -165,6 +174,7 @@ export async function precheckReferences(
           row['worker_name'] = worker.fullName;
         } else {
           refusals.add(describeUnresolved(worker));
+          refusalOptions.set(describeUnresolved(worker), unresolvedOptions(worker));
         }
       }
       rewritten.push(row);
@@ -173,7 +183,8 @@ export async function precheckReferences(
   }
 
   if (refusals.size > 0) {
-    return { status: 'REFUSED', message: [...refusals].join(' ') };
+    const only = refusals.size === 1 ? refusalOptions.get([...refusals][0]) : undefined;
+    return { status: 'REFUSED', message: [...refusals].join(' '), ...(only ? { options: only } : {}) };
   }
 
   return { status: 'RESOLVED', args: out };

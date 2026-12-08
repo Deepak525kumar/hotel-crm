@@ -382,6 +382,13 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
     (t, a) => t === 'job_requests.create_broadcast' && a?.staff_type === 'checker'],
   ['manager', 'log room 214 as cleaned', 'manager has no own-room tool',
     (t) => t !== 'rooms.log_cleaned'],
+  // PR 5 (2026-12-09): an unclear request is asked about, never guessed at.
+  // A question in prose is the right answer; acting on a guess is not.
+  ['admin', 'sort out the hotel for friday', 'unclear: asks, does not guess', (t) => t === null],
+  ['manager', 'put anna', 'unclear: no day, asks',
+    (t) => t === null || t === 'assignments.place_worker'],
+  ['manager', 'whos working tomorrow', 'clear: still acts, does not ask',
+    (t) => t !== null],
 ];
 
 async function main() {
