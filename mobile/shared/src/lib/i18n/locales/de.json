@@ -1288,7 +1288,9 @@
     "copy": "Kopieren",
     "copied": "Kopiert",
     "openForm": "Ausgefülltes Formular „Neuer Benutzer“ öffnen",
-    "untitled": "Unbenanntes Gespräch"
+    "untitled": "Unbenanntes Gespräch",
+    "chatGettingLong": "Dieser Chat wird lang. Starten Sie bald einen neuen Chat – ich mache dort weiter, wo wir aufgehört haben.",
+    "continueInNewChat": "Neuen Chat starten"
   },
   "reports": {
     "pageDescription": "Teamdaten als Datei exportieren."

@@ -122,7 +122,9 @@ export async function startConversation(
       return;
     }
     const actor = actorFromRequest(req);
-    const conversation = await chatbotService.startConversation(actor);
+    const conversation = await chatbotService.startConversation(actor, undefined, {
+      continueFrom: parsed.data.continue_from,
+    });
     sendSuccess(
       res,
       { id: conversation.id, status: conversation.status, purpose: conversation.purpose },

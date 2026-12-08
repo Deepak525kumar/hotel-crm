@@ -71,11 +71,23 @@ For every write: **read the row back.** A "Scheduled"/"Cancelled"/"Recorded" rep
 | `Anna is better, she is not off tomorrow` | `calendar.withdraw_worker_absence` | `CalendarAbsence` row gone; reply warns a cancelled shift is not restored |
 | `which staffing requests are still open` → `cancel the cleaner request for Friday` | `job_requests.list_for_my_team`, `job_requests.cancel_request` | Two requests that day and no position → refused before confirming; otherwise that request `CANCELLED`, others untouched |
 
+## Memory and the full-chat handover (2026-12-09)
+
+| ID | Do exactly | Pass criteria (reply AND data) |
+|---|---|---|
+| M01 | `put <a name with a typo> on Wednesday` → Orla asks "did you mean …?" → `yes` | The `yes` places the person Orla named, after a confirmation. One `WorkerAssignment` row. The model saw its own question: no second "which person?". |
+| M02 | Confirm a placement, then `and Thursday too` | Confirmation for the same person on Thursday. `session_state.recent_actions` lists the first placement with `ok: true`. |
+| M03 | Make a request that fails, then ask `did you do it?` | Says it did not. Never "has been assigned". `recent_actions` shows `ok: false`, or no entry at all. |
+| M04 | A chat with three lookup-heavy questions | `turn_count` goes up by 3, not by the number of model steps. `tokens_input` covers every step. |
+| M05 | Locally, set `CHATBOT_CONVERSATION_TOKEN_CAP` low, then chat until it closes | The reply says "This chat is full. Tap "Start new chat" …". `fallbackReason` is `conversation-cap-exhausted`. The button shows on web and in the apps; there is no "buttons below" text. Tap it and ask a follow-up. The new `ChatbotConversation.session_state` has `continued_from` and the old `recent_actions`, and no `pending_confirmation`. The follow-up is answered with the old chat's context. |
+| M06 | `POST /chatbot/conversations {continue_from: <another user's conversation id>}` | 201, the same shape as for an unknown id. Nothing is carried over. |
+| M07 | A chat past 80% of either cap | `usage.conversationPct` ≥ 80, and the quiet "This chat is getting long" note shows. |
+
 ## Knowingly untested here
 
 - Live-model routing of every phrase above (needs AWS credentials; run
   `backend/scripts/chatbot-routing-check.ts` with these phrases added).
-- The hand-edited production `.env` value of `CHATBOT_USER_DAILY_TOKEN_CAP` / `CHATBOT_CONVERSATION_TOKEN_CAP`.
+- ~~The hand-edited production `.env` value of `CHATBOT_USER_DAILY_TOKEN_CAP` / `CHATBOT_CONVERSATION_TOKEN_CAP`.~~ Read on 2026-12-09: production sets neither, so the code defaults apply.
 - The mobile History/Share UI on a physical device (store logic is unit-tested).
 
 ## History
@@ -90,3 +102,6 @@ For every write: **read the row back.** A "Scheduled"/"Cancelled"/"Recorded" rep
 | 2026-09-15 | "Previous chats"/"copy" refused — no surface existed | History routes + tool, Copy/Share |
 | 2026-09-15 | Work summary double-counted rooms across consecutive days (16 for 8) | `work-summary.tools.ts` counts by room day |
 | 2026-09-15 | Day summary flagged "90 rooms, 10 stay-over" as a discrepancy | `shift-summary.tools.ts` `mismatchNote` |
+| 2026-12-09 | Orla never saw its own replies, so it could not tell what "yes" answered, and it claimed a placement that never ran | Replies replayed (ADR-074 §5.3) and server-side `recent_actions` |
+| 2026-12-09 | `turn_count` went up on every model step, so a turn with two lookups counted as three against a ceiling of 50; a chat closed at 307k of the 300k cap mid-task | Counted once per turn; `CHATBOT_MAX_TURNS_PER_CONVERSATION` set to 100; conversation cap raised to 1.2M |
+| 2026-12-09 | Limit messages said "use the buttons below" under a full chat, and the client dropped the closed chat without a word | `fallbackReason` drives a **Start new chat** button; `continue_from` carries the chat on |

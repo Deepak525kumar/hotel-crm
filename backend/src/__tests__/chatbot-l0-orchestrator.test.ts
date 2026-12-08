@@ -15,6 +15,8 @@ let testAuth: any = null;
 let conversationRow: any = null;
 let lastAssignmentWhere: any = null;
 let providerCalls = 0;
+/** Earlier conversations, by id, for "Start new chat" carry-over. */
+let earlierConversations: Record<string, any> = {};
 
 jest.mock('../lib/logger.js', () => ({
   logger: {
@@ -51,6 +53,10 @@ jest.mock('../lib/db.js', () => {
         return conversationRow;
       },
       findUnique: async () => conversationRow,
+      findFirst: async ({ where }: any) => {
+        const row = earlierConversations[where.id];
+        return row && row.worker_id === where.worker_id ? row : null;
+      },
       update: async ({ data }: any) => {
         if (data.turn_count?.increment) conversationRow.turn_count += data.turn_count.increment;
         if (data.status) conversationRow.status = data.status;
@@ -276,11 +282,75 @@ describe('conversation self-scoping (RULE-CHAT-09)', () => {
       .send({ text: 'hello' });
 
     expect(res.body.data.reply).not.toMatch(/do not have access/);
-    expect(res.body.data.reply).toMatch(/already finished/);
+    expect(res.body.data.reply).toMatch(/has finished/);
     // The remedy, named -- this is the whole point of splitting the message.
-    expect(res.body.data.reply).toMatch(/start a new one/);
-    // And the status the clients now watch, so they can drop the dead id.
+    // Since 2026-12-09 it is the button the clients put under a closed chat.
+    expect(res.body.data.reply).toMatch(/Start new chat/);
+    // And the signals the clients now watch: the status, so they stop posting
+    // to the dead id, and the reason, which is what shows the button.
     expect(res.body.data.status).toBe('FALLBACK_TRIGGERED');
+    expect(res.body.data.fallbackReason).toBe('conversation-closed');
+  });
+
+  /**
+   * "START NEW CHAT" CARRIES ON (2026-12-09). The new conversation records
+   * which one it continues and takes its record of what already ran -- but
+   * only from the caller's OWN conversation, and never a parked write.
+   */
+  describe('starting a new chat from a full one', () => {
+    beforeEach(() => {
+      earlierConversations = {
+        mine: {
+          id: 'mine',
+          worker_id: 'w1',
+          session_state: {
+            recent_actions: [{ tool: 'calendar.place_worker', ok: true, turn: 3 }],
+            pending_confirmation: { tool_name: 'calendar.place_worker', args: {}, turn_index: 4 },
+          },
+        },
+        theirs: {
+          id: 'theirs',
+          worker_id: 'someone-else',
+          session_state: { recent_actions: [{ tool: 'users.find_team_member', ok: true, turn: 1 }] },
+        },
+      };
+    });
+
+    it('carries the record of what ran, and never a pending confirmation', async () => {
+      const res = await request(makeApp()).post('/chatbot/conversations').send({ continue_from: 'mine' });
+
+      expect(res.status).toBe(201);
+      expect(conversationRow.session_state.continued_from).toBe('mine');
+      expect(conversationRow.session_state.recent_actions).toEqual([
+        { tool: 'calendar.place_worker', ok: true, turn: 3 },
+      ]);
+      // Approval belongs to the turn that proposed it.
+      expect(conversationRow.session_state.pending_confirmation).toBeUndefined();
+    });
+
+    it('treats somebody else\'s conversation exactly like an unknown id', async () => {
+      const theirs = await request(makeApp()).post('/chatbot/conversations').send({ continue_from: 'theirs' });
+      expect(theirs.status).toBe(201);
+      expect(conversationRow.session_state.continued_from).toBeUndefined();
+      expect(conversationRow.session_state.recent_actions).toBeUndefined();
+
+      const unknown = await request(makeApp()).post('/chatbot/conversations').send({ continue_from: 'nope' });
+      // Same status, same shape: the response cannot tell the two apart.
+      expect(unknown.status).toBe(theirs.status);
+      expect(Object.keys(unknown.body.data).sort()).toEqual(Object.keys(theirs.body.data).sort());
+    });
+  });
+
+  it('reports how full the conversation is, for the "getting long" note', async () => {
+    const app = makeApp();
+    const started = await request(app).post('/chatbot/conversations').send({});
+    conversationRow.tokens_input = 20000; // of a 25,000 cap in this env
+
+    const res = await request(app)
+      .post(`/chatbot/conversations/${started.body.data.id}/messages`)
+      .send({ text: 'my shifts' });
+
+    expect(res.body.data.usage).toEqual({ conversationPct: 80 });
   });
 
   it('refuses an outcome read for another worker’s conversation', async () => {

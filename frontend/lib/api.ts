@@ -1055,8 +1055,15 @@ export const chatbotApi = {
   /** The quick-reply chips. Each one answers with ZERO model tokens. */
   commands: () => apiFetch<ChatbotCommand[]>("/chatbot/commands"),
 
-  startConversation: () =>
-    apiFetch<ChatbotConversation>("/chatbot/conversations", { method: "POST", body: {} }),
+  /**
+   * `continueFrom` is the id of a chat that filled up: the new one carries on
+   * where it stopped (the server checks it is the caller's own).
+   */
+  startConversation: (continueFrom?: string) =>
+    apiFetch<ChatbotConversation>("/chatbot/conversations", {
+      method: "POST",
+      body: continueFrom ? { continue_from: continueFrom } : {},
+    }),
 
   /** The caller's OWN conversations from the last 30 days, newest first. */
   listConversations: () => apiFetch<ChatbotConversationSummary[]>("/chatbot/conversations"),

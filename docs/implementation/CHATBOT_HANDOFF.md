@@ -364,6 +364,40 @@ An admin spent an evening trying to put two staff members on the calendar plan a
 
 **The routing check** was run on `main` and on this change twice: 98/100 and 97/100, then 100/100. The cases that failed differed every run, and none were on the tools changed here.
 
+## 6c. Memory and longer chats (2026-12-09)
+
+These fix the other half of the 2026-12-08 evening: Orla forgot what it had said, and chats ended early.
+
+**Orla now sees its own replies.** Until now only the person's messages were replayed, so "yes" to "did you mean X?" meant nothing to the model. The last ten exchanges are now replayed, with these limits:
+- each reply is capped at 600 characters;
+- ids are masked;
+- a reply that matches the injection patterns is left out.
+
+ADR-074 §5.3 records the controls. Replies are kept in memory, so `memory/transcript.ts` is no longer a "user rows only" query. Do not put that filter back without reading §5.3.
+
+**What actually ran is told separately.** `session_state.recent_actions` holds the last ten tool labels and outcomes, written by the server when each tool ran. The prompt tells the model to trust that list over anything said in the chat. A **confirmed** write now records itself; before this it was the one path that left no trace.
+
+**Two counting bugs made chats short:**
+- `turn_count` went up on every model *step*, so a turn that looked something up twice counted as three. It now goes up once per turn.
+- The ceiling was `CHATBOT_MAX_TOOL_CALLS_PER_TURN * 10` (50). It is now its own setting, `CHATBOT_MAX_TURNS_PER_CONVERSATION`, default 100.
+
+**New default caps:**
+
+| Cap | Before | Now |
+|---|---|---|
+| Per conversation | 300k | 1.2M |
+| Per user per day | 1M | 2.5M |
+| Monthly | 25M | 25M (unchanged) |
+
+Production's `.env` sets none of these, so the defaults apply. One real conversation had been cut off at 307k tokens.
+
+**A full chat hands over instead of dead-ending:**
+- `TurnResult.fallbackReason` says why a chat stopped. A chat that had already closed now says `conversation-closed`.
+- `TurnResult.usage.conversationPct` says how full it is.
+- The clients show a note from 80%, and a **Start new chat** button when the chat is full. The button is keyed on the reason, never on the wording.
+- Starting from that button sends `continue_from`. The server checks that the old conversation is the caller's own, then copies `recent_actions` (never a pending confirmation). The old chat's last turns are read at replay time.
+- The limit messages no longer say "use the buttons below". There are no buttons under a full chat.
+
 ## 7. Next steps, in order
 
 1. **Close the remaining G2 blockers** (§4). `OD-CHAT-013` is CLOSED (owner assigned 2026-09-04) and

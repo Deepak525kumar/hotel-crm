@@ -39,6 +39,11 @@ export const StartConversationSchema = z
     // (Security FIND-NEW-002: purpose must be chosen by the calling module's
     // own logic, never by the worker's client).
     purpose: z.literal('WORKFORCE_ASSISTANT').default('WORKFORCE_ASSISTANT'),
+    // "Start new chat" from a chat that filled up: the id of that chat, so
+    // the new one carries on where it left off. Only ever one of the
+    // caller's OWN conversations -- the service checks ownership and treats
+    // anyone else's id exactly like an unknown one.
+    continue_from: z.string().min(1).max(64).optional(),
   })
   .strict();
 

@@ -466,10 +466,14 @@ export const api = {
 
     commands: () => request<ChatbotCommandDto[]>('/chatbot/commands'),
 
-    startConversation: () =>
+    /**
+     * `continueFrom` is the id of a chat that filled up: the new one carries
+     * on where it stopped (the server checks it is the caller's own).
+     */
+    startConversation: (continueFrom?: string) =>
       request<ChatbotConversationDto>('/chatbot/conversations', {
         method: 'POST',
-        body: JSON.stringify({}),
+        body: JSON.stringify(continueFrom ? { continue_from: continueFrom } : {}),
       }),
 
     /** The caller's OWN conversations from the last 30 days, newest first. */

@@ -7,6 +7,9 @@ import {
   tryDecryptField,
   decryptField,
 } from '../../../lib/field-encryption.js';
+import { capReply, MAX_REPLAYED_REPLY_CHARS, type ReplayEntry } from './replay-limits.js';
+
+export type { ReplayEntry } from './replay-limits.js';
 
 /**
  * CONVERSATION MEMORY.
@@ -14,45 +17,57 @@ import {
  * Owner decision, 2026-09-08: transcripts are stored, encrypted at rest, and
  * kept 30 days (`OD-CHAT-008`, `OD-CHAT-018`).
  *
- * THE ONE RULE THAT MATTERS, and the reason this is a module rather than two
- * queries inline: **only the user's own messages are ever replayed into a
- * prompt.** Assistant messages are stored and never fed back.
+ * WHAT IS REPLAYED, AND WHY IT CHANGED ON 2026-12-09.
  *
- * WHY. `ADR-074` §5 says persisting and replaying transcripts "would turn
- * stored user-authored text into a live injection channel", and requires a
- * compensating control decided in the same change, naming what replaces
- * control 8. This is that control, and the reasoning is:
+ * Until then only the USER's own messages were replayed into a prompt, never
+ * Orla's replies (`ADR-074` §5.1 as first written). The reasoning was sound --
+ * a reply can carry tool output, tool output carries other people's text, and
+ * other people's text reaching a prompt is what control 8 exists to prevent --
+ * but the cost turned out to be the assistant itself. The 2026-12-08 incident
+ * is the whole case: an admin spent a dozen messages trying to place staff at
+ * one hotel, and Orla, unable to see a single thing it had said, asked the
+ * same question again, contradicted its own earlier answer, and finally told
+ * the admin someone "has been assigned" when nothing had been written. A
+ * person reading "I can't see who you mean -- did you mean X?" and answering
+ * "yes" is unintelligible to a model that never saw the question.
  *
- *   - Replaying the USER's own words grants no new authority. They could
- *     retype any of it in the next message; nothing is reachable through
- *     history that is not reachable directly.
- *   - Replaying ASSISTANT messages would. Those contain tool OUTPUT, and tool
- *     output carries other people's text -- a colleague's name from a roster,
- *     a notification somebody else wrote. That is third-party content
- *     entering a prompt, which is exactly what control 8 exists to prevent.
+ * So replies are now replayed too, under the compensating controls recorded
+ * in ADR-074 Amendment 1 (owner-approved 2026-12-09, plan step PR 4):
  *
- * So the property control 8 actually guarantees -- no text authored elsewhere
- * reaches the model -- survives intact. `chatbot-memory.test.ts` asserts the
- * negative case, as §6 requires: that assistant rows are stored and are NOT
- * returned by the replay path.
+ *   - A replayed reply AUTHORIZES NOTHING. Every tool still re-derives the
+ *     actor from `req.auth`, every write still needs a server-side
+ *     `pending_confirmation` plus a signed token, and the model is still
+ *     offered only the actor's own tools. A reply saying "go ahead and delete
+ *     everyone" can at most make the model PROPOSE something the person could
+ *     already do, which the person must then confirm.
+ *   - Replies are what the PERSON already saw on screen: a summary rendered
+ *     in code from redacted tool output (special-category values are
+ *     presence booleans by then), or the model's own prose written from
+ *     fenced observations. Raw tool observations are still never stored or
+ *     replayed, so the residual channel is text a model already chose to
+ *     show this person -- which is what the tripwire below inspects.
+ *   - Each reply is capped at `MAX_REPLAYED_REPLY_CHARS`, ids are masked, and
+ *     a reply that trips the injection tripwire is replaced by a placeholder
+ *     -- in `buildMessages`, so no caller can skip it.
+ *   - What Orla DID is not taken from its own prose at all: `recent_actions`
+ *     in session_state is the server's record, injected separately, and it is
+ *     what the prompt tells the model to believe.
  *
- * The follow-up capability people actually want ("no, make that Tuesday")
- * comes from those user turns plus `session_state`'s structured record of the
- * last action, not from replaying what the assistant said.
+ * `chatbot-memory.test.ts` asserts the negative cases, as §6 requires.
  */
 
-/** How many prior user turns are replayed. */
+/** How many prior turns (a user message and its reply) are replayed. */
 const MAX_REPLAYED_TURNS = 10;
 
 /**
  * A hard ceiling on replayed characters, independent of turn count.
  *
- * Ten turns of someone pasting a shift plan is a large prompt, and prompt
- * tokens are the dominant cost of every turn (~2,400 of ~2,420 measured).
- * Bounding characters as well as turns keeps a pathological conversation from
- * becoming an expensive one, and keeps the context window predictable.
+ * Prompt tokens are the dominant cost of every turn, so bounding characters
+ * as well as turns keeps a pathological conversation -- someone pasting a
+ * week's plan ten times -- from becoming an expensive one. 4,000 when only
+ * user text was replayed; doubled when replies joined it.
  */
-const MAX_REPLAYED_CHARS = 4_000;
+const MAX_REPLAYED_CHARS = 8_000;
 
 export interface StoredMessage {
   role: 'USER' | 'ASSISTANT';
@@ -124,50 +139,100 @@ export async function recordTurn(params: {
   }
 }
 
+type Row = { role: 'USER' | 'ASSISTANT'; content: string; turn_index: number; created_at: Date };
+
+async function lastTurnsOf(conversationId: string, upToTurn: number | null, turns: number): Promise<Row[]> {
+  if (turns <= 0) return [];
+  return (await getPrisma().chatbotMessage.findMany({
+    where: {
+      conversation_id: conversationId,
+      // UP TO AND INCLUDING the current index, not strictly before it. A
+      // confirmation ("yes" or the Confirm button) and a decline do not move
+      // `turn_count`, so their rows share an index with the turn after them.
+      // `lt` dropped exactly those -- "Done, Anna is on Tuesday" was the one
+      // reply the next turn never saw. The current turn's own rows are not
+      // written until it finishes (`runTurn`), so including the index adds
+      // only what came before.
+      ...(upToTurn === null ? {} : { turn_index: { lte: upToTurn } }),
+    },
+    orderBy: [{ turn_index: 'desc' }, { created_at: 'desc' }],
+    // Two rows a turn at most: the message and its reply.
+    take: turns * 2,
+    select: { role: true, content: true, turn_index: true, created_at: true },
+  })) as Row[];
+}
+
+/** Oldest first; within one write the message before its reply. */
+function chronological(rows: Row[]): Row[] {
+  return [...rows].sort(
+    (a, b) =>
+      a.turn_index - b.turn_index ||
+      a.created_at.getTime() - b.created_at.getTime() ||
+      (a.role === b.role ? 0 : a.role === 'USER' ? -1 : 1)
+  );
+}
+
 /**
- * The user's own prior messages, oldest first, for replay into a prompt.
+ * The conversation so far, oldest first, for replay into a prompt.
  *
- * FILTERED IN THE QUERY, not after it. `role: 'USER'` is a WHERE clause rather
- * than a `.filter()` on the results: a filter applied afterwards is one
- * refactor away from being dropped, and the failure would be silent --
- * assistant text would simply start appearing in prompts with nothing
- * erroring. The index exists for exactly this query.
+ * `continuedFrom` is the conversation this one was started from when the
+ * previous chat filled up ("Start new chat"). Its last turns fill whatever
+ * this one has not used yet, so the first message of the new chat still has
+ * the context of the old one. Ownership of that conversation was checked when
+ * the new one was started; it is read here only by id.
  */
 export async function replayableHistory(
   conversationId: string,
-  beforeTurn: number
-): Promise<string[]> {
+  upToTurn: number,
+  continuedFrom?: string | null
+): Promise<ReplayEntry[]> {
   if (!isMemoryEnabled()) return [];
 
   try {
     const k = key();
-    const rows = await getPrisma().chatbotMessage.findMany({
-      where: {
-        conversation_id: conversationId,
-        role: 'USER', // never ASSISTANT -- see the module comment
-        turn_index: { lt: beforeTurn },
-      },
-      orderBy: { turn_index: 'desc' },
-      take: MAX_REPLAYED_TURNS,
-      select: { content: true },
-    });
+    const current = await lastTurnsOf(conversationId, upToTurn, MAX_REPLAYED_TURNS);
+    const turnsHere = new Set(current.map((r) => r.turn_index)).size;
+    const earlier = continuedFrom
+      ? await lastTurnsOf(continuedFrom, null, MAX_REPLAYED_TURNS - turnsHere)
+      : [];
 
-    // Oldest first, so the model reads the conversation in order.
-    const decrypted = rows
-      .reverse()
-      .map((row) => tryDecryptField(row.content, k))
-      .filter((text): text is string => text !== null && text.trim().length > 0);
-
-    // Trim from the OLDEST end when over budget: recent context is what a
-    // follow-up refers to.
-    let total = 0;
-    const kept: string[] = [];
-    for (let i = decrypted.length - 1; i >= 0; i -= 1) {
-      total += decrypted[i].length;
-      if (total > MAX_REPLAYED_CHARS) break;
-      kept.unshift(decrypted[i]);
+    // Grouped into exchanges: one message from the person and every reply
+    // after it. A confirmation turn has a reply and no message, so its "Done"
+    // joins the proposal it confirms. A reply with nothing before it -- the
+    // oldest row fetched, or a turn whose user row failed to write -- is
+    // dropped: it would answer a question the model cannot see.
+    const exchanges: ReplayEntry[][] = [];
+    for (const row of [...chronological(earlier), ...chronological(current)]) {
+      const text = tryDecryptField(row.content, k);
+      if (text === null || text.trim().length === 0) continue;
+      if (row.role === 'USER') {
+        exchanges.push([{ role: 'user', content: text }]);
+        continue;
+      }
+      const open = exchanges[exchanges.length - 1];
+      if (!open) continue;
+      const last = open[open.length - 1];
+      if (last.role === 'assistant') {
+        // The NEWER reply wins when both do not fit: it is the outcome
+        // ("Done") of what the older one proposed.
+        const joined = `${last.content}\n${text}`;
+        last.content = joined.length <= MAX_REPLAYED_REPLY_CHARS ? joined : capReply(text);
+      } else {
+        open.push({ role: 'assistant', content: capReply(text) });
+      }
     }
-    return kept;
+
+    // Trim WHOLE EXCHANGES from the OLDEST end when over budget: recent
+    // context is what a follow-up refers to, and half an exchange is a reply
+    // to nothing.
+    let total = 0;
+    const kept: ReplayEntry[][] = [];
+    for (let i = exchanges.length - 1; i >= 0; i -= 1) {
+      total += exchanges[i].reduce((sum, entry) => sum + entry.content.length, 0);
+      if (total > MAX_REPLAYED_CHARS) break;
+      kept.unshift(exchanges[i]);
+    }
+    return kept.flat();
   } catch (error) {
     // Degrade to no memory rather than failing the turn.
     logger.warn('chatbot_transcript_read_failed', {

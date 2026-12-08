@@ -1288,7 +1288,9 @@
     "copy": "Copier",
     "copied": "Copié",
     "openForm": "Ouvrir le formulaire Nouvel utilisateur prérempli",
-    "untitled": "Conversation sans titre"
+    "untitled": "Conversation sans titre",
+    "chatGettingLong": "Cette conversation devient longue. Commencez bientôt une nouvelle conversation — je reprendrai là où nous en étions.",
+    "continueInNewChat": "Nouvelle conversation"
   },
   "reports": {
     "pageDescription": "Exportez les données de l'équipe sous forme de fichier."

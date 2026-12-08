@@ -75,7 +75,23 @@ export interface TurnResult {
     toolName: string;
   };
   toolInvoked?: string;
+  /**
+   * Why the conversation cannot go on, when it cannot. The clients key the
+   * "Start new chat" button on this, never on the reply text:
+   * 'conversation-cap-exhausted' | 'turn-limit' | 'provider-unavailable' |
+   * 'conversation-closed' offer it; 'daily-user-cap-exhausted' and
+   * 'monthly-cap-exhausted' do not, because a new chat would hit the same
+   * limit.
+   */
   fallbackReason?: string;
+  /**
+   * How full this conversation is, 0-100: the larger of tokens against the
+   * conversation cap and turns against the turn ceiling. The clients show a
+   * quiet "this chat is getting long" note from 80, so the handover is not a
+   * surprise. Absent when the turn did not complete or the figure could not
+   * be read -- a missing gauge, never a failed turn.
+   */
+  usage?: { conversationPct: number };
 }
 
 /**
@@ -113,7 +129,8 @@ export async function runTurn(params: {
       userText,
       assistantText: result.reply,
     });
-    return result;
+    const usage = await conversationUsage(params.conversationId);
+    return usage ? { ...result, usage } : result;
   } catch (error) {
     await recordTurn({
       conversationId: params.conversationId,
@@ -121,6 +138,23 @@ export async function runTurn(params: {
       userText,
     });
     throw error;
+  }
+}
+
+async function conversationUsage(conversationId: string): Promise<TurnResult['usage'] | null> {
+  try {
+    const env = getEnv();
+    const row = await getPrisma().chatbotConversation.findUnique({
+      where: { id: conversationId },
+      select: { tokens_input: true, tokens_output: true, turn_count: true },
+    });
+    if (!row) return null;
+    const byTokens = (row.tokens_input + row.tokens_output) / env.CHATBOT_CONVERSATION_TOKEN_CAP;
+    const byTurns = row.turn_count / maxTurns(env);
+    const pct = Math.round(100 * Math.max(byTokens, byTurns));
+    return { conversationPct: Math.min(100, Math.max(0, Number.isFinite(pct) ? pct : 0)) };
+  } catch {
+    return null;
   }
 }
 
@@ -231,12 +265,17 @@ async function executeTurn(params: {
   // client that does not must still be told something TRUE here, because
   // this message is the only signal it gets.
   if (conversation.status !== ChatbotConversationStatus.IN_PROGRESS) {
-    return { reply: renderConversationClosed(), status: conversation.status, route: 'none' };
+    return {
+      reply: renderConversationClosed(),
+      status: conversation.status,
+      route: 'none',
+      fallbackReason: 'conversation-closed',
+    };
   }
 
   // Turn ceiling: bounds a loop of cheap turns that never individually trip
   // a token cap. Distinct from the budget check below, deliberately.
-  if (conversation.turn_count >= env.CHATBOT_MAX_TOOL_CALLS_PER_TURN * 10) {
+  if (conversation.turn_count >= maxTurns(env)) {
     return closeWithFallback(params.conversationId, 'turn-limit', 'none');
   }
 
@@ -414,6 +453,7 @@ async function executeTurn(params: {
         denial_code: confirmedOutcome.denialCode,
         requestId: params.requestId,
       });
+      await writeLastAction(params.conversationId, { tool: pending.toolName, ok: false }, conversation.turn_count);
       return { reply: renderDenied(), status: conversation.status, route: 'L1', toolInvoked: pending.toolName };
     }
 
@@ -439,6 +479,7 @@ async function executeTurn(params: {
         },
       });
 
+      await writeLastAction(params.conversationId, { tool: pending.toolName, ok: false }, conversation.turn_count);
       return {
         reply: describeToolError(confirmedOutcome.error),
         status: conversation.status,
@@ -446,6 +487,12 @@ async function executeTurn(params: {
         toolInvoked: pending.toolName,
       };
     }
+
+    // A CONFIRMED WRITE IS THE ONE ACTION THAT MOST NEEDS REMEMBERING, and
+    // until 2026-12-09 it was the one path that recorded nothing: the next
+    // turn's prompt said nothing had run, and the false-claim guard (which
+    // trusts `last_action`) could not tell a true "done" from an invented one.
+    await writeLastAction(params.conversationId, { tool: pending.toolName, ok: true }, conversation.turn_count);
 
     return {
       reply: renderToolResult(redact(confirmedOutcome.result)),
@@ -604,7 +651,11 @@ async function executeTurn(params: {
   // other people's data (ADR-074 §5). `replayableHistory` filters on role in
   // the QUERY rather than afterwards, so the boundary cannot be refactored
   // away silently.
-  const history = await replayableHistory(params.conversationId, turnIndex);
+  const history = await replayableHistory(
+    params.conversationId,
+    turnIndex,
+    readContinuedFrom(conversation.session_state)
+  );
 
   // Who this person is and what just happened -- the two things the model
   // was missing when it asked a manager the same question four turns running
@@ -621,6 +672,7 @@ async function executeTurn(params: {
     workers,
     language,
     lastAction: readLastAction(conversation.session_state),
+    recentActions: readRecentActions(conversation.session_state),
   };
 
   // ---- THE TOOL LOOP -------------------------------------------------------
@@ -656,6 +708,16 @@ async function executeTurn(params: {
    * returns identical data, so there is nothing further to learn from it.
    */
   const alreadyRead = new Map<string, CompactResult>();
+
+  /**
+   * The turn counter moves ONCE per turn, on its first model step.
+   *
+   * It used to move on every step, so a turn that read twice before answering
+   * counted as three -- and the turn ceiling, compared against this counter,
+   * closed lookup-heavy chats after fifteen to twenty-five real messages.
+   * Tokens are still added on every step: those were really spent.
+   */
+  const turnCountFor = (step: number) => (step === 0 ? { turn_count: { increment: 1 } } : {});
 
   for (let step = 0; step < maxSteps; step += 1) {
   const isLastStep = step + 1 >= maxSteps;
@@ -693,7 +755,7 @@ async function executeTurn(params: {
     await prisma.chatbotConversation.update({
       where: { id: params.conversationId },
       data: {
-        turn_count: { increment: 1 },
+        ...turnCountFor(step),
         tokens_input: { increment: completion.usage.promptTokens },
         tokens_output: { increment: completion.usage.completionTokens },
       },
@@ -760,7 +822,7 @@ async function executeTurn(params: {
       await prisma.chatbotConversation.update({
         where: { id: params.conversationId },
         data: {
-          turn_count: { increment: 1 },
+          ...turnCountFor(step),
           tokens_input: { increment: completion.usage.promptTokens },
           tokens_output: { increment: completion.usage.completionTokens },
         },
@@ -797,7 +859,7 @@ async function executeTurn(params: {
       await prisma.chatbotConversation.update({
         where: { id: params.conversationId },
         data: {
-          turn_count: { increment: 1 },
+          ...turnCountFor(step),
           tokens_input: { increment: completion.usage.promptTokens },
           tokens_output: { increment: completion.usage.completionTokens },
         },
@@ -840,7 +902,7 @@ async function executeTurn(params: {
         await prisma.chatbotConversation.update({
           where: { id: params.conversationId },
           data: {
-            turn_count: { increment: 1 },
+            ...turnCountFor(step),
             tokens_input: { increment: completion.usage.promptTokens },
             tokens_output: { increment: completion.usage.completionTokens },
           },
@@ -870,7 +932,7 @@ async function executeTurn(params: {
     await prisma.chatbotConversation.update({
       where: { id: params.conversationId },
       data: {
-        turn_count: { increment: 1 },
+        ...turnCountFor(step),
         tokens_input: { increment: completion.usage.promptTokens },
         tokens_output: { increment: completion.usage.completionTokens },
       },
@@ -910,7 +972,7 @@ async function executeTurn(params: {
       await prisma.chatbotConversation.update({
         where: { id: params.conversationId },
         data: {
-          turn_count: { increment: 1 },
+          ...turnCountFor(step),
           tokens_input: { increment: completion.usage.promptTokens },
           tokens_output: { increment: completion.usage.completionTokens },
         },
@@ -937,7 +999,7 @@ async function executeTurn(params: {
     await prisma.chatbotConversation.update({
       where: { id: params.conversationId },
       data: {
-        turn_count: { increment: 1 },
+        ...turnCountFor(step),
         tokens_input: { increment: completion.usage.promptTokens },
         tokens_output: { increment: completion.usage.completionTokens },
       },
@@ -971,7 +1033,7 @@ async function executeTurn(params: {
   await prisma.chatbotConversation.update({
     where: { id: params.conversationId },
     data: {
-      turn_count: { increment: 1 },
+      ...turnCountFor(step),
       tokens_input: { increment: completion.usage.promptTokens },
       tokens_output: { increment: completion.usage.completionTokens },
     },
@@ -1025,7 +1087,7 @@ async function executeTurn(params: {
     // The tool ran and the owning service refused or a dependency failed.
     // The person is told what happened and what to do about it; the CODE
     // decided which of those two it is (tool-errors.ts).
-    await writeLastAction(params.conversationId, { tool: completion.toolUse.name, ok: false });
+    await writeLastAction(params.conversationId, { tool: completion.toolUse.name, ok: false }, turnIndex);
     return {
     reply: describeToolError(outcome.error),
     status: ChatbotConversationStatus.IN_PROGRESS,
@@ -1036,7 +1098,7 @@ async function executeTurn(params: {
 
   // Recorded so the NEXT turn knows this already happened. Only the label and
   // the outcome -- never the result.
-  await writeLastAction(params.conversationId, { tool: completion.toolUse.name, ok: true });
+  await writeLastAction(params.conversationId, { tool: completion.toolUse.name, ok: true }, turnIndex);
 
   const safe = redact(outcome.result);
 
@@ -1114,6 +1176,13 @@ async function executeTurn(params: {
   };
 }
 
+/** The turn ceiling, read once so the check and the usage figure agree. */
+export function maxTurns(env: { CHATBOT_MAX_TURNS_PER_CONVERSATION?: number }): number {
+  // A test env without the key behaves as the production default rather than
+  // as "no ceiling at all".
+  return env.CHATBOT_MAX_TURNS_PER_CONVERSATION ?? 100;
+}
+
 async function closeWithFallback(
   conversationId: string,
   reason: string,
@@ -1169,9 +1238,55 @@ function readLastAction(sessionState: unknown): { tool: string; ok: boolean } | 
   return { tool, ok };
 }
 
+/**
+ * The server's own record of what this conversation has done, oldest first.
+ *
+ * WHY THIS EXISTS (2026-12-09). Orla told an admin "Tahirullah has been
+ * assigned" when nothing had been written: nothing in its prompt said what had
+ * actually run, so its own earlier prose was the only account it had. Now its
+ * replies are replayed too (memory/transcript.ts), which makes the problem
+ * sharper, not smaller -- a wrong claim, replayed, becomes something the model
+ * reads as history. This list is the correction: tool LABELS and outcomes
+ * only, written by the server at the moment each tool ran, and the prompt
+ * tells the model to trust it over anything said in the conversation.
+ *
+ * Carried into a new conversation started with "Start new chat", so "carry on
+ * where we left off" includes what was already done.
+ */
+export const MAX_RECENT_ACTIONS = 10;
+
+export interface RecentAction {
+  tool: string;
+  ok: boolean;
+  turn: number;
+}
+
+export function readRecentActions(sessionState: unknown): RecentAction[] {
+  const state = sessionState as Record<string, unknown> | null;
+  const list = state?.['recent_actions'];
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter(
+      (a): a is RecentAction =>
+        !!a &&
+        typeof (a as RecentAction).tool === 'string' &&
+        typeof (a as RecentAction).ok === 'boolean' &&
+        typeof (a as RecentAction).turn === 'number'
+    )
+    .slice(-MAX_RECENT_ACTIONS);
+}
+
+/** The conversation this one carries on from, set by "Start new chat". */
+function readContinuedFrom(sessionState: unknown): string | null {
+  const state = sessionState as Record<string, unknown> | null;
+  const from = state?.['continued_from'];
+  return typeof from === 'string' && from.length > 0 ? from : null;
+}
+
 async function writeLastAction(
   conversationId: string,
-  action: { tool: string; ok: boolean }
+  action: { tool: string; ok: boolean },
+  turn: number
 ): Promise<void> {
   try {
     const prisma = getPrisma();
@@ -1180,10 +1295,18 @@ async function writeLastAction(
       select: { session_state: true },
     });
     const state = (fresh?.session_state as Record<string, unknown> | null) ?? {};
+    const recent = [
+      ...readRecentActions(state),
+      { tool: action.tool, ok: action.ok, turn },
+    ].slice(-MAX_RECENT_ACTIONS);
     await prisma.chatbotConversation.update({
       where: { id: conversationId },
       data: {
-        session_state: { ...state, last_action: { tool: action.tool, ok: action.ok } } as never,
+        session_state: {
+          ...state,
+          last_action: { tool: action.tool, ok: action.ok },
+          recent_actions: recent,
+        } as never,
       },
     });
   } catch {

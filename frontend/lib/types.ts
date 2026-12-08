@@ -2007,6 +2007,30 @@ export interface ChatbotTurn {
     summary: string;
     toolName: string;
   };
+  /**
+   * Why the conversation cannot go on, when it cannot. The "Start new chat"
+   * button is keyed on this, never on the reply text (see `chatLimitFor`).
+   */
+  fallbackReason?: string;
+  /** How full the conversation is, 0-100. The "getting long" note shows from 80. */
+  usage?: { conversationPct: number };
+}
+
+/**
+ * What a chat limit means for the person, from the server's `fallbackReason`.
+ *
+ * "full": a new chat helps, and carries on where this one stopped -- the
+ * conversation or turn cap, a provider outage, or a chat that had already
+ * closed. "spent": the daily or monthly allowance, which a new chat would hit
+ * just the same, so no button is offered for it.
+ */
+export type ChatLimit = "full" | "spent";
+
+export function chatLimitFor(fallbackReason: string | undefined): ChatLimit | null {
+  if (!fallbackReason) return null;
+  return fallbackReason === "daily-user-cap-exhausted" || fallbackReason === "monthly-cap-exhausted"
+    ? "spent"
+    : "full";
 }
 
 /** One rendered bubble. Local to the client — transcripts are never stored. */
