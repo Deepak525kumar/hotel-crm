@@ -21,6 +21,7 @@ const mockListAttendance = jest.fn() as jest.MockedFunction<(...a: any[]) => any
 const mockOwnAbsences = jest.fn() as jest.MockedFunction<(...a: any[]) => any>;
 const mockListAbsences = jest.fn() as jest.MockedFunction<(...a: any[]) => any>;
 const mockListMyRooms = jest.fn() as jest.MockedFunction<(...a: any[]) => any>;
+const mockListRoomsForHotels = jest.fn() as jest.MockedFunction<(...a: any[]) => any>;
 const mockUpload = jest.fn() as jest.MockedFunction<(...a: any[]) => any>;
 const mockPresign = jest.fn() as jest.MockedFunction<(...a: any[]) => any>;
 
@@ -34,7 +35,7 @@ jest.mock('../modules/calendar/service.js', () => ({
   calendarService: { getOwnAbsences: mockOwnAbsences, listAbsences: mockListAbsences },
 }));
 jest.mock('../modules/rooms/service.js', () => ({
-  roomService: { listMyRooms: mockListMyRooms },
+  roomService: { listMyRooms: mockListMyRooms, listRoomsForHotels: mockListRoomsForHotels },
 }));
 // Transcripts are part of a personal export now (Article 15). Mocked to empty
 // by default so the dataset-sheet assertions below stay about the datasets.
@@ -167,6 +168,40 @@ describe('reading through the owning modules', () => {
     mockUpload.mockResolvedValue(undefined);
     mockPresign.mockResolvedValue('https://example.test/report.xlsx');
     mockExportTranscripts.mockResolvedValue([]);
+  });
+
+  // 2026-12-09: the team path read listMyRooms -- the manager's OWN log,
+  // always empty -- and both reads return the day before as well, so every
+  // room appeared twice across a range.
+  it('reads the TEAM rooms through the scoped read, once per room', async () => {
+    mockListRoomsForHotels.mockImplementation(async (_a: unknown, q: { day: string }) => ({
+      day: q.day,
+      rooms:
+        q.day === '2026-08-02'
+          ? [
+              { day: '2026-08-01', room_number: '101', worker_name: 'Anna Braun', hotel_name: 'Hotel One', logged_at: 'x' },
+              { day: '2026-08-02', room_number: '102', worker_name: 'Anna Braun', hotel_name: 'Hotel One', logged_at: 'y' },
+            ]
+          : q.day === '2026-08-01'
+            ? [{ day: '2026-08-01', room_number: '101', worker_name: 'Anna Braun', hotel_name: 'Hotel One', logged_at: 'x' }]
+            : [],
+      by_worker: [],
+    }));
+    const manager = actor('manager');
+    const result = await service.queryDataset({
+      dataset: 'rooms',
+      range: { from: '2026-08-01', to: '2026-08-02' },
+      actor: manager,
+      scope: 'team',
+    });
+
+    expect(mockListMyRooms).not.toHaveBeenCalled();
+    expect(mockListRoomsForHotels).toHaveBeenCalledWith(manager, { day: '2026-08-01' });
+    const rows = (result as { rows?: unknown[] }).rows ?? result;
+    expect(rows).toEqual([
+      { day: '2026-08-01', worker: 'Anna Braun', room_number: '101', logged_at: 'x', hotel: 'Hotel One' },
+      { day: '2026-08-02', worker: 'Anna Braun', room_number: '102', logged_at: 'y', hotel: 'Hotel One' },
+    ]);
   });
 
   it('passes the date range down rather than filtering after the fact', async () => {

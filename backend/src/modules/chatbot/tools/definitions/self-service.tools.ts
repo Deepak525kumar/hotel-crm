@@ -24,6 +24,7 @@ import type { AssignmentDto } from '../../../assignments/types.js';
 import { toServiceActor } from '../actor.js';
 import { registerTool, type CompactResult } from '../registry.js';
 import { asRefusal, refuse } from '../tool-errors.js';
+import { APPROVED_2026_12_09_ORLA_TOOL_FIXES } from '../approvals.js';
 
 /**
  * The commissioning human's approval of every tool registered on this date,
@@ -604,25 +605,36 @@ const MyInspectionsArgs = z
 
 type MyInspectionsArgs = z.infer<typeof MyInspectionsArgs>;
 
+// The real toCheckDto shape (quality/service.ts). Until 2026-12-09 this read
+// `raw.data` and an `outcome` field; listOwnChecks returns `{ checks }` and
+// the DTO has `status` / `rework_required`, so every checker was told "No
+// inspections recorded." No tool-level test referenced the tool, so nothing
+// noticed.
 interface InspectionRow {
   room_number?: string | null;
   score?: number | null;
-  outcome?: string | null;
+  status?: string | null;
+  rework_required?: boolean | null;
+  day?: string | Date | null;
   created_at?: string | Date | null;
+  worker?: { first_name?: string | null; last_name?: string | null } | null;
+  hotel?: { name?: string | null } | null;
 }
 
-function compressInspections(raw: unknown): CompactResult {
-  const rows = ((raw as { data?: InspectionRow[] } | null)?.data ?? []) as InspectionRow[];
+const isoDay = (v: string | Date | null | undefined): string | null =>
+  v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === 'string' ? v.slice(0, 10) : null;
+
+export function compressInspections(raw: unknown): CompactResult {
+  const rows = ((raw as { checks?: InspectionRow[] } | null)?.checks ?? []) as InspectionRow[];
   const data = rows.map((row) => ({
     room: row.room_number ?? null,
     score: row.score ?? null,
-    outcome: row.outcome ?? null,
-    day:
-      row.created_at instanceof Date
-        ? row.created_at.toISOString().slice(0, 10)
-        : typeof row.created_at === 'string'
-          ? row.created_at.slice(0, 10)
-          : null,
+    outcome: row.rework_required ? 'rework' : String(row.status ?? '').toLowerCase() || null,
+    // Whose room it was: the worker inspected is in the checker's own scope
+    // (they did the inspection), and "which room of Anna's" is the question.
+    worker: row.worker ? `${row.worker.first_name ?? ''} ${row.worker.last_name ?? ''}`.trim() || null : null,
+    hotel: row.hotel?.name ?? null,
+    day: isoDay(row.day) ?? isoDay(row.created_at),
   }));
 
   const rework = data.filter((row) => row.outcome === 'rework').length;
@@ -639,21 +651,27 @@ function compressInspections(raw: unknown): CompactResult {
 export const listMyInspections = registerTool<MyInspectionsArgs>({
   name: 'quality.my_inspections',
   description:
-    "List the authenticated checker's OWN inspection history -- room, score and whether " +
-    'rework was assigned. Use for questions like "what did I inspect today", "my checks", ' +
-    '"my inspection history".',
+    "List the inspections the authenticated CHECKER has carried out -- room, worker, score and " +
+    'whether rework was assigned. Use for questions like "what did I inspect today", "my checks", ' +
+    '"my inspection history". For a worker asking how their own rooms were rated, use ' +
+    'analytics.my_stats instead.',
   tier: 'READ_ONLY',
   confirm: false,
 
   interfaceRef: 'IF-QUAL-ListOwnChecks (quality/service.ts listOwnChecks())',
   approvalRef:
-    APPROVED_2026_09_08 +
+    APPROVED_2026_12_09_ORLA_TOOL_FIXES +
     ' Registration note: ' +
     'Self-scoped + READ_ONLY, on a single token matching the route exactly.',
 
   args: MyInspectionsArgs,
-  // A real single token this time, matching the route exactly.
-  permission: 'quality:read',
+  // `quality:write`, not the route's `quality:read` (2026-12-09). The list is
+  // of inspections the caller PERFORMED (verified_by_id = caller). Workers and
+  // managers hold quality:read too, saw this tool, and picked it for "how were
+  // my rooms rated" -- to be told, correctly but uselessly, that they had
+  // inspected nothing. Only checkers (and admin) perform inspections, and
+  // quality:write is exactly that set. Narrower than the route, never wider.
+  permission: 'quality:write',
   scopeCheck: 'self',
 
   invoke: async (args, actor) => {

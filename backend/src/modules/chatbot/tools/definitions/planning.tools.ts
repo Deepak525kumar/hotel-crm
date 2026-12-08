@@ -11,10 +11,13 @@ import {
   resolveHotelReference,
   resolveWorkerReference,
 } from '../worker-reference.js';
+import { nameMatchesQuery, closeNamesTo } from '../name-match.js';
 import { toServiceActor } from '../actor.js';
 import { registerTool } from '../registry.js';
 import { asRefusal, refuse } from '../tool-errors.js';
-import { APPROVED_2026_09_09_PLANNING } from '../approvals.js';
+import { APPROVED_2026_09_09_PLANNING, APPROVED_2026_12_09_ORLA_TOOL_FIXES } from '../approvals.js';
+import { isJobDispatchPhase2Enabled } from '../../../../config/feature-flags.js';
+import type { SkillTag } from '@prisma/client';
 // The Europe/Berlin "today", shared with the daily-operations tools rather than
 // recomputed: a UTC date here would give a night-shift manager yesterday.
 import { todayIso } from './daily-operations.tools.js';
@@ -199,10 +202,37 @@ export const checkAvailability = registerTool<CheckAvailabilityArgs>({
  * in a dictated sentence; the manager sets it on the draft where the number is
  * visible next to everything else it affects.
  */
+/**
+ * The skills a job request can ask for, in the words managers use.
+ * `any` is the app's "No specific skill required" line (skill: null).
+ */
+const SKILL_WORDS = {
+  cleaner: 'CLEANER',
+  public_areas: 'PUBLIC_SERVICE',
+  kitchen: 'KITCHEN_DISHWASHER',
+  waiter: 'WAITER',
+  any: null,
+} as const;
+
 const CreateBroadcastArgs = z
   .object({
-    position: z.string().trim().min(1).max(120),
-    workers_needed: z.number().int().positive().max(50),
+    // Which kind of staff: workers (by skill) or checkers. NOT `role` -- that
+    // is a FORBIDDEN_ARG_KEY (see users.find_team_member).
+    staff_type: z.enum(['worker', 'checker']).default('worker'),
+    // One line per skill, like the app's "Skills needed". Replaces the old
+    // free-text `position` + `workers_needed`, which let the model invent a
+    // "housekeeper" job title that matched no skill and reached nobody.
+    skills: z
+      .array(
+        z
+          .object({
+            count: z.number().int().positive().max(50),
+            skill: z.enum(['cleaner', 'public_areas', 'kitchen', 'waiter', 'any']),
+          })
+          .strict()
+      )
+      .min(1)
+      .max(4),
     shift_date: isoDate,
     // The service takes HH:MM; validated here so a bad time fails at PROPOSAL
     // time rather than after the manager has confirmed a call that cannot run.
@@ -217,32 +247,37 @@ type CreateBroadcastArgs = z.infer<typeof CreateBroadcastArgs>;
 export const createBroadcast = registerTool<CreateBroadcastArgs>({
   name: 'job_requests.create_broadcast',
   description:
-    'Create a staffing request for a shift that needs workers. Use for "I need 3 ' +
-    'cleaners on Thursday 8am to 4pm", "raise a request for two housekeepers ' +
-    'tomorrow morning", "ich brauche zwei Reinigungskrafte am Montag". Give the ' +
-    'position, how many workers are needed, the date as YYYY-MM-DD, and the start ' +
-    'and end times as HH:MM. Returns the draft that was created.\n\n' +
-    'The request is created and open for workers to see. Pay rate and ' +
-    'requirements are set in the app, not here. To place a specific named ' +
-    'worker directly instead of asking for volunteers, use ' +
-    'assignments.place_worker.',
+    'Raise a job request: offer a shift to every free, eligible staff member at a hotel so ' +
+    'they can accept it, and notify them. Use for "I need 3 cleaners on Thursday 8am to 4pm", ' +
+    '"raise a job request for two kitchen staff tomorrow", "I need a checker on Friday", ' +
+    '"ich brauche zwei Reinigungskräfte am Montag". Give the skills needed with a count each ' +
+    '(cleaner -- also housekeeper or room attendant --, public_areas, kitchen, waiter, or any), ' +
+    'staff_type checker instead when checkers are wanted, the date as YYYY-MM-DD, and the start ' +
+    'and end times as HH:MM. Returns what was raised and that staff were notified.\n\n' +
+    'Pay rate is set in the app, not here. To put a specific NAMED person on the calendar ' +
+    'plan instead of asking for volunteers, use assignments.place_worker.',
   tier: 'LOW_RISK_WRITE',
   confirm: true,
 
-  interfaceRef: 'IF-JR-CreateWorkRequest (job-requests/service.ts create())',
+  interfaceRef: 'IF-JR-RaiseBroadcast (job-requests/service.ts raiseBroadcast())',
   approvalRef:
-    APPROVED_2026_09_09_PLANNING +
-    // Corrected 2026-09-15 with the owner's approval: this note said "creates
-    // a DRAFT only" for months after the tool was changed to create OPEN
-    // requests (see the header above). The capability is unchanged; only the
-    // record of it was wrong.
-    ' Registration note: creates an OPEN request after confirmation; pay rate and requirements stay in the app.',
+    APPROVED_2026_12_09_ORLA_TOOL_FIXES +
+    ' Registration note: raises the same skill-slot job request as the app, OPEN and notified on ' +
+    'confirmation; workers or checkers; pay rate stays in the app. Previously created a plain ' +
+    'work request (create()) that notified nobody and could not be accepted through Orla.',
 
   args: CreateBroadcastArgs,
   permission: 'staffing:write',
   scopeCheck: 'none',
 
   invoke: async (args, actor) => {
+    // The same switch the HTTP route obeys: with phase 2 off, job requests do
+    // not exist on this deployment, and saying so beats a silent fallback to
+    // a different kind of request.
+    if (!isJobDispatchPhase2Enabled()) {
+      return refuse('NOT_FOUND', 'Job requests are not switched on here, so I cannot raise one.');
+    }
+
     const hotel = await resolveHotelReference(args.hotel_name, actor);
     if (hotel.status !== 'RESOLVED') return refuseUnresolvedHotel(hotel);
 
@@ -256,53 +291,71 @@ export const createBroadcast = registerTool<CreateBroadcastArgs>({
       );
     }
 
-    const created = await jobRequestService.create(
+    const checkers = args.staff_type === 'checker';
+    // Checkers carry no skill tags: the app sends one "no specific skill"
+    // line for them (requests/broadcasts/new/page.tsx), and so does this.
+    const lines = checkers
+      ? [{ skill: null, headcount: args.skills.reduce((n, l) => n + l.count, 0) }]
+      : args.skills.map((l) => ({ skill: SKILL_WORDS[l.skill] as SkillTag | null, headcount: l.count }));
+
+    await jobRequestService.raiseBroadcast(
       {
         hotel_id: hotel.hotelId,
-        target_role: 'WORKER',
-        position: args.position,
-        workers_needed: args.workers_needed,
+        target_role: checkers ? 'CHECKER' : 'WORKER',
         shift_date: args.shift_date,
         shift_start_time: args.shift_start_time,
         shift_end_time: args.shift_end_time,
-        // Pinned to OPEN, and still never an argument: the manager confirmed
-        // a staffing request, not a decision about workflow state.
-        status: 'OPEN',
+        skills: lines,
       },
       toServiceActor(actor)
     );
 
-    return { hotel: hotel.name, request: created };
+    return {
+      hotel: hotel.name,
+      staff_type: args.staff_type,
+      skills: checkers
+        ? [{ count: lines[0]!.headcount, skill: 'checker' }]
+        : args.skills.map((l) => ({ count: l.count, skill: l.skill })),
+      shift_date: args.shift_date,
+      shift_start_time: args.shift_start_time,
+      shift_end_time: args.shift_end_time,
+    };
   },
 
   compress: (raw: unknown) => {
     const result = raw as
       | {
           hotel?: string;
-          request?: {
-            position?: string;
-            workers_needed?: number;
-            shift_date?: string;
-            shift_start_time?: string;
-            shift_end_time?: string;
-          };
+          skills?: Array<{ count: number; skill: string }>;
+          shift_date?: string;
+          shift_start_time?: string;
+          shift_end_time?: string;
         }
       | null;
     if (!result) return { summary: 'Nothing was created.', data: null };
     const refusal = asRefusal(result);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
 
-    const r = result.request ?? {};
+    const words: Record<string, string> = {
+      cleaner: 'cleaner',
+      public_areas: 'public-areas',
+      kitchen: 'kitchen',
+      waiter: 'waiter',
+      any: 'staff',
+      checker: 'checker',
+    };
+    const what = (result.skills ?? [])
+      .map((l) => `${l.count} ${words[l.skill] ?? l.skill}${l.count === 1 ? '' : 's'}`)
+      .join(' and ');
     return {
       summary:
-        `Created a request for ${r.workers_needed} x ${r.position} at ${result.hotel} on ` +
-        `${r.shift_date}, ${r.shift_start_time ?? ''}-${r.shift_end_time ?? ''}. ` +
-        'It is open for workers to pick up.',
+        `Raised a job request for ${what} at ${result.hotel} on ${result.shift_date}, ` +
+        `${result.shift_start_time ?? ''}-${result.shift_end_time ?? ''}. ` +
+        'Everyone eligible and free that day has been notified and can accept it.',
       data: {
         hotel: result.hotel,
-        position: r.position,
-        workers_needed: r.workers_needed,
-        shift_date: r.shift_date,
+        skills: result.skills,
+        shift_date: result.shift_date,
         status: 'OPEN',
       },
     };
@@ -496,6 +549,30 @@ type FindTeamMemberArgs = z.infer<typeof FindTeamMemberArgs>;
 
 const ROSTER_LIMIT = 25;
 
+/**
+ * Why someone on the list cannot be scheduled yet, in words a manager uses.
+ *
+ * listUsers returns applicants and paused staff alongside active ones. Listed
+ * bare, "Tahir (checker)" read as "available" -- and placement, which only
+ * sees ACTIVE employment, then said "not found" for the same person. Saying
+ * why closes that gap instead of contradicting it.
+ */
+function employmentNote(r: Record<string, unknown>): string | null {
+  if (r['is_active'] === false) return 'account switched off';
+  switch (r['employment_status']) {
+    case 'PENDING':
+      return 'waiting for approval, cannot be scheduled yet';
+    case 'DEACTIVATED':
+      return 'paused, cannot be scheduled';
+    case 'REJECTED':
+      return 'application rejected';
+    case 'DELETED':
+      return 'no longer employed';
+    default:
+      return null;
+  }
+}
+
 export const findTeamMember = registerTool<FindTeamMemberArgs>({
   name: 'users.find_team_member',
   description:
@@ -525,45 +602,76 @@ export const findTeamMember = registerTool<FindTeamMemberArgs>({
     const hotel = await resolveHotelReference(args.hotel_name, actor);
     if (hotel.status !== 'RESOLVED') return refuseUnresolvedHotel(hotel);
 
-    const result = await userService.listUsers(
-      {
-        page: 1,
-        limit: ROSTER_LIMIT,
-        hotel_id: hotel.hotelId,
-        ...(args.name ? { search: args.name } : {}),
-        ...(args.staff_type ? { role: args.staff_type } : {}),
-      } as never,
-      toServiceActor(actor)
-    );
+    // 2026-12-09: this read `result.data` / `result.total` / `full_name`, none
+    // of which listUsers returns (it returns `{ users, pagination }` with
+    // first_name / last_name). Every call in production therefore came back
+    // "Nobody matching ... is on the team" -- including on 2026-12-08, for a
+    // checker who was on the team. The test mock had the same invented shape,
+    // so the suite agreed with the bug.
+    //
+    // listUsers' `search` matches first_name, last_name OR email one field at
+    // a time, so a full name ("Anna Braun") matches nothing. The longest word
+    // goes to the server to narrow the page; the full name -- in any word
+    // order, diacritics folded -- is matched here, the same way placement
+    // resolves names, so "is X on the team" and "put X on Tuesday" agree.
+    const longestWord = args.name
+      ? args.name.split(/\s+/).sort((a, b) => b.length - a.length)[0]
+      : undefined;
+    const fetchPage = async (search?: string) =>
+      (await userService.listUsers(
+        {
+          page: 1,
+          limit: search ? 100 : ROSTER_LIMIT,
+          hotel_id: hotel.hotelId,
+          ...(search ? { search } : {}),
+          ...(args.staff_type ? { role: args.staff_type } : {}),
+        } as never,
+        toServiceActor(actor)
+      )) as { users?: Array<Record<string, unknown>>; pagination?: { total?: number } };
 
-    const rows = (result as { data?: Array<Record<string, unknown>>; total?: number }).data ?? [];
-    const total = (result as { total?: number }).total ?? rows.length;
+    const fullName = (r: Record<string, unknown>) =>
+      `${String(r['first_name'] ?? '')} ${String(r['last_name'] ?? '')}`.trim() || 'unnamed';
+
+    const page = await fetchPage(longestWord);
+    let rows = page.users ?? [];
+    if (args.name) rows = rows.filter((r) => nameMatchesQuery(fullName(r), args.name!));
+    const total = args.name ? rows.length : (page.pagination?.total ?? rows.length);
+    rows = rows.slice(0, ROSTER_LIMIT);
 
     if (rows.length === 0) {
+      if (!args.name) return refuse('NOT_FOUND', `No team members are listed at ${hotel.name}.`);
+      // Offer who IS there, close to what was typed -- from the same scoped
+      // roster, so nothing outside the caller's own team is disclosed.
+      const roster = (await fetchPage()).users ?? [];
+      const close = closeNamesTo(args.name, roster.map(fullName));
       return refuse(
         'NOT_FOUND',
-        args.name
-          ? `Nobody matching "${args.name}" is on the team at ${hotel.name}.`
-          : `No team members are listed at ${hotel.name}.`
+        close.length > 0
+          ? `I couldn't find "${args.name}" at ${hotel.name}. Did you mean ${close.join(', ')}?`
+          : `I couldn't find anyone called "${args.name}" at ${hotel.name}.`
       );
     }
 
     return {
       hotel: hotel.name,
       total,
-      // Name and role ONLY. The DTO carries email and more; passing the row
-      // through would put contact details into a model's context for a
-      // question that never asked for them.
-      people: rows.map((r) => ({
-        name: String(r['full_name'] ?? 'unnamed'),
-        role: String(r['role'] ?? '').toLowerCase(),
-      })),
+      // Name, role and onboarding state ONLY. The DTO carries email and more;
+      // passing the row through would put contact details into a model's
+      // context for a question that never asked for them.
+      people: rows.map((r) => {
+        const note = employmentNote(r);
+        return {
+          name: fullName(r),
+          role: String(r['role'] ?? '').toLowerCase().replace('_', ' '),
+          ...(note ? { note } : {}),
+        };
+      }),
     };
   },
 
   compress: (raw: unknown) => {
     const result = raw as
-      | { hotel?: string; total?: number; people?: Array<{ name: string; role: string }> }
+      | { hotel?: string; total?: number; people?: Array<{ name: string; role: string; note?: string }> }
       | null;
     if (!result) return { summary: 'Nothing was found.', data: null };
     const refusal = asRefusal(result);
@@ -578,7 +686,7 @@ export const findTeamMember = registerTool<FindTeamMemberArgs>({
     return {
       summary:
         `${result.total} at ${result.hotel}.${capped} ` +
-        people.map((p) => `${p.name} (${p.role})`).join(', '),
+        people.map((p) => `${p.name} (${p.role}${p.note ? `, ${p.note}` : ''})`).join(', '),
       data: { hotel: result.hotel, total: result.total, people },
     };
   },

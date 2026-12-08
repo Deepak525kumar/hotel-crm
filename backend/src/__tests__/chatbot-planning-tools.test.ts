@@ -23,8 +23,12 @@ jest.mock('../modules/attendance/service.js', () => ({
   attendanceService: { list: mockAttendanceList },
 }));
 jest.mock('../modules/job-requests/service.js', () => ({
-  jobRequestService: { create: mockCreateRequest },
-}));
+  // raiseBroadcast, not create() (2026-12-09): Orla raises the same skill-slot
+  // job request the app does, which notifies staff and can be accepted.
+  jobRequestService: { raiseBroadcast: mockCreateRequest },
+}));const mockPhase2 = jest.fn(() => true);
+jest.mock('../config/feature-flags.js', () => ({ isJobDispatchPhase2Enabled: () => mockPhase2() }));
+
 jest.mock('../modules/users/service.js', () => ({
   userService: { listUsers: mockListUsers },
 }));
@@ -76,9 +80,13 @@ beforeEach(() => {
     shift_date: '2026-09-17',
     status: 'DRAFT',
   });
+  // The REAL listUsers shape (users/service.ts). Until 2026-12-09 this mock
+  // returned `{ data: [{ full_name }], total }` -- a shape listUsers never
+  // had -- and the tool was written against the mock, so it answered "not
+  // found" for everyone in production while every test here passed.
   mockListUsers.mockResolvedValue({
-    data: [{ full_name: 'Anna Braun', role: 'WORKER', email: 'anna@example.com' }],
-    total: 1,
+    users: [{ first_name: 'Anna', last_name: 'Braun', role: 'worker', email: 'anna@example.com', is_active: true, employment_status: 'ACTIVE' }],
+    pagination: { total: 1 },
   });
 });
 
@@ -179,41 +187,58 @@ describe('calendar.check_availability', () => {
 });
 
 describe('job_requests.create_broadcast', () => {
+  const base = {
+    skills: [{ count: 3, skill: 'cleaner' }],
+    shift_date: '2026-09-17',
+    shift_start_time: '08:00',
+    shift_end_time: '16:00',
+  };
+
+  beforeEach(() => {
+    mockPhase2.mockReturnValue(true);
+  });
+
   /**
-   * IT CREATES THE REQUEST OPEN, and the history is worth keeping.
-   *
-   * This test used to assert the opposite, on a justification that was simply
-   * false: that publishing "notifies every eligible worker -- push and email
-   * to hundreds". `create()` enqueues nothing; the fan-out belongs to a
-   * different method. What the DRAFT actually bought was a confirmed action
-   * that did half the job and told the manager to go and finish it elsewhere,
-   * which makes the confirmation meaningless.
-   *
-   * `status` is still not an argument -- the manager confirmed a staffing
-   * request, not a decision about workflow state.
+   * 2026-12-08, production: asked for staff, the assistant invented a
+   * "housekeeper" position on a plain work request. create() notifies nobody,
+   * matches no skill, and the result could not even be accepted through the
+   * assistant (job_requests.accept needs skill slots). It now raises the
+   * app's own job request.
    */
-  it('creates the request OPEN, and does not accept a status argument', async () => {
+  it('raises the app\'s skill-slot job request, open and for the named skills', async () => {
     await createBroadcast.invoke(
-      {
-        position: 'Cleaner',
-        workers_needed: 3,
-        shift_date: '2026-09-17',
-        shift_start_time: '08:00',
-        shift_end_time: '16:00',
-      } as never,
+      { ...base, skills: [{ count: 2, skill: 'cleaner' }, { count: 1, skill: 'kitchen' }] } as never,
       manager()
     );
-
     const [input] = mockCreateRequest.mock.calls[0] as [Record<string, unknown>];
-    expect(input.status).toBe('OPEN');
-    expect(createBroadcast.args.safeParse({
-      position: 'Cleaner',
-      workers_needed: 1,
+    expect(input).toEqual({
+      hotel_id: 'h1',
+      target_role: 'WORKER',
       shift_date: '2026-09-17',
       shift_start_time: '08:00',
       shift_end_time: '16:00',
-      status: 'DRAFT',
-    }).success).toBe(false);
+      skills: [
+        { skill: 'CLEANER', headcount: 2 },
+        { skill: 'KITCHEN_DISHWASHER', headcount: 1 },
+      ],
+    });
+  });
+
+  it('raises one no-skill line for checkers, as the app does', async () => {
+    await createBroadcast.invoke(
+      { ...base, staff_type: 'checker', skills: [{ count: 1, skill: 'any' }] } as never,
+      manager()
+    );
+    const [input] = mockCreateRequest.mock.calls[0] as [Record<string, unknown>];
+    expect(input.target_role).toBe('CHECKER');
+    expect(input.skills).toEqual([{ skill: null, headcount: 1 }]);
+  });
+
+  it('accepts no status, position or free-text job title', () => {
+    for (const extra of [{ status: 'DRAFT' }, { position: 'housekeeper' }, { workers_needed: 3 }]) {
+      expect(createBroadcast.args.safeParse({ ...base, ...extra }).success).toBe(false);
+    }
+    expect(createBroadcast.args.safeParse({ ...base, skills: [{ count: 1, skill: 'housekeeper' }] }).success).toBe(false);
   });
 
   /**
@@ -221,75 +246,44 @@ describe('job_requests.create_broadcast', () => {
    * "it has NOT been sent, publish it from the app" -- after the manager had
    * already approved it.
    */
-  it('tells the manager the request is live, not that it still needs doing', async () => {
-    const out = await createBroadcast.invoke(
-      {
-        position: 'Cleaner',
-        workers_needed: 3,
-        shift_date: '2026-09-17',
-        shift_start_time: '08:00',
-        shift_end_time: '16:00',
-      } as never,
-      manager()
+  it('tells the manager the request is live and staff were notified', async () => {
+    const summary = summaryOf(createBroadcast, await createBroadcast.invoke(base as never, manager()));
+    expect(summary).toBe(
+      'Raised a job request for 3 cleaners at Hotel Adler on 2026-09-17, 08:00-16:00. ' +
+        'Everyone eligible and free that day has been notified and can accept it.'
     );
-    const summary = summaryOf(createBroadcast, out);
-    expect(summary).toMatch(/open for workers/i);
     expect(summary).not.toMatch(/draft|not been sent|publish it/i);
   });
 
   it('takes the hotel from the actor\'s scope, never from an argument', async () => {
-    await createBroadcast.invoke(
-      {
-        position: 'Cleaner',
-        workers_needed: 3,
-        shift_date: '2026-09-17',
-        shift_start_time: '08:00',
-        shift_end_time: '16:00',
-      } as never,
-      manager()
-    );
+    await createBroadcast.invoke(base as never, manager());
     const [input] = mockCreateRequest.mock.calls[0] as [Record<string, unknown>];
     expect(input.hotel_id).toBe('h1'); // from resolveHotelReference, not the model
   });
 
   it('refuses a shift that ends before it starts, writing nothing', async () => {
-    const out = await createBroadcast.invoke(
-      {
-        position: 'Cleaner',
-        workers_needed: 3,
-        shift_date: '2026-09-17',
-        shift_start_time: '16:00',
-        shift_end_time: '08:00',
-      } as never,
-      manager()
-    );
+    const out = await createBroadcast.invoke({ ...base, shift_start_time: '16:00', shift_end_time: '08:00' } as never, manager());
     expect(mockCreateRequest).not.toHaveBeenCalled();
     expect(codeOf(createBroadcast, out)).toBe('NEEDS_INPUT');
   });
 
+  it('says so, and writes nothing, where job requests are switched off', async () => {
+    mockPhase2.mockReturnValue(false);
+    const out = await createBroadcast.invoke(base as never, manager());
+    expect(mockCreateRequest).not.toHaveBeenCalled();
+    expect(summaryOf(createBroadcast, out)).toMatch(/not switched on/);
+  });
+
   it('rejects a malformed time and an absurd headcount at the schema', () => {
-    const base = {
-      position: 'Cleaner',
-      workers_needed: 3,
-      shift_date: '2026-09-17',
-      shift_start_time: '08:00',
-      shift_end_time: '16:00',
-    };
     expect(createBroadcast.args.safeParse({ ...base, shift_start_time: '25:00' }).success).toBe(false);
     expect(createBroadcast.args.safeParse({ ...base, shift_start_time: '8am' }).success).toBe(false);
-    expect(createBroadcast.args.safeParse({ ...base, workers_needed: 0 }).success).toBe(false);
-    expect(createBroadcast.args.safeParse({ ...base, workers_needed: 5000 }).success).toBe(false);
+    expect(createBroadcast.args.safeParse({ ...base, skills: [{ count: 0, skill: 'cleaner' }] }).success).toBe(false);
+    expect(createBroadcast.args.safeParse({ ...base, skills: [{ count: 5000, skill: 'cleaner' }] }).success).toBe(false);
+    expect(createBroadcast.args.safeParse({ ...base, skills: [] }).success).toBe(false);
   });
 
   /** Pay is a term of employment; it is not set from a dictated sentence. */
   it('exposes no pay, currency or requirements field', () => {
-    const base = {
-      position: 'Cleaner',
-      workers_needed: 3,
-      shift_date: '2026-09-17',
-      shift_start_time: '08:00',
-      shift_end_time: '16:00',
-    };
     for (const extra of [{ hourly_rate: 99 }, { currency: 'EUR' }, { requirements: 'x' }]) {
       expect(createBroadcast.args.safeParse({ ...base, ...extra }).success).toBe(false);
     }
@@ -418,15 +412,47 @@ describe('users.find_team_member', () => {
   });
 
   it('refuses, rather than returning nothing, when nobody matches', async () => {
-    mockListUsers.mockResolvedValue({ data: [], total: 0 });
+    mockListUsers.mockResolvedValue({ users: [], pagination: { total: 0 } });
     const out = await findTeamMember.invoke({ name: 'Zzz' } as never, manager());
     expect(codeOf(findTeamMember, out)).toBe('NOT_FOUND');
   });
 
+  it('finds a full name, surname first, though listUsers searches one field at a time', async () => {
+    const out = await findTeamMember.invoke({ name: 'Braun Anna' } as never, manager());
+    expect(summaryOf(findTeamMember, out)).toMatch(/Anna Braun \(worker\)/);
+    // The longest word narrows the server page; the full name is matched here.
+    const [query] = mockListUsers.mock.calls[0] as [Record<string, unknown>];
+    expect(query.search).toBe('Braun');
+  });
+
+  it('says when someone is listed but cannot be scheduled yet', async () => {
+    mockListUsers.mockResolvedValue({
+      users: [{ first_name: 'Tomasz', last_name: 'Nowak', role: 'checker', is_active: true, employment_status: 'PENDING' }],
+      pagination: { total: 1 },
+    });
+    const summary = summaryOf(findTeamMember, await findTeamMember.invoke({ name: 'Tomasz' } as never, manager()));
+    expect(summary).toMatch(/Tomasz Nowak \(checker, waiting for approval, cannot be scheduled yet\)/);
+  });
+
+  it('offers close names from the same scoped roster when nobody matches', async () => {
+    mockListUsers
+      .mockResolvedValueOnce({ users: [], pagination: { total: 0 } })
+      .mockResolvedValueOnce({
+        users: [{ first_name: 'Tomasz', last_name: 'Nowak', role: 'worker', is_active: true, employment_status: 'ACTIVE' }],
+        pagination: { total: 1 },
+      });
+    const out = await findTeamMember.invoke({ name: 'Tomas Nowack' } as never, manager());
+    expect(codeOf(findTeamMember, out)).toBe('NOT_FOUND');
+    expect(summaryOf(findTeamMember, out)).toMatch(/Did you mean Tomasz Nowak\?/);
+    const [second] = mockListUsers.mock.calls[1] as [Record<string, unknown>];
+    expect(second.hotel_id).toBe('h1');
+    expect(second.search).toBeUndefined();
+  });
+
   it('caps the page and tells the manager to narrow it', async () => {
     mockListUsers.mockResolvedValue({
-      data: Array.from({ length: 25 }, (_, i) => ({ full_name: `P${i}`, role: 'WORKER' })),
-      total: 610,
+      users: Array.from({ length: 25 }, (_, i) => ({ first_name: `P${i}`, last_name: 'X', role: 'worker' })),
+      pagination: { total: 610 },
     });
     const summary = summaryOf(findTeamMember, await findTeamMember.invoke({} as never, manager()));
     expect(summary).toMatch(/Showing 25 of 610/);

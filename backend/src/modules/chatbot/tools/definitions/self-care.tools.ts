@@ -257,10 +257,12 @@ export const requestMyPayslip = registerTool<PayslipArgs>({
 export const myStats = registerTool<NoArgs>({
   name: 'analytics.my_stats',
   description:
-    "Show the authenticated user's own work statistics: shifts completed, hours, " +
-    'punctuality and quality scores. Use for "how am I doing", "what are my stats", ' +
+    "Show the authenticated user's own work figures: shifts completed, rooms cleaned, " +
+    'attendance rate, and how their work was rated (average, tier and the latest ratings). ' +
+    'Use for "how am I doing", "what are my stats", "how were my rooms rated", ' +
     '"wie sind meine Zahlen", "how many shifts have I done". Only ever the caller\'s ' +
-    'own figures. Returns a summary of their recent performance.',
+    'own figures. It does not report hours -- use attendance.my_hours for that. ' +
+    'Returns a summary of their recent performance.',
   tier: 'READ_ONLY',
   confirm: false,
 
@@ -287,28 +289,65 @@ export const myStats = registerTool<NoArgs>({
   invoke: async (_args, actor) =>
     analyticsService.getWorkerStats(toServiceActor(actor).userId),
 
+  // 2026-12-09: this looked for `completed_shifts`, `on_time_rate` and the
+  // like -- keys WorkerStats (analytics/types.ts) has never had. Only
+  // `average_rating` existed, so a worker with forty finished shifts and no
+  // rating yet was told "No statistics yet." The test fixture used the same
+  // invented keys. Read the real shape, and pass on figures only -- never
+  // the assignment ids inside recent_ratings.
   compress: (raw: unknown): CompactResult => {
-    const s = (raw ?? {}) as Record<string, unknown>;
-    const pick = (...keys: string[]) => {
-      for (const k of keys) if (s[k] !== undefined && s[k] !== null) return s[k];
-      return null;
-    };
-
-    const shifts = pick('completed_shifts', 'shifts_completed', 'total_shifts');
-    const rating = pick('average_rating', 'avg_rating', 'quality_score');
-    const onTime = pick('on_time_rate', 'punctuality', 'on_time_percentage');
+    const s = (raw ?? {}) as Partial<{
+      completed_assignments: number;
+      total_assignments: number;
+      rooms_completed: number;
+      average_rating: number | null;
+      rating_tier: string | null;
+      attendance_rate: number | null;
+      current_month: { assignments: number; completed: number; average_rating: number | null };
+      recent_ratings: Array<{ rating: number; created_at: string }>;
+    }>;
+    const n = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
     const parts = [
-      shifts !== null ? `${shifts} shifts completed` : null,
-      rating !== null ? `average rating ${rating}` : null,
-      onTime !== null ? `${onTime} on time` : null,
+      n(s.completed_assignments)
+        ? `${s.completed_assignments} shift${s.completed_assignments === 1 ? '' : 's'} completed` +
+          (n(s.total_assignments) ? ` of ${s.total_assignments} assigned` : '')
+        : null,
+      n(s.rooms_completed) ? `${s.rooms_completed} rooms cleaned` : null,
+      n(s.attendance_rate) ? `on time or present ${Math.round(s.attendance_rate)}% of shifts` : null,
+      n(s.average_rating)
+        ? `average rating ${Math.round(s.average_rating)}/100` +
+          (s.rating_tier ? ` (${String(s.rating_tier).toLowerCase().replace(/_/g, ' ')})` : '')
+        : 'no ratings yet',
     ].filter(Boolean);
 
+    const month = s.current_month;
+    const monthLine =
+      month && n(month.assignments) && month.assignments > 0
+        ? ` This month: ${month.completed} of ${month.assignments} shifts done` +
+          (n(month.average_rating) ? `, rated ${Math.round(month.average_rating)}/100` : '') + '.'
+        : '';
+    const recent = (s.recent_ratings ?? [])
+      .filter((r) => n(r.rating))
+      .map((r) => ({ rating: r.rating, day: String(r.created_at ?? '').slice(0, 10) }));
+    const recentLine =
+      recent.length > 0 ? ` Latest ratings: ${recent.map((r) => `${r.rating}/100 on ${r.day}`).join(', ')}.` : '';
+
+    const hasAnything = n(s.total_assignments) && s.total_assignments > 0;
     return {
-      summary: parts.length > 0 ? `Your figures: ${parts.join(', ')}.` : 'No statistics yet.',
-      // The whole stats object, which is already the caller's own and carries
-      // no other person's data.
-      data: s,
+      summary: hasAnything
+        ? `Your figures: ${parts.join(', ')}.${monthLine}${recentLine}`
+        : 'No statistics yet -- you have not been assigned any shifts.',
+      data: {
+        completed_assignments: s.completed_assignments ?? 0,
+        total_assignments: s.total_assignments ?? 0,
+        rooms_completed: s.rooms_completed ?? 0,
+        attendance_rate: s.attendance_rate ?? null,
+        average_rating: s.average_rating ?? null,
+        rating_tier: s.rating_tier ?? null,
+        current_month: month ?? null,
+        recent_ratings: recent,
+      },
     };
   },
   maxResultTokens: 300,

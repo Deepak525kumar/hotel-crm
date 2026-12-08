@@ -66,7 +66,20 @@ beforeEach(() => {
   mockOwnAbsences.mockResolvedValue([{ id: 'ab1', day: '2026-09-20', kind: 'SICK' }]);
   mockDeleteAbsence.mockResolvedValue(undefined);
   mockRequestPayslip.mockResolvedValue({ status: 'PENDING' });
-  mockWorkerStats.mockResolvedValue({ completed_shifts: 12, average_rating: 4.6 });
+  // The REAL WorkerStats shape (analytics/types.ts). Until 2026-12-09 this
+  // fixture used `completed_shifts`, a key the service never returned, and
+  // the tool was written to match it.
+  mockWorkerStats.mockResolvedValue({
+    completed_assignments: 12,
+    total_assignments: 14,
+    rooms_completed: 180,
+    average_rating: 86,
+    rating_tier: 'VERY_GOOD',
+    attendance: { total: 14, present: 12, late: 1, absent: 1 },
+    attendance_rate: 92.9,
+    current_month: { assignments: 4, completed: 3, average_rating: 90 },
+    recent_ratings: [{ assignment_id: 'asg_secret', rating: 90, created_at: '2026-12-07T10:00:00.000Z' }],
+  });
 });
 
 describe('no identifier is ever an argument', () => {
@@ -201,9 +214,23 @@ describe('analytics.my_stats', () => {
     expect(mockWorkerStats).toHaveBeenCalledWith('w1');
   });
 
-  it('summarises whichever fields the service actually returns', async () => {
+  it('summarises the fields the service actually returns', async () => {
+    const out = await myStats.invoke({} as never, worker());
+    const summary = summaryOf(myStats, out);
+    expect(summary).toMatch(/12 shifts completed of 14 assigned/);
+    expect(summary).toMatch(/180 rooms cleaned/);
+    expect(summary).toMatch(/average rating 86\/100 \(very good\)/);
+    expect(summary).toMatch(/This month: 3 of 4 shifts done, rated 90\/100/);
+    expect(summary).toMatch(/Latest ratings: 90\/100 on 2026-12-07/);
+    // Figures only: an assignment id is useless to a person and must not travel.
+    expect(JSON.stringify(myStats.compress(out))).not.toMatch(/asg_secret/);
+  });
+
+  // The 2026-12-09 defect: finished shifts but no rating read as "no statistics".
+  it('reports shifts even before anything has been rated', async () => {
+    mockWorkerStats.mockResolvedValue({ completed_assignments: 40, total_assignments: 40, average_rating: null, recent_ratings: [] });
     expect(summaryOf(myStats, await myStats.invoke({} as never, worker())))
-      .toMatch(/12 shifts completed/);
+      .toMatch(/40 shifts completed of 40 assigned.*no ratings yet/);
   });
 
   it('says so plainly when there are no figures yet', async () => {

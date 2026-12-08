@@ -100,7 +100,7 @@ export class ReportService extends BaseService {
       case 'absences':
         return this.readAbsences(range, actor, scope);
       case 'rooms':
-        return this.readRooms(range, actor);
+        return this.readRooms(range, actor, scope);
       default:
         throw new ValidationError('Unknown dataset', [
           { field: 'dataset', message: `${String(dataset)} is not a reportable dataset` },
@@ -209,19 +209,36 @@ export class ReportService extends BaseService {
       }));
   }
 
-  private async readRooms(range: DateRange, actor: Actor): Promise<ReportRow[]> {
-    // listMyRooms is per-day and self-scoped. A range is walked day by day,
-    // which is acceptable only because the date range is capped at 366 and
-    // this is one person's own log.
+  /**
+   * Rooms logged, one row per room.
+   *
+   * Fixed 2026-12-09, three defects in one place:
+   *  - The TEAM path read `listMyRooms` -- the caller's OWN log -- so a
+   *    manager's team report of rooms was always empty. It now reads
+   *    `listRoomsForHotels`, the scoped read the field-report and everyday
+   *    tools already use (admin: all hotels; manager/RM: their hotel/group).
+   *  - Both reads cover the target day AND the day before
+   *    (ROOM_VISIBILITY_LOOKBACK_DAYS), so walking a range day by day listed
+   *    every room twice. Rows are kept only when the room's own day is the
+   *    day being walked -- the same filter work-summary.tools.ts applies.
+   *  - The hotel column read `room.hotel?.name`; the DTO carries `hotel_name`,
+   *    so it was always empty.
+   */
+  private async readRooms(range: DateRange, actor: Actor, scope: 'self' | 'team'): Promise<ReportRow[]> {
     const out: ReportRow[] = [];
     for (const day of eachDay(range)) {
-      const { rooms } = await roomService.listMyRooms(actor as never, day);
+      const { rooms } =
+        scope === 'team'
+          ? await roomService.listRoomsForHotels(actor as never, { day })
+          : await roomService.listMyRooms(actor as never, day);
       for (const room of rooms as Array<Record<string, any>>) {
+        if (String(room.day ?? '').slice(0, 10) !== day) continue;
         out.push({
           day,
+          worker: room.worker_name ?? null,
           room_number: room.room_number ?? null,
           logged_at: room.logged_at ?? null,
-          hotel: room.hotel?.name ?? null,
+          hotel: room.hotel_name ?? null,
         });
       }
       if (out.length > MAX_REPORT_ROWS) break;
@@ -498,7 +515,7 @@ const COLUMNS: Record<ReportDataset, string[]> = {
   assignments: ['day', 'worker', 'hotel', 'status', 'started_at', 'completed_at'],
   attendance: ['date', 'worker', 'hotel', 'status', 'check_in_at', 'check_out_at', 'minutes_late'],
   absences: ['day', 'worker', 'kind', 'reason', 'marked_by'],
-  rooms: ['day', 'room_number', 'logged_at', 'hotel'],
+  rooms: ['day', 'worker', 'room_number', 'logged_at', 'hotel'],
 };
 
 /** Manager, regional manager, admin — the roles that may see a team. */

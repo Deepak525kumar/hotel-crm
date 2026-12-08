@@ -104,7 +104,8 @@ export function renderUnrecognized(): string {
  * which matters, because EVERY argument must stay visible (see below).
  */
 const ARG_LABELS: Record<string, string> = {
-  worker_name: 'Worker',
+  worker_name: 'Staff member',
+  staff_name: 'Staff member',
   hotel_name: 'Hotel',
   day: 'Day',
   from: 'From',
@@ -149,7 +150,7 @@ const TOOL_ACTIONS: Record<string, string> = {
   'quality.assign_rework': 'Send a room back for rework',
   'employees.approve_application': 'Approve a job application',
   'employees.reject_application': 'Reject a job application',
-  'employees.assign_to_hotel': 'Assign an employee to a hotel',
+  'employees.assign_to_hotel': "Change someone's main hotel",
   'job_requests.accept': 'Accept an open shift',
   'job_requests.create_broadcast': 'Draft a staffing request',
   'reports.export_team': 'Export a team report',
