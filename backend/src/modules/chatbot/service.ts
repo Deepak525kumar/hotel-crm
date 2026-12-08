@@ -1,7 +1,7 @@
 import { ChatbotConversationStatus, ChatbotPurpose } from '@prisma/client';
 import { BaseService } from '../../lib/base-service.js';
 import { ForbiddenError, NotFoundError } from '../../lib/errors.js';
-import { runTurn, type TurnResult } from './orchestrator/orchestrator.js';
+import { readRecentActions, runTurn, type TurnResult } from './orchestrator/orchestrator.js';
 import type { ActorContext } from './tools/actor.js';
 import { actorHasPermission, executeTool, type ExecutionOutcome } from './tools/executor.js';
 import { listTools, offeredTo } from './tools/registry.js';
@@ -91,14 +91,49 @@ export class ChatbotService extends BaseService {
    */
   async startConversation(
     actor: ActorContext,
-    purpose: ChatbotPurpose = ChatbotPurpose.WORKFORCE_ASSISTANT
+    purpose: ChatbotPurpose = ChatbotPurpose.WORKFORCE_ASSISTANT,
+    options: { continueFrom?: string } = {}
   ) {
+    // CARRYING ON FROM A FULL CHAT (2026-12-09).
+    //
+    // A chat that hit its cap used to end with "start a new one", and the new
+    // one knew nothing: the person had to explain the whole task again, which
+    // for a manager halfway through placing a week's staff is the task. Now
+    // the new conversation records which one it continues, and two things
+    // come across, with no model call and nothing copied:
+    //
+    //   - `recent_actions`, the server's record of what already ran;
+    //   - the old chat's last turns, read at replay time by id
+    //     (memory/transcript.ts), so they stay encrypted where they are and
+    //     expire with the old chat.
+    //
+    // A pending confirmation is NEVER carried: approval belongs to the turn
+    // that proposed it, and a "yes" in a new chat must not resurrect it.
+    //
+    // OWNERSHIP IS CHECKED HERE, ONCE. `worker_id` is the caller's own id from
+    // req.auth; a conversation id that is someone else's is treated exactly
+    // like one that does not exist -- the chat simply starts fresh, so the
+    // response cannot be used to probe whether an id is real.
+    let carried: Record<string, unknown> = {};
+    if (options.continueFrom) {
+      const previous = await this.prisma.chatbotConversation.findFirst({
+        where: { id: options.continueFrom, worker_id: actor.userId },
+        select: { id: true, session_state: true },
+      });
+      if (previous) {
+        carried = {
+          continued_from: previous.id,
+          recent_actions: readRecentActions(previous.session_state),
+        };
+      }
+    }
+
     const conversation = await this.prisma.chatbotConversation.create({
       data: {
         worker_id: actor.userId,
         purpose,
         status: ChatbotConversationStatus.IN_PROGRESS,
-        session_state: { turn_index: 0, actor_role: actor.role },
+        session_state: { turn_index: 0, actor_role: actor.role, ...carried } as never,
       },
     });
 
@@ -108,7 +143,7 @@ export class ChatbotService extends BaseService {
       'chatbot.conversation.start',
       'CHATBOT_CONVERSATION',
       conversation.id,
-      { purpose }
+      { purpose, ...(carried.continued_from ? { continued_from: carried.continued_from } : {}) }
     );
 
     return conversation;

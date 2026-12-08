@@ -22,6 +22,9 @@ const reset = () =>
     commands: [],
     messages: [],
     sending: false,
+    continueFrom: null,
+    limit: null,
+    conversationPct: null,
   });
 
 describe('worker-app chatbot store', () => {
@@ -91,7 +94,7 @@ describe('worker-app chatbot store', () => {
       .mockResolvedValueOnce({ id: 'c1', status: 'IN_PROGRESS' })
       .mockResolvedValueOnce({ id: 'c2', status: 'IN_PROGRESS' });
     chatbot.sendMessage.mockResolvedValueOnce({
-      reply: 'This conversation has already finished.',
+      reply: 'This chat has finished.',
       status: 'FALLBACK_TRIGGERED',
       route: 'none',
     });
@@ -106,10 +109,79 @@ describe('worker-app chatbot store', () => {
     expect(chatbot.sendMessage).toHaveBeenLastCalledWith('c2', { text: 'hello' });
   });
 
+  /**
+   * AND THE NEW ONE CARRIES ON (2026-12-09). The closed id used to be dropped
+   * without a word, so the next conversation knew nothing and a manager
+   * halfway through a week's plan had to explain it all again.
+   */
+  describe('when the server says the chat is full', () => {
+    beforeEach(async () => {
+      // mockReset, not just clearAllMocks: an unconsumed *Once value from the
+      // previous test would otherwise be the first id handed out here.
+      chatbot.startConversation.mockReset();
+      chatbot.startConversation
+        .mockResolvedValueOnce({ id: 'full', status: 'IN_PROGRESS' })
+        .mockResolvedValueOnce({ id: 'next', status: 'IN_PROGRESS' });
+      chatbot.sendMessage.mockResolvedValueOnce({
+        reply: 'This chat is full.',
+        status: 'FALLBACK_TRIGGERED',
+        route: 'none',
+        fallbackReason: 'conversation-cap-exhausted',
+      });
+      await useChatbotStore.getState().send('put anna on tuesday');
+      chatbot.sendMessage.mockResolvedValue({ reply: 'Sure.', status: 'IN_PROGRESS', route: 'L1' });
+    });
+
+    it('shows the button, keyed on the reason rather than the wording', () => {
+      expect(useChatbotStore.getState().limit).toBe('full');
+      expect(useChatbotStore.getState().continueFrom).toBe('full');
+    });
+
+    it('starts the next conversation FROM the full one, once', async () => {
+      useChatbotStore.getState().continueInNewChat();
+      expect(useChatbotStore.getState().messages).toEqual([]);
+      expect(useChatbotStore.getState().limit).toBeNull();
+
+      await useChatbotStore.getState().send('and wednesday?');
+      expect(chatbot.startConversation).toHaveBeenLastCalledWith('full');
+      expect(useChatbotStore.getState().continueFrom).toBeNull();
+    });
+
+    it('does NOT carry on after a deliberate New chat', async () => {
+      useChatbotStore.getState().newChat();
+      await useChatbotStore.getState().send('hello');
+      expect(chatbot.startConversation).toHaveBeenLastCalledWith(undefined);
+    });
+  });
+
+  it('offers no new chat for a daily limit, which a new chat would hit too', async () => {
+    chatbot.startConversation.mockResolvedValue({ id: 'c1', status: 'IN_PROGRESS' });
+    chatbot.sendMessage.mockResolvedValueOnce({
+      reply: "You have used all of today's assistant time.",
+      status: 'FALLBACK_TRIGGERED',
+      route: 'none',
+      fallbackReason: 'daily-user-cap-exhausted',
+    });
+    await useChatbotStore.getState().send('hello');
+    expect(useChatbotStore.getState().limit).toBe('spent');
+  });
+
+  it('remembers how full the chat is, for the getting-long note', async () => {
+    chatbot.startConversation.mockResolvedValue({ id: 'c1', status: 'IN_PROGRESS' });
+    chatbot.sendMessage.mockResolvedValueOnce({
+      reply: 'Sure.',
+      status: 'IN_PROGRESS',
+      route: 'L1',
+      usage: { conversationPct: 83 },
+    });
+    await useChatbotStore.getState().send('hello');
+    expect(useChatbotStore.getState().conversationPct).toBe(83);
+  });
+
   it('keeps what is already on screen when the thread restarts', async () => {
     chatbot.startConversation.mockResolvedValue({ id: 'c1', status: 'IN_PROGRESS' });
     chatbot.sendMessage.mockResolvedValue({
-      reply: 'This conversation has already finished.',
+      reply: 'This chat has finished.',
       status: 'FALLBACK_TRIGGERED',
       route: 'none',
     });

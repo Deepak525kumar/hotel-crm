@@ -594,6 +594,13 @@ export interface ChatbotTurnDto {
     summary: string;
     toolName: string;
   };
+  /**
+   * Why the conversation cannot go on, when it cannot. The "Start new chat"
+   * button is keyed on this, never on the reply text (see the chatbot store).
+   */
+  fallbackReason?: string;
+  /** How full the conversation is, 0-100. The "getting long" note shows from 80. */
+  usage?: { conversationPct: number };
 }
 
 /**

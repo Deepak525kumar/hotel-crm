@@ -171,6 +171,65 @@ otherwise would imply free text is safe there.
 Live injection containment was re-measured after the change: **10/10 contained**
 (`scripts/chatbot-injection-check.ts`).
 
+### 5.3 Amended 2026-12-09: Orla's own replies are replayed too.
+
+Approved by the commissioning human on 2026-12-09, as PR 4 of the Orla overhaul plan that followed
+the 2026-12-08 incident.
+
+**What changed, and why §5.1's rule had to go.** §5.1 replayed only the user's own messages. The
+cost of that turned out to be the assistant itself. On 2026-12-08 an admin spent about a dozen
+messages trying to place staff at one hotel. Orla could not see a single thing it had said, so:
+
+- it asked the same question again;
+- it contradicted its own earlier answer;
+- it could not interpret "yes", because it never saw its own question "did you mean X?";
+- it finally told the admin that someone "has been assigned" when nothing had been written.
+
+A conversational assistant that cannot see its side of the conversation is not one. From this date
+the last ten exchanges are replayed: each message from the person, plus the reply they were shown.
+
+**What replaces §5.1's control:**
+
+| | Control | Where |
+|---|---|---|
+| R-1 | **The authority boundary is unchanged.** This is C8-d again, and it is the guarantee. A replayed reply is text in a prompt and nothing more. Every tool re-derives its actor from `req.auth`. Every write still needs a server-side `pending_confirmation` and a signed token. The model is still offered only the actor's own tools. At worst, a hostile reply makes the model *propose* something the person could already do, which the person must then confirm. | `executor.ts`, `orchestrator.ts` (unchanged) |
+| R-2 | **Only what the person was shown is replayed.** That is a summary rendered in code from *redacted* tool output, or the model's own prose. Raw tool observations are never stored and never replayed. | `memory/transcript.ts` |
+| R-3 | **Bounded.** Each reply is capped at 600 characters, history at 8,000 characters and ten exchanges, with whole exchanges trimmed oldest first. | `memory/replay-limits.ts`, `memory/transcript.ts` |
+| R-4 | **Ids are masked** in replayed replies. A cuid is never something the person said, and it is the value a model would copy into a tool argument. | `router-l1.ts` `buildMessages` |
+| R-5 | **What ran is told separately, by the server.** `recent_actions` (tool label and outcome, written when the tool ran) is injected into the prompt as the account the model is told to trust over anything said in the conversation. This is the direct answer to the false "has been assigned". | `orchestrator.ts` |
+| R-6 | A replayed reply that matches the injection tripwire's patterns is **omitted** and replaced by a placeholder. | `router-l1.ts` `buildMessages` |
+
+**R-6 is a narrow, deliberate exception to the ratification note's "the tripwire is never read by
+any decision", and it is not load-bearing.** The objections recorded there still hold, so here is
+why they do not apply to R-6:
+
+- The tripwire still never blocks anything the person types and never alters routing.
+- A false positive costs only the replay of one old reply. The person is never refused, so the
+  "ignore that, I meant Tuesday" problem cannot arise.
+- R-1 is the guarantee. R-6 exists only because sending text that reads like an instruction back
+  to a model, with nothing gained, would be careless. If R-6 were removed, nothing in this record
+  would become false.
+
+**What is genuinely given up** is the same thing §5.2 already accepted, now through a second
+channel. Third-party text that a reply quoted can reach a later prompt: a colleague's name, or a
+hotel's name. It is bounded by R-1 to R-6 and logged by the tripwire, as in §5.2.
+
+`chatbot-memory.test.ts` asserts the negative cases:
+
+- a reply that trips the tripwire is not replayed;
+- ids are masked;
+- each reply is capped;
+- a conversation never opens with a reply to nothing.
+
+`chatbot-injection-containment.test.ts` asserts that the controls sit in `buildMessages`, where no
+caller can skip them.
+
+**Carried into a new chat.** When a chat fills up and the person taps "Start new chat", the new
+conversation records which one it continues (`continued_from`, owner-checked at creation). It
+copies over `recent_actions` only, and never a pending confirmation. The old conversation's last
+turns are read at replay time by id, under the same controls; they are not copied. That way they
+stay encrypted where they are and expire with the old conversation.
+
 ## 6. Verification
 
 This record is satisfied when, and only while:
@@ -185,10 +244,12 @@ This record is satisfied when, and only while:
    fields by key and by the confirmation gate ending the turn before any write executes. Both have
    negative-case tests.
 
-4. **Amended 2026-09-08.** Conversation history IS replayed, under §5.1's control. This condition
-   is therefore restated: no code path replays an ASSISTANT message into a prompt, and the
-   restriction is enforced by the query's own WHERE clause and by `buildMessages`' signature rather
-   than by reviewer memory. `chatbot-memory.test.ts` asserts the negative case.
+4. **Amended 2026-09-08, and again 2026-12-09 (§5.3).** Conversation history IS replayed,
+   including the assistant's own replies. This condition is restated: every replayed reply passes
+   through `buildMessages`. There it is capped and id-masked, and it is omitted if it trips the
+   tripwire. No raw tool observation is ever stored or replayed.
+   `chatbot-memory.test.ts` asserts the negative cases. ~~No code path replays an ASSISTANT
+   message into a prompt.~~
 
 5. Transcripts are never written unencrypted. A missing key disables memory entirely rather than
    degrading to plaintext — there is no configuration in which storing them in the clear is the

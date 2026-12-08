@@ -1288,7 +1288,9 @@
     "copy": "Copy",
     "copied": "Copied",
     "openForm": "Open the filled-in New user form",
-    "untitled": "Untitled conversation"
+    "untitled": "Untitled conversation",
+    "chatGettingLong": "This chat is getting long. Start a new chat soon — I will carry on where we left off.",
+    "continueInNewChat": "Start new chat"
   },
   "reports": {
     "pageDescription": "Export team data as a file."

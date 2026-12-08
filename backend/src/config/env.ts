@@ -596,7 +596,17 @@ const envSchema = z.object({
   // ~12,700 tokens PER MODEL STEP (system prompt plus 37 tool schemas), and a
   // turn that reads before answering takes two or three steps -- so 120,000
   // ended a planning conversation after four or five messages, mid-task.
-  CHATBOT_CONVERSATION_TOKEN_CAP: z.coerce.number().int().positive().default(300000),
+  //
+  // Raised to 1,200,000 on 2026-12-09 (owner decision, Orla overhaul PR 4).
+  // Production measured ~10,500 tokens per counted step and a manager turn
+  // is two or three steps, so 300,000 bought about ten turns: one of the two
+  // conversations that hit it in the 30 days before was a manager trying to
+  // place staff, closed at 307k after 26 steps, mid-task. Replaying Orla's
+  // own replies (memory/transcript.ts) adds to every prompt as well. At the
+  // mantle Qwen3 price a full conversation is now roughly a quarter of a
+  // euro, and the monthly cap below is unchanged, so the platform's worst
+  // case is unchanged too.
+  CHATBOT_CONVERSATION_TOKEN_CAP: z.coerce.number().int().positive().default(1200000),
 
   // OD-CHAT-010 abuse-prevention: per-worker daily cap, distinct from the
   // CRR §2/§3 login-rate-limiting exclusion (SPEC-CHATBOT-001 is explicit
@@ -625,7 +635,12 @@ const envSchema = z.object({
   // said "ok make", and got "You have asked me as much as I can answer
   // today" -- four times, for four one-line follow-ups. 1M is 4% of the
   // month; a runaway user still hits it well before the platform cap.
-  CHATBOT_USER_DAILY_TOKEN_CAP: z.coerce.number().int().positive().default(1000000),
+  //
+  // 2,500,000 since 2026-12-09, because it has to stay above the conversation
+  // cap (enforced below) with room for a second conversation the same day:
+  // a full chat hands over to a new one, and that handover must not land the
+  // person straight on the daily limit. Still 10% of the month.
+  CHATBOT_USER_DAILY_TOKEN_CAP: z.coerce.number().int().positive().default(2500000),
   // Provider selection. 'none' is the default and a supported runtime state:
   // L0 answers the highest-frequency questions with no model at all, and the
   // orchestrator degrades to the confirmed fallback (RULE-CHAT-03) rather
@@ -692,6 +707,16 @@ const envSchema = z.object({
   CHATBOT_MANTLE_MODEL_FALLBACK: z.string().default('openai.gpt-oss-120b'),
 
   CHATBOT_MAX_TOOL_CALLS_PER_TURN: z.coerce.number().int().positive().default(5),
+  // How many turns one conversation may run before it hands over to a new
+  // one. Bounds a loop of cheap turns that never trips a token cap.
+  //
+  // WAS `CHATBOT_MAX_TOOL_CALLS_PER_TURN * 10` (= 50) compared against
+  // `turn_count` -- and `turn_count` was incremented on every model STEP, not
+  // every turn, so a chat heavy on lookups closed after fifteen to twenty-five
+  // real messages. Both fixed 2026-12-09: the counter now moves once per
+  // turn, and the ceiling is its own setting rather than a multiple of an
+  // unrelated one.
+  CHATBOT_MAX_TURNS_PER_CONVERSATION: z.coerce.number().int().positive().default(100),
   CHATBOT_TURN_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
   // Request-RATE limits for the chatbot, distinct from the token budgets
   // above and NOT a substitute for them. The budgets bound what a user may

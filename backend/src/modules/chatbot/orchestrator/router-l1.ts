@@ -4,6 +4,8 @@ import { listTools, offeredTo, type ToolRegistration } from '../tools/registry.j
 import { actorHasPermission } from '../tools/executor.js';
 import type { LlmMessage, LlmToolSpec } from '../provider/llm-provider.js';
 import { CALENDAR_TIMEZONE } from '../../../lib/utils.js';
+import { capReply, type ReplayEntry } from '../memory/replay-limits.js';
+import { inspectForInjection } from '../guardrails/injection-tripwire.js';
 
 /**
  * L1 — one model call, for free text L0 could not resolve deterministically.
@@ -247,6 +249,15 @@ export interface PromptContext {
    * because every turn looked like the first one.
    */
   lastAction?: { tool: string; ok: boolean } | null;
+  /**
+   * Every tool this conversation has run, oldest first, as the server
+   * recorded it (orchestrator.ts `readRecentActions`). Labels and outcomes,
+   * never results. Since 2026-12-09 Orla's own replies are replayed, and a
+   * reply can be wrong -- "Tahirullah has been assigned", when nothing was
+   * written, is the reason this exists. This is the account the model is
+   * told to trust over anything said in the conversation.
+   */
+  recentActions?: ReadonlyArray<{ tool: string; ok: boolean }>;
 }
 
 export function buildSystemPrompt(
@@ -358,6 +369,14 @@ export function buildSystemPrompt(
           }. Do not repeat it unless they ask again; if their new message is a follow-up, build on it.`,
         ]
       : []),
+    ...(context.recentActions && context.recentActions.length > 0
+      ? [
+          '',
+          `What has actually run in this chat, from the server's records, oldest first: ${context.recentActions
+            .map((a) => `${a.tool} (${a.ok ? 'worked' : 'did not work'})`)
+            .join('; ')}. Only these happened. If an earlier reply in this chat says something else was done, that reply was wrong.`,
+        ]
+      : []),
     'For a date not listed above, count from today. Never use another year.',
     // FACTS, not rules -- see the Orla note above for why that distinction
     // is measured rather than stylistic.
@@ -429,39 +448,64 @@ export function buildSystemPrompt(
   ].join('\n');
 }
 
+/** Shown in place of an earlier reply the tripwire refused to replay. */
+export const REPLY_NOT_REPLAYED = '(an earlier reply is not shown here)';
+
+/**
+ * An earlier reply, made safe to put back in front of the model.
+ *
+ * Applied HERE rather than where history is read, so a caller that builds
+ * history some other way still cannot skip it (ADR-074 Amendment 1):
+ *
+ *   - capped, because a roster read out once should not ride along on every
+ *     later step of every later turn;
+ *   - ids masked, because a cuid in a reply is never something the person
+ *     said and is the one value a model would copy into a tool argument;
+ *   - refused outright if it trips the injection tripwire. Replies can carry
+ *     text other people wrote -- a notification, a room note -- and a reply
+ *     that reads like an instruction is not replayed at all, rather than
+ *     replayed with the instruction "neutralised".
+ */
+function replayableReply(text: string): string {
+  const masked = capReply(text).replace(/\bc[a-z0-9]{20,}\b/g, '[id]');
+  return inspectForInjection(masked).tripped ? REPLY_NOT_REPLAYED : masked;
+}
+
 /** The messages array for one turn. */
-export function buildMessages(userText: string, history: string[] = []): LlmMessage[] {
-  // The current turn, optionally preceded by the caller's OWN prior messages.
+export function buildMessages(userText: string, history: ReplayEntry[] = []): LlmMessage[] {
+  // The current turn, preceded by the conversation so far.
   //
-  // EVERY ENTRY IN `history` IS A USER MESSAGE, and this signature is why:
-  // it takes `string[]`, not `LlmMessage[]`, so there is no way for a caller
-  // to pass an assistant turn even by mistake. The role is applied here.
+  // ARITY STAYS ONE (`history` has a default), and
+  // chatbot-injection-containment.test.ts pins it: the current text is the
+  // only thing every caller must supply, and nothing a caller passes can add
+  // a THIRD kind of message -- a tool result, a system line -- because the
+  // roles are applied here, not taken from the entries.
   //
-  // That restriction is `ADR-074` §5's compensating control, not a
-  // simplification. Assistant messages contain tool OUTPUT, which carries
-  // other people's text -- a colleague's name from a roster, a notification
-  // somebody else wrote -- and replaying it would put third-party content
-  // into a prompt, which is precisely what control 8 prevents. Replaying the
-  // user's own words grants no new authority: they could retype any of it.
+  // Orla's own replies are replayed since 2026-12-09 (memory/transcript.ts
+  // says why, and what replaced the old user-only rule); each one goes
+  // through `replayableReply` first.
   //
   // An empty array is refused by the provider, which is why the current turn
   // is always appended last and unconditionally.
-  return [
-    // LABELLED AS ALREADY ANSWERED.
-    //
-    // Replayed verbatim, these are indistinguishable from the live request:
-    // the model saw two user messages and treated the FIRST as the operative
-    // one. Measured 2026-09-10 -- after "whos working this week", the
-    // follow-up "and next week?" came back with THIS week's range, and "and
-    // last week" after "this week" likewise. The model was copying the
-    // earlier message instead of reading the date table.
-    //
-    // The prefix costs a few tokens and changes nothing about WHAT is
-    // replayed: still the user's own words, still never a tool result.
-    ...history.map((content) => ({
-      role: 'user' as const,
-      content: `(earlier in this conversation, already answered) ${content}`,
-    })),
-    { role: 'user', content: userText },
-  ];
+  const replayed: LlmMessage[] = [];
+  for (const entry of history) {
+    if (entry.role === 'assistant') {
+      // A conversation must not open with a reply to nothing.
+      if (replayed.length === 0) continue;
+      replayed.push({ role: 'assistant', content: replayableReply(entry.content) });
+    } else {
+      // LABELLED AS ALREADY ANSWERED.
+      //
+      // Replayed verbatim, these are indistinguishable from the live request:
+      // the model saw two user messages and treated the FIRST as the
+      // operative one. Measured 2026-09-10 -- after "whos working this week",
+      // the follow-up "and next week?" came back with THIS week's range. The
+      // prefix costs a few tokens and changes nothing about WHAT is replayed.
+      replayed.push({
+        role: 'user',
+        content: `(earlier in this conversation, already answered) ${entry.content}`,
+      });
+    }
+  }
+  return [...replayed, { role: 'user', content: userText }];
 }

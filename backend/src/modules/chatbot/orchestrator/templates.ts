@@ -28,15 +28,32 @@ export function renderToolResult(result: CompactResult): string {
  */
 const USE_THE_BUTTONS = 'You can still use the buttons below.';
 
+/**
+ * When a chat cannot go on. Rewritten 2026-12-09.
+ *
+ * Every one of these used to end "You can still use the buttons below." The
+ * buttons are only on an EMPTY chat; by the time a cap is reached the person
+ * is many messages in and there are none on screen -- the same "name what is
+ * not there" mistake the note above describes, at the worst possible moment.
+ * The clients now put a "Start new chat" button under a full chat (keyed on
+ * `fallbackReason`, not on this text), so the message says to use THAT, and
+ * says plainly that nothing is lost.
+ *
+ * Deliberately does not blame the person or expose a cap's value.
+ */
 export function renderBudgetFallback(reason: string): string {
-  // Deliberately does not blame the worker or expose the cap's value.
   switch (reason) {
     case 'conversation-cap-exhausted':
-      return `This conversation has got too long for me to continue. Start a new one, or ${USE_THE_BUTTONS.toLowerCase()}`;
+    case 'turn-limit':
+      return 'This chat is full. Tap "Start new chat" and I will carry on where we left off.';
     case 'daily-user-cap-exhausted':
-      return `You have asked me as much as I can answer today. ${USE_THE_BUTTONS} Full use comes back tomorrow.`;
+      return 'You have used all of today\'s assistant time. It comes back tomorrow. Everything else in the app works as normal.';
+    case 'monthly-cap-exhausted':
+      return 'The assistant has reached its limit for this month. Everything else in the app works as normal.';
+    case 'provider-unavailable':
+      return 'I cannot answer right now. Tap "Start new chat" to try again in a minute; I will carry on where we left off.';
     default:
-      return `I am not available right now. ${USE_THE_BUTTONS}`;
+      return 'I am not available right now. Everything else in the app works as normal.';
   }
 }
 
@@ -55,7 +72,7 @@ export function renderProviderUnavailable(): string {
  * saw.
  */
 export function renderConversationClosed(): string {
-  return `This conversation has already finished. Send your message again to start a new one, or ${USE_THE_BUTTONS.toLowerCase()}`;
+  return 'This chat has finished. Tap "Start new chat" and I will carry on where we left off.';
 }
 
 export function renderDenied(): string {

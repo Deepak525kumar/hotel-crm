@@ -59,6 +59,9 @@ export default function AssistantScreen() {
     openTranscript,
     backToChat,
     newChat,
+    limit,
+    conversationPct,
+    continueInNewChat,
   } = useChatbotStore();
   const [draft, setDraft] = useState('');
 
@@ -276,6 +279,34 @@ export default function AssistantScreen() {
                 <View style={styles.typing}>
                   <ActivityIndicator color={theme.textSecondary} />
                 </View>
+              ) : limit === 'full' ? (
+                // WHEN A CHAT FILLS UP (2026-12-09). The server's message
+                // says to tap "Start new chat"; this is that button, keyed on
+                // the server's reason, not its wording. The new chat carries
+                // on from this one. A daily or monthly limit gets no button:
+                // a new chat would hit the same limit.
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={continueInNewChat}
+                  style={[styles.continueButton, { backgroundColor: theme.primary }]}
+                >
+                  <ThemedText style={styles.continueText}>
+                    {t('chatbot.continueInNewChat', 'Start new chat')}
+                  </ThemedText>
+                </Pressable>
+              ) : !limit && (conversationPct ?? 0) >= 80 ? (
+                // A quiet early warning, so the handover is not a surprise.
+                <Pressable accessibilityRole="button" onPress={continueInNewChat} style={styles.longNote}>
+                  <ThemedText style={[styles.longNoteText, { color: theme.textSecondary }]}>
+                    {t(
+                      'chatbot.chatGettingLong',
+                      'This chat is getting long. Start a new chat soon — I will carry on where we left off.',
+                    )}{' '}
+                    <ThemedText style={[styles.longNoteText, { color: theme.primary, fontWeight: '600' }]}>
+                      {t('chatbot.continueInNewChat', 'Start new chat')}
+                    </ThemedText>
+                  </ThemedText>
+                </Pressable>
               ) : null
             }
           />
@@ -526,6 +557,16 @@ const styles = StyleSheet.create({
   actionText: { color: '#FFFFFF' },
   resolved: { marginTop: Spacing.two, fontSize: 12 },
   typing: { paddingVertical: Spacing.three, alignItems: 'flex-start' },
+  continueButton: {
+    alignSelf: 'flex-start',
+    marginTop: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    borderRadius: 10,
+  },
+  continueText: { color: '#FFFFFF', fontWeight: '600' },
+  longNote: { paddingVertical: Spacing.three, alignItems: 'center' },
+  longNoteText: { fontSize: 13, textAlign: 'center' },
   composer: {
     padding: Spacing.three,
     borderTopWidth: StyleSheet.hairlineWidth,

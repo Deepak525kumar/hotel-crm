@@ -164,6 +164,36 @@ export function ChatPanel({ compact = false }: { compact?: boolean }) {
               />
             ))}
             {sending && <Typing />}
+            {/* WHEN A CHAT FILLS UP (2026-12-09). The server's message says
+                to tap "Start new chat"; this is that button, keyed on the
+                server's reason, not its wording. The new chat carries on from
+                this one. A daily or monthly limit gets no button: a new chat
+                would hit the same limit. */}
+            {!sending && store.limit === "full" && (
+              <button
+                type="button"
+                onClick={() => store.continueInNewChat?.()}
+                className="self-start rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-blue-700"
+              >
+                {t("chatbot.continueInNewChat", "Start new chat")}
+              </button>
+            )}
+            {/* A quiet early warning, so the handover is not a surprise. */}
+            {!sending && !store.limit && (store.conversationPct ?? 0) >= 80 && (
+              <p role="status" className="text-center text-xs text-gray-500 dark:text-gray-400">
+                {t(
+                  "chatbot.chatGettingLong",
+                  "This chat is getting long. Start a new chat soon — I will carry on where we left off.",
+                )}{" "}
+                <button
+                  type="button"
+                  onClick={() => store.continueInNewChat?.()}
+                  className="font-medium text-blue-700 underline dark:text-blue-300"
+                >
+                  {t("chatbot.continueInNewChat", "Start new chat")}
+                </button>
+              </p>
+            )}
             <div ref={endRef} />
           </div>
         )}

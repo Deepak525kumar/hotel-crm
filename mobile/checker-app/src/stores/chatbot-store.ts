@@ -59,6 +59,15 @@ interface ChatbotState {
   historyLoading: boolean;
   historyFailed: boolean;
   transcript: ChatbotTranscriptDto | null;
+  /**
+   * The chat that just filled up, so the next one carries on from it. Set
+   * when the server closes a conversation; spent by the next start.
+   */
+  continueFrom: string | null;
+  /** Set when the server said this chat cannot go on (see `chatLimitFor`). */
+  limit: ChatLimit | null;
+  /** How full the live conversation is, 0-100, as the server last reported. */
+  conversationPct: number | null;
 
   probe: () => Promise<void>;
   send: (text: string) => Promise<void>;
@@ -76,7 +85,36 @@ interface ChatbotState {
   backToChat: () => void;
   /** Leave the current conversation and start clean on the next message. */
   newChat: () => void;
+  /** "Start new chat" under a full chat: a fresh screen that carries on. */
+  continueInNewChat: () => void;
 }
+
+/**
+ * What a chat limit means for the person, from the server's `fallbackReason`.
+ *
+ * "full": a new chat helps, and carries on where this one stopped -- the
+ * conversation or turn cap, a provider outage, or a chat that had already
+ * closed. "spent": the daily or monthly allowance, which a new chat would hit
+ * just the same, so no button is offered for it.
+ */
+export type ChatLimit = 'full' | 'spent';
+
+export function chatLimitFor(fallbackReason: string | undefined): ChatLimit | null {
+  if (!fallbackReason) return null;
+  return fallbackReason === 'daily-user-cap-exhausted' || fallbackReason === 'monthly-cap-exhausted'
+    ? 'spent'
+    : 'full';
+}
+
+/** An empty chat screen. Whether it carries on from the last one is separate. */
+const CLEAN = {
+  conversationId: null,
+  messages: [],
+  view: 'chat' as const,
+  transcript: null,
+  limit: null,
+  conversationPct: null,
+};
 
 /**
  * A conversation as plain text, for sharing.
@@ -107,6 +145,9 @@ export const useChatbotStore = create<ChatbotState>((set, get) => ({
   historyLoading: false,
   historyFailed: false,
   transcript: null,
+  continueFrom: null,
+  limit: null,
+  conversationPct: null,
 
   probe: async () => {
     if (get().available !== null) return;
@@ -119,8 +160,7 @@ export const useChatbotStore = create<ChatbotState>((set, get) => ({
     set({ available: commands !== null, commands: commands ?? [] });
   },
 
-  reset: () =>
-    set({ conversationId: null, messages: [], sending: false, view: 'chat', transcript: null }),
+  reset: () => set({ ...CLEAN, sending: false, continueFrom: null }),
 
   send: async (text) => {
     const trimmed = text.trim();
@@ -203,7 +243,11 @@ export const useChatbotStore = create<ChatbotState>((set, get) => ({
 
   backToChat: () => set({ view: 'chat', transcript: null, historyFailed: false }),
 
-  newChat: () => set({ conversationId: null, messages: [], view: 'chat', transcript: null }),
+  // A DELIBERATE fresh start: nothing carries over.
+  newChat: () => set({ ...CLEAN, continueFrom: null }),
+  // Keeps `continueFrom`, so the first message of the new chat starts a
+  // conversation that carries on from the full one.
+  continueInNewChat: () => set(CLEAN),
 }));
 
 function markResolved(
@@ -238,8 +282,9 @@ async function exchange(
     // await. TS narrowing over `let` through an async boundary is fragile
     // and differs between the two apps' compiler settings; this is explicit.
     const existing = get().conversationId;
-    const conversationId = existing ?? (await api.chatbot.startConversation()).id;
-    if (!existing) set(() => ({ conversationId }));
+    const conversationId =
+      existing ?? (await api.chatbot.startConversation(get().continueFrom ?? undefined)).id;
+    if (!existing) set(() => ({ conversationId, continueFrom: null }));
 
     const turn = await api.chatbot.sendMessage(conversationId, input);
 
@@ -257,8 +302,22 @@ async function exchange(
     //
     // The messages already on screen are deliberately kept. The person can
     // still read what they asked; only the server-side thread restarts.
+    //
+    // AND IT IS NOT DROPPED SILENTLY ANY MORE (2026-12-09). The id is kept as
+    // `continueFrom`, so the next conversation -- whether the person taps
+    // "Start new chat" or just types again -- carries on where this one
+    // stopped instead of starting from nothing; and `limit` puts the button
+    // on screen, keyed on the server's reason rather than on its wording.
     if (turn.status && turn.status !== 'IN_PROGRESS') {
-      set(() => ({ conversationId: null }));
+      set(() => ({
+        conversationId: null,
+        continueFrom: conversationId,
+        limit: chatLimitFor(turn.fallbackReason) ?? 'full',
+        conversationPct: null,
+      }));
+    } else if (turn.usage) {
+      const pct = turn.usage.conversationPct;
+      set(() => ({ conversationPct: pct }));
     }
 
     set((s) => ({

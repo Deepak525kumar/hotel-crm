@@ -2219,7 +2219,7 @@ model ChatbotMessage {
   content         String
   created_at      DateTime            @default(now())
 
-  /// The replay query: one conversation, USER rows, most recent turns.
+  /// The replay query: one conversation, most recent turns (both roles since 2026-12-09).
   @@index([conversation_id, role, turn_index])
   /// The retention sweep.
   @@index([created_at])
