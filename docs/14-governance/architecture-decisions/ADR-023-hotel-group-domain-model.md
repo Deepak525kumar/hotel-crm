@@ -46,3 +46,23 @@ No blocking contradiction found against any of the six checked authorities.
 ## Risks
 
 - **Low:** billing-detail shape (`billing_info`) is named only as "shared billing" in CRR §11 with no field-level specification; deferred to `SPEC-CRM-001`'s own authoring.
+
+## Amendment 1 (2026-12-09): staff move with their hotel
+
+- **Approved by** the repository owner on 2026-12-09, when choosing between "move staff with the hotel" and "block the move".
+- **Problem.** Decision 3 lets a hotel change group, and Decision 4 puts group membership on the employment record. Nothing joined the two.
+  - Moving a hotel moved nobody.
+  - Archiving the old group stranded the hotel's staff where no group-scoped read could see them.
+  - This happened in production on 2026-12-08: ten staff at one hotel, repaired by hand through `employeeManagementService.assign()`.
+- **Decision.** When `updateHotel` changes a hotel's group to another group, the same transaction:
+  1. moves every employment record whose **primary** hotel is that hotel and whose group is the old group, in any status;
+  2. updates `target_hotel_group_id` on records whose target primary hotel is that hotel;
+  3. writes the count to the hotel's audit row.
+- **Not moved:**
+  - staff based at another hotel of the old group, who still work there;
+  - anyone, when the hotel leaves every group (`null`), because a group-less record has no scope at all.
+- **Guards.**
+  - `deleteHotelGroup` returns 409 while ACTIVE or PENDING staff of the group are based at a hotel now in another group.
+  - An archived group is rejected as a move target.
+  - Archiving a group together with its own hotels and their staff is unchanged, and restore still undoes it.
+- **Scope claims.** None change. A Hotel Manager's claim is the hotel itself, and Regional Managers are bound by `regional_manager_user_id`, which this does not touch.

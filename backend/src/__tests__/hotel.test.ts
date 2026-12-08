@@ -79,6 +79,8 @@ const mockPrisma = {
   },
   employmentRecord: {
     findMany: (jest.fn() as jest.MockedFunction<(...args: any[]) => any>).mockResolvedValue([]),
+    // updateHotel() moves the hotel's staff when its group changes (2026-12-09).
+    updateMany: (jest.fn() as jest.MockedFunction<(...args: any[]) => any>).mockResolvedValue({ count: 0 }),
   },
   // updateHotel()'s manager-change path takes a row lock on the affected
   // user(s) before writing, mirroring updateHotelGroup's RM-transfer fix.
@@ -405,6 +407,58 @@ describe('CrmService - Hotels', () => {
       expect(updateCall[0]?.data.longitude).toBe(13.405);
     });
 
+    // Reported live 2026-12-08: moving a hotel to a new group left all ten of
+    // its staff on the old one, which was then archived. Employment is
+    // group-grain, so nobody could be found or placed at that hotel.
+    it('moves the staff based at the hotel into its new group, in the same transaction', async () => {
+      const hotel = { id: 'h1', name: 'Hotel X', hotel_group_id: 'hg_old', manager_user_id: null };
+      mockPrisma.hotel.findUnique.mockResolvedValue(hotel);
+      mockPrisma.hotelGroup.findUnique.mockResolvedValue({ id: 'hg_new', name: 'New Group', deleted_at: null });
+      mockPrisma.hotel.update.mockResolvedValue({ ...hotel, hotel_group_id: 'hg_new' });
+      mockPrisma.employmentRecord.updateMany.mockResolvedValueOnce({ count: 9 });
+      mockPrisma.auditLog.create.mockResolvedValue({});
+
+      await service.updateHotel('h1', { hotel_group_id: 'hg_new' }, 'admin_1', 'admin');
+
+      expect(mockPrisma.$transaction).toHaveBeenCalled();
+      expect(mockPrisma.employmentRecord.updateMany).toHaveBeenCalledWith({
+        // Only people whose PRIMARY hotel this is, and only from the old group:
+        // someone based at a sibling hotel keeps working there.
+        where: { primary_hotel_id: 'h1', hotel_group_id: 'hg_old' },
+        data: { hotel_group_id: 'hg_new', version: { increment: 1 } },
+      });
+      // ...and applications still in review that are heading for this hotel.
+      expect(mockPrisma.employmentRecord.updateMany).toHaveBeenCalledWith({
+        where: { target_primary_hotel_id: 'h1', target_hotel_group_id: 'hg_old' },
+        data: { target_hotel_group_id: 'hg_new' },
+      });
+      const auditCall = (mockPrisma.auditLog.create as jest.Mock).mock.calls[0] as Array<{ data: { new_values?: unknown; details?: unknown } }>;
+      expect(JSON.stringify(auditCall[0])).toContain('"moved_staff":9');
+    });
+
+    it('moves nobody when the group is unchanged', async () => {
+      const hotel = { id: 'h1', name: 'Hotel X', hotel_group_id: 'hg_old', manager_user_id: null };
+      mockPrisma.hotel.findUnique.mockResolvedValue(hotel);
+      mockPrisma.hotelGroup.findUnique.mockResolvedValue({ id: 'hg_old', name: 'Old', deleted_at: null });
+      mockPrisma.hotel.update.mockResolvedValue(hotel);
+      mockPrisma.auditLog.create.mockResolvedValue({});
+
+      await service.updateHotel('h1', { name: 'Renamed', hotel_group_id: 'hg_old' }, 'admin_1', 'admin');
+
+      expect(mockPrisma.employmentRecord.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('rejects an archived hotel group as the target, without writing', async () => {
+      mockPrisma.hotel.findUnique.mockResolvedValue({ id: 'h1', name: 'Hotel X', hotel_group_id: 'hg_old' });
+      mockPrisma.hotelGroup.findUnique.mockResolvedValue({ id: 'hg_gone', name: 'Gone', deleted_at: new Date() });
+
+      await expect(
+        service.updateHotel('h1', { hotel_group_id: 'hg_gone' }, 'admin_1', 'admin')
+      ).rejects.toMatchObject({ name: 'ValidationError' });
+      expect(mockPrisma.hotel.update).not.toHaveBeenCalled();
+      expect(mockPrisma.employmentRecord.updateMany).not.toHaveBeenCalled();
+    });
+
     it('clears hotel_group_id when explicitly set to null', async () => {
       const hotel = { id: 'h1', name: 'Hotel X', hotel_group_id: 'hg_existing', manager_user_id: null };
       mockPrisma.hotel.findUnique.mockResolvedValue(hotel);
@@ -416,6 +470,8 @@ describe('CrmService - Hotels', () => {
       expect(mockPrisma.hotelGroup.findUnique).not.toHaveBeenCalled();
       const updateCall = (mockPrisma.hotel.update as jest.Mock).mock.calls[0] as Array<{ data: { hotel_group_id: string | null } }>;
       expect(updateCall[0]?.data.hotel_group_id).toBeNull();
+      // A group-less employment record has no scope at all; staff stay put.
+      expect(mockPrisma.employmentRecord.updateMany).not.toHaveBeenCalled();
     });
 
     // ADR-025: Hotel.manager_user_id is the sole source of a Hotel Manager's
