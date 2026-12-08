@@ -147,8 +147,31 @@ Test **both** states of `FEATURE_RM_ROLE` if feasible; at minimum record which w
 persist as live, editable defaults (`ADR-065` §6 item 7). Confirm they still hold values
 post-assignment and that nothing reads them as an authorization input.
 
-**Open question to record:** if a Manager's hotel is later moved to a *different* Hotel Group,
-the stale `target_hotel_group_id` on a pending application may no longer match. Untested.
+**Hotel moved to a different Hotel Group (closed 2026-12-09).** This was recorded here as an
+untested open question. Production answered it on 2026-12-08: an admin moved a hotel
+into a new group and archived the old one two minutes later. All ten staff stayed on the
+archived group. Employment is group-grain, so every group-scoped read (`listEligibleWorkerIds`,
+roster scope, the assistant's name resolution) stopped finding anyone at that hotel. The
+assistant spent the evening answering "not found".
+
+`crm/service.ts#updateHotel` now moves, in the same transaction:
+
+- every employment record whose **primary** hotel is the moved one;
+- `target_hotel_group_id` on applications heading for it.
+
+`deleteHotelGroup` refuses (409) while ACTIVE/PENDING staff of the group are based at a hotel
+that now lives in another group. An archived group is rejected as a move target.
+
+Check:
+
+1. Move a hotel with a worker, a checker and an in-review applicant to another group.
+   - The worker and checker records carry the new group.
+   - The applicant's `target_hotel_group_id` carries the new group.
+   - A worker based at a sibling hotel keeps the old group.
+   - The audit row has `moved_staff`.
+2. Point one record back at the old group, then delete the old group. Expect a 409 naming the
+   count, with nothing archived.
+3. Move a hotel into an archived group. Expect a 400 with no write.
 
 ## H. Stale UI copy (known, unfixed)
 
@@ -174,10 +197,10 @@ rediscovered as new.
 - [ ] Work-permit conditionality correct in both states; nationality irrelevant
 - [ ] Flag states recorded
 - [ ] `target_*` fields persist post-assignment
+- [ ] Moving a hotel moves its staff and in-review applicants; archiving refuses to strand (§G)
 
 ## Not yet covered — candidates for next time
 
-- A Manager's hotel being re-parented to another Hotel Group mid-application (§G)
 - `bulk-import` beyond a single-row smoke test — duplicate rows, partial-failure semantics
 - Soft-delete/restore interaction with an active hotel assignment
 - Contract **expiry** while a worker is active (HR lifecycle intersecting onboarding)

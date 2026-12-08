@@ -34,6 +34,10 @@ const mockPrisma = {
     update: jest.fn() as jest.MockedFunction<(...args: any[]) => any>,
   },
   hotel: mockHotel,
+  // deleteHotelGroup() refuses while staff would be stranded (2026-12-09).
+  employmentRecord: {
+    count: (jest.fn() as jest.MockedFunction<(...args: any[]) => any>).mockResolvedValue(0),
+  },
   auditLog: { create: jest.fn() as jest.MockedFunction<(...args: any[]) => any> },
   // Vacancy-history model (2026-08-06): createHotelGroup()/updateHotelGroup()
   // record RM assign/unassign transitions in this table.
@@ -349,6 +353,27 @@ describe('CrmService - Hotel Groups', () => {
     // member hotel via ON DELETE SET NULL -- irreversible, and it silently
     // orphaned hotels. Hotel and HotelGroup now share one lifecycle, so the
     // group is marked deleted and stays restorable.
+    // The 2026-12-08 production state: a hotel moved to a new group, its
+    // staff left behind, and the old group archived two minutes later.
+    it('refuses to archive a group whose staff work at a hotel now in another group', async () => {
+      mockPrisma.hotelGroup.findUnique.mockResolvedValue({ id: 'hg_1', name: 'Old Group', deleted_at: null });
+      mockPrisma.employmentRecord.count.mockResolvedValueOnce(9);
+
+      await expect(service.deleteHotelGroup('hg_1', 'admin_1', 'admin')).rejects.toMatchObject({
+        name: 'ConflictError',
+        message: expect.stringContaining('9 staff members'),
+      });
+      expect(mockPrisma.employmentRecord.count).toHaveBeenCalledWith({
+        where: {
+          hotel_group_id: 'hg_1',
+          deleted_at: null,
+          status: { in: ['ACTIVE', 'PENDING'] },
+          primary_hotel: { hotel_group_id: { not: 'hg_1' } },
+        },
+      });
+      expect(mockPrisma.hotelGroup.update).not.toHaveBeenCalled();
+    });
+
     it('soft-deletes the hotel group, leaving member hotels attached', async () => {
       mockPrisma.hotelGroup.findUnique.mockResolvedValue({ id: 'hg_1', name: 'Berlin Group' });
       mockPrisma.hotelGroup.delete.mockResolvedValue({ id: 'hg_1' });

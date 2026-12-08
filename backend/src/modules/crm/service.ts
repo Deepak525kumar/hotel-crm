@@ -210,7 +210,27 @@ export class CrmService extends BaseService {
       await this.assertHotelGroupExists(data.hotel_group_id);
     }
 
-    const result = await this.prisma.hotel.update({
+    const nextGroupId = data.hotel_group_id === undefined ? hotel.hotel_group_id : data.hotel_group_id;
+    const groupChanged = nextGroupId !== hotel.hotel_group_id;
+
+    // Staff move with their hotel (ADR-023 amendment, 2026-12-09). Employment
+    // is group-grain, so before this a hotel moved to another group took
+    // nobody with it: its staff stayed on the old group, and every
+    // group-scoped read (listEligibleWorkerIds, roster scope, the chatbot's
+    // name resolution) stopped finding them at their own hotel.
+    //
+    // Reported live 2026-12-08: an admin moved a hotel into a new
+    // group and archived the old one two minutes later. All ten staff were
+    // left on the archived group; for the rest of the evening the assistant
+    // answered "not found" for every person the admin tried to place there.
+    // Repaired by hand through employeeManagementService.assign().
+    //
+    // Only records whose PRIMARY hotel is this one follow it. A person based
+    // at another hotel of the old group stays put -- they still work there.
+    // Every status moves, not just ACTIVE, so a later rehire or approval lands
+    // in the right group instead of re-creating the same split.
+    const result = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.hotel.update({
       where: { id: hotelId },
       data: {
         name: data.name ?? hotel.name,
@@ -228,7 +248,45 @@ export class CrmService extends BaseService {
       },
     });
 
-    await this.logAudit(actorId, actorRole, 'MODIFY', 'HOTEL', hotelId, { fields: Object.keys(data) }, ip);
+      // Not when the hotel leaves every group (null): a group-less employment
+      // record has no scope at all, which is worse than the old group.
+      let movedStaff = 0;
+      if (groupChanged && nextGroupId) {
+        const moved = await tx.employmentRecord.updateMany({
+          where: {
+            primary_hotel_id: hotelId,
+            hotel_group_id: hotel.hotel_group_id,
+          },
+          data: { hotel_group_id: nextGroupId, version: { increment: 1 } },
+        });
+        movedStaff = moved.count;
+        // Applications still in review carry the hotel and group they are
+        // heading for as live defaults (target_*, ADR-065 §6 item 7). A stale
+        // target group would assign the applicant straight back into the old
+        // group on approval -- the same split as above, one step later.
+        await tx.employmentRecord.updateMany({
+          where: { target_primary_hotel_id: hotelId, target_hotel_group_id: hotel.hotel_group_id },
+          data: { target_hotel_group_id: nextGroupId },
+        });
+      }
+
+      await this.logAudit(
+        actorId,
+        actorRole,
+        'MODIFY',
+        'HOTEL',
+        hotelId,
+        groupChanged
+          ? { fields: Object.keys(data), from_hotel_group_id: hotel.hotel_group_id, to_hotel_group_id: nextGroupId, moved_staff: movedStaff }
+          : { fields: Object.keys(data) },
+        ip,
+        undefined,
+        undefined,
+        tx
+      );
+      return updated;
+    });
+
     return result;
   }
 
@@ -238,7 +296,10 @@ export class CrmService extends BaseService {
   // existence is the only check needed.
   private async assertHotelGroupExists(hotelGroupId: string): Promise<void> {
     const hotelGroup = await this.prisma.hotelGroup.findUnique({ where: { id: hotelGroupId } });
-    if (!hotelGroup) {
+    // An archived group is not a valid target (2026-12-09). The comment above
+    // predates soft-delete on HotelGroup; without this a hotel -- and now its
+    // staff -- could be moved into a group that is out of operation.
+    if (!hotelGroup || hotelGroup.deleted_at) {
       throw new ValidationError('hotel_group_id does not reference an existing hotel group', [
         { field: 'hotel_group_id', message: 'Hotel group not found' },
       ]);
@@ -677,6 +738,30 @@ export class CrmService extends BaseService {
     const group = await this.prisma.hotelGroup.findUnique({ where: { id: hotelGroupId } });
     if (!group) throw new NotFoundError('Hotel group not found');
     if (group.deleted_at) throw new ConflictError('Hotel group is already deleted');
+
+    // Refuse to strand anyone (2026-12-09). Archiving a group together with
+    // its hotels and their staff is the designed operation above, and restore
+    // undoes it. What must not happen is archiving a group whose staff are
+    // based at a hotel that now lives in ANOTHER, live group: they keep
+    // working there, but every group-scoped read stops finding them. That is
+    // exactly the 2026-12-08 production state (see updateHotel). Staff now
+    // move with their hotel, so this guards records left behind by older
+    // moves or by a direct edit of a primary hotel.
+    const stranded = await this.prisma.employmentRecord.count({
+      where: {
+        hotel_group_id: hotelGroupId,
+        deleted_at: null,
+        status: { in: ['ACTIVE', 'PENDING'] },
+        primary_hotel: { hotel_group_id: { not: hotelGroupId } },
+      },
+    });
+    if (stranded > 0) {
+      throw new ConflictError(
+        stranded === 1
+          ? '1 staff member in this group works at a hotel that now belongs to another group. Move them to that group first, then delete this one.'
+          : `${stranded} staff members in this group work at a hotel that now belongs to another group. Move them to that group first, then delete this one.`
+      );
+    }
 
     const result = await this.prisma.$transaction(async (tx) => {
       const now = new Date();
