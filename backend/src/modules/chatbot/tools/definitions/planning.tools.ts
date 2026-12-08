@@ -99,7 +99,7 @@ type CheckAvailabilityArgs = z.infer<typeof CheckAvailabilityArgs>;
 export const checkAvailability = registerTool<CheckAvailabilityArgs>({
   name: 'calendar.check_availability',
   description:
-    'Check whether ONE named worker is free to be placed on a given day. Use for ' +
+    'Check whether ONE named staff member (worker or checker) is free to be placed on a given day. Use for ' +
     '"is Anna free on Thursday?", "can Tomasz work Monday?", "ist Maria am Freitag ' +
     'frei?". Give the worker\'s name as they are known at the hotel and the day as ' +
     'YYYY-MM-DD. Returns whether that worker is free on that day, meaning they have ' +
@@ -909,7 +909,7 @@ type CorrectTimesArgs = z.infer<typeof CorrectTimesArgs>;
 export const correctTimes = registerTool<CorrectTimesArgs>({
   name: 'attendance.correct_times',
   description:
-    "Correct or fill in the clock-in or clock-out time on one of the manager's OWN workers' " +
+    "Correct or fill in the clock-in or clock-out time on one of the manager's OWN staff members' " +
     'timesheets, for today or a past day. Use when you are told a time was missed or is wrong: ' +
     '"Anna forgot to clock out yesterday, she left at 16:30", "Tomasz actually ' +
     'started at 07:00 on Monday", "Parveen\'s phone died, she started at 07:00 today", ' +
@@ -1084,9 +1084,9 @@ const MOVE_LOOKAHEAD_DAYS = 60;
 export const moveShift = registerTool<MoveShiftArgs>({
   name: 'assignments.move_shift',
   description:
-    "Move one of the manager's OWN workers' existing shifts to a different day. " +
+    "Move one of the manager's OWN staff members' (worker or checker) existing shifts to a different day. " +
     'Use when you are asked to MOVE or RESCHEDULE someone who is already on the ' +
-    'rota: "move Anna to tomorrow", "push Tomasz\'s Friday shift to Saturday", ' +
+    'calendar plan: "move Anna to tomorrow", "push Tomasz\'s Friday shift to Saturday", ' +
     '"verschiebe Marias Schicht auf Montag". Give the worker\'s name and the new ' +
     'day as YYYY-MM-DD; add from_day when they have more than one shift coming ' +
     'up. Returns the day the shift moved from and to.\n\n' +

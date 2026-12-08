@@ -152,7 +152,7 @@ const TOOL_ACTIONS: Record<string, string> = {
   'employees.reject_application': 'Reject a job application',
   'employees.assign_to_hotel': "Change someone's main hotel",
   'job_requests.accept': 'Accept an open shift',
-  'job_requests.create_broadcast': 'Draft a staffing request',
+  'job_requests.create_broadcast': 'Raise a job request',
   'reports.export_team': 'Export a team report',
   'reports.export_my_data': 'Export your own data',
   'attendance.check_in': 'Clock you in',
@@ -167,7 +167,7 @@ const TOOL_ACTIONS: Record<string, string> = {
   'calendar.apply_plan': 'Apply this plan to the calendar',
   'rooms.fix_my_room': 'Change or remove a room in your log',
   'calendar.withdraw_worker_absence': "Withdraw a worker's day off",
-  'job_requests.cancel_request': 'Cancel a staffing request',
+  'job_requests.cancel_request': 'Cancel a job request',
   'users.update_my_profile': 'Update your phone or language',
 };
 
@@ -220,7 +220,7 @@ const READ_ACTIONS: Record<string, string> = {
   'calendar.check_availability': 'check whether someone is free',
   'calendar.team_absences': 'see who is off',
   'assignments.list_for_my_team': "see the team's shifts",
-  'job_requests.list_for_my_team': 'see the open staffing requests',
+  'job_requests.list_for_my_team': 'see the open job requests',
 };
 
 /**

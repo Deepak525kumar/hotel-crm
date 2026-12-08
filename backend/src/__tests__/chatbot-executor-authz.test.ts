@@ -1,6 +1,6 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { actorHasPermission } from '../modules/chatbot/tools/executor.js';
-import { listTools } from '../modules/chatbot/tools/registry.js';
+import { listTools, offeredTo } from '../modules/chatbot/tools/registry.js';
 import { ROLE_PERMISSIONS } from '../config/constants.js';
 import type { Request, Response, NextFunction } from 'express';
 
@@ -428,12 +428,57 @@ describe('chatbot tool manifest', () => {
       // same thing from req.auth. Cast because the brand is deliberately
       // unforgeable outside the module that mints it.
       const actor = { userId: 'u1', role: role.toLowerCase(), permissions, scope: null } as unknown as Parameters<typeof actorHasPermission>[0];
-      const expected = listTools()
-        .filter((t) => t.permission === null || actorHasPermission(actor, t.permission))
+      const permitted = listTools().filter(
+        (t) => t.permission === null || actorHasPermission(actor, t.permission)
+      );
+      // `audience` (2026-12-09) may only NARROW what is offered: the manifest
+      // is the permitted set minus tools aimed at other roles, never more.
+      const expected = permitted
+        .filter((t) => offeredTo(t, role))
         .map((t) => t.name)
         .sort();
 
       expect({ role, listed }).toEqual({ role, listed: expected });
+      const permittedNames = new Set(permitted.map((t) => t.name));
+      expect(listed.filter((name) => !permittedNames.has(name))).toEqual([]);
     }
   );
+});
+
+/**
+ * WHO IS OFFERED WHAT (2026-12-09). Managers hold the tokens behind a
+ * housekeeper's own-shift tools, and the model picked "log a cleaned room"
+ * and "complete my shift" while an admin was planning a hotel. These pin the
+ * narrowing to the exact tools, by name, for the real roles.
+ */
+describe('tool audience', () => {
+  const SHIFT_ONLY = [
+    'assignments.complete_my_shift',
+    'assignments.list_mine',
+    'job_requests.accept',
+    'job_requests.list_open',
+    'rooms.fix_my_room',
+    'rooms.log_cleaned',
+  ];
+
+  it.each(['manager', 'regional_manager', 'admin'])('does not offer %s the shift-only tools', (role) => {
+    const offered = listTools().filter((t) => offeredTo(t, role)).map((t) => t.name);
+    expect(offered.filter((n) => SHIFT_ONLY.includes(n))).toEqual([]);
+  });
+
+  it('still offers them to the people who work the shifts', () => {
+    for (const role of ['worker', 'checker']) {
+      const offered = listTools().filter((t) => offeredTo(t, role)).map((t) => t.name);
+      for (const name of SHIFT_ONLY.filter((n) => !(role === 'checker' && n.startsWith('rooms.')))) {
+        expect({ role, name, offered: offered.includes(name) }).toEqual({ role, name, offered: true });
+      }
+    }
+  });
+
+  it('does not offer the personal data export to workers or checkers (removed from their apps)', () => {
+    const tool = listTools().find((t) => t.name === 'reports.export_my_data')!;
+    expect(offeredTo(tool, 'worker')).toBe(false);
+    expect(offeredTo(tool, 'checker')).toBe(false);
+    expect(offeredTo(tool, 'manager')).toBe(true);
+  });
 });

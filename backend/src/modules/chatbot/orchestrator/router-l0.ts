@@ -18,7 +18,7 @@
  * worse than spending a token on getting it right.
  */
 
-import { resolveTool } from '../tools/registry.js';
+import { resolveTool, offeredTo } from '../tools/registry.js';
 import { actorHasPermission } from '../tools/executor.js';
 import type { ActorContext } from '../tools/actor.js';
 
@@ -461,6 +461,7 @@ export function commandManifest(
     ? L0_COMMANDS.filter((c) => {
         const tool = resolveTool(c.tool);
         if (!tool) return false;
+        if (!offeredTo(tool, actor.role)) return false;
         return tool.permission === null || actorHasPermission(actor, tool.permission);
       })
     : L0_COMMANDS;

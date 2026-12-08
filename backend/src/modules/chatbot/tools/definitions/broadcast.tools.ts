@@ -3,7 +3,7 @@ import { jobRequestService } from '../../../job-requests/service.js';
 import { isJobDispatchPhase2Enabled } from '../../../../config/feature-flags.js';
 import { toServiceActor } from '../actor.js';
 import { APPROVED_2026_09_09 } from '../approvals.js';
-import { registerTool, type CompactResult } from '../registry.js';
+import { registerTool, type CompactResult, SHIFT_STAFF } from '../registry.js';
 import { isoDate } from '../schema-primitives.js';
 import { asRefusal, refuse } from '../tool-errors.js';
 import type { ActorContext } from '../actor.js';
@@ -160,6 +160,9 @@ export const listOpenShifts = registerTool<ListOpenArgs>({
     'membership and to their own target_role, so a worker never sees a ' +
     "checker-targeted request. The caller's own id is not expressible as an argument.",
   scopeCheck: 'self',
+  // Offered only to people who work shifts themselves (2026-12-09):
+  // managers hold this token too, and the model picked it for them.
+  audience: SHIFT_STAFF,
 
   invoke: async (args, actor) => {
     if (!isJobDispatchPhase2Enabled()) {
@@ -239,6 +242,9 @@ export const acceptOpenShift = registerTool<AcceptArgs>({
   args: AcceptArgs,
   permission: 'job_requests:accept-own',
   scopeCheck: 'self',
+  // Offered only to people who work shifts themselves (2026-12-09):
+  // managers hold this token too, and the model picked it for them.
+  audience: SHIFT_STAFF,
 
   invoke: async (args, actor) => {
     const resolved = await resolveBroadcast(actor, args.day, args.hotel_name);

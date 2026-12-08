@@ -65,6 +65,17 @@ export interface CompactResult {
   data: unknown;
 }
 
+/** Roles as they appear on `req.auth.role` (lower case). */
+export type ChatRole = 'worker' | 'checker' | 'manager' | 'regional_manager' | 'admin';
+
+/** The staff roles that work shifts themselves. */
+export const SHIFT_STAFF: ReadonlyArray<ChatRole> = ['worker', 'checker'];
+
+/** True when the tool is offered to this role (see `audience`). */
+export function offeredTo(tool: { audience?: ReadonlyArray<ChatRole> }, role: string): boolean {
+  return !tool.audience || tool.audience.includes(role.toLowerCase() as ChatRole);
+}
+
 export interface ToolRegistration<A extends SafeArgs = SafeArgs> {
   /** Namespaced, e.g. "assignments.list_mine". */
   name: string;
@@ -125,6 +136,21 @@ export interface ToolRegistration<A extends SafeArgs = SafeArgs> {
   /** Why `permission` is null. Required when it is; ignored otherwise. */
   permissionRationale?: string;
   scopeCheck: ScopeCheck;
+
+  /**
+   * The roles this tool is OFFERED to, when narrower than its permission.
+   * Visibility only: it removes the tool from the model's list and from
+   * GET /chatbot/tools, and never grants anything -- permission is still the
+   * gate, and the executor still checks it.
+   *
+   * Added 2026-12-09. Managers, regional managers and admins hold the tokens
+   * behind a housekeeper's own-shift tools (`rooms:write`,
+   * `assignments:status-write`, ...) because the app shares routes, so the
+   * model saw "log a cleaned room" and "complete my shift" while helping an
+   * admin plan a hotel -- and picked them. Omitted means every role that
+   * holds the permission.
+   */
+  audience?: ReadonlyArray<ChatRole>;
 
   /**
    * Actor is injected by the executor from req.auth. Note there is no

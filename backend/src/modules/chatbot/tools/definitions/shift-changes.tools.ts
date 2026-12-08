@@ -169,8 +169,8 @@ function whyNotCancellable(shift: FoundShift) {
 export const cancelShift = registerTool<CancelShiftArgs>({
   name: 'assignments.cancel_shift',
   description:
-    "Cancels one of the manager's OWN workers' shifts on one day, so they are no longer " +
-    'expected there. Use when asked to cancel a shift or take someone off the rota: "cancel ' +
+    "Cancels one of the manager's OWN staff members' (worker or checker) shifts on one day, so they are no longer " +
+    'expected there. Use when asked to cancel a shift or take someone off the calendar plan: "cancel ' +
     'shift for Parveen Kumar 16 September", "take Anna off tomorrow", "Schicht von Tomasz am ' +
     'Freitag stornieren". Give the worker\'s name and the day as YYYY-MM-DD, and the reason if ' +
     'one was given. Returns who, which day and which hotel. To record that someone is sick or ' +
@@ -304,7 +304,7 @@ async function whyNotRecordable(shift: FoundShift, rooms: number, actor: ActorCo
 export const recordWorkerRooms = registerTool<RecordRoomsArgs>({
   name: 'rooms.record_worker_count',
   description:
-    "Records how many rooms one of the manager's OWN workers cleaned on a shift, when the worker " +
+    "Records how many rooms one of the manager's OWN staff cleaned on a shift, when that person " +
     'did not log the rooms in the app themselves; if they did, it reports how many they logged ' +
     'instead. Use when a manager reports someone\'s room count: "Parveen did 10 rooms today", ' +
     '"Anna cleaned 14 rooms yesterday", "Tomasz hat heute 12 Zimmer gemacht". Give the ' +
@@ -435,7 +435,7 @@ async function hotelIdOf(args: { hotel_name?: string }, actor: ActorContext): Pr
 export const swapWorker = registerTool<SwapWorkerArgs>({
   name: 'assignments.swap_worker',
   description:
-    "Gives one of the manager's OWN workers' shifts on a day to a different worker, in one " +
+    "Gives one of the manager's OWN staff members' shifts on a day to someone else (worker or checker), in one " +
     'step, so the shift is never left empty. Use when a shift should go to someone else: ' +
     '"Parveen can\'t come Thursday, give it to Anna", "swap Tomasz for Maria on 2026-09-21", ' +
     '"Anna übernimmt Tomaszs Schicht am Freitag". Give the current worker\'s name, the new ' +

@@ -271,7 +271,7 @@ export const setDaySummary = registerTool<SetDaySummaryArgs>({
   description:
     "Record a hotel's daily shift summary -- the day's room counts, how many people are " +
     'working, and any notes. Use whenever you are told the day\'s numbers: "today we have ' +
-    '90 rooms to clean and 10 stay-over", "put 4 workers on Friday", "heute 60 Zimmer, 20 ' +
+    '90 rooms to clean and 10 stay-over", "we need 4 people on Friday", "heute 60 Zimmer, 20 ' +
     'bleiben, 40 Abreise", "add a note that the third floor is closed". Give the day as ' +
     'YYYY-MM-DD; defaults to today. Name the hotel unless you manage exactly one. Records ' +
     'the numbers and returns the whole day as it now stands.\n\n' +

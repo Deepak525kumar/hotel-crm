@@ -96,7 +96,7 @@ interface EntryOutcome {
 export const applyPlan = registerTool<ApplyPlanArgs>({
   name: 'calendar.apply_plan',
   description:
-    "Applies a plan the manager dictates for their OWN workers -- sick and holiday days AND " +
+    "Applies a plan the manager dictates for their OWN staff (workers or checkers) -- sick and holiday days AND " +
     'shifts together -- in one confirmed step. Use when one message names BOTH someone ' +
     'being off (sick or on holiday) AND someone working, and not otherwise: "Anna is off sick Monday, put Tomasz on Monday and Tuesday", "Maria Urlaub am ' +
     'Freitag wegen Hochzeit, Parveen übernimmt Freitag und Samstag". Days are YYYY-MM-DD; each ' +

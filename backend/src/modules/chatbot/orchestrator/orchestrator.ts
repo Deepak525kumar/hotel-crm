@@ -6,7 +6,7 @@ import type { ActorContext } from '../tools/actor.js';
 import { actorHasPermission, executeTool } from '../tools/executor.js';
 import { findPriorCall, recordToolCall } from '../tools/tool-call-log.js';
 import { asRefusal, describeToolError } from '../tools/tool-errors.js';
-import { resolveTool, type CompactResult } from '../tools/registry.js';
+import { resolveTool, type CompactResult, offeredTo } from '../tools/registry.js';
 import {
   actorHotelNames,
   actorLanguage,
@@ -467,6 +467,10 @@ async function executeTurn(params: {
     ? resolveCommandId(params.commandId)
     : typed &&
         typedTool &&
+        // Audience as well as permission (2026-12-09): a manager typing "my
+        // shifts" falls through to L1 rather than being read their own,
+        // empty, housekeeper schedule.
+        offeredTo(typedTool, params.actor.role) &&
         (typedTool.permission === null || actorHasPermission(params.actor, typedTool.permission))
       ? typed
       : undefined;

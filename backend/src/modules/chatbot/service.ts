@@ -4,7 +4,7 @@ import { ForbiddenError, NotFoundError } from '../../lib/errors.js';
 import { runTurn, type TurnResult } from './orchestrator/orchestrator.js';
 import type { ActorContext } from './tools/actor.js';
 import { actorHasPermission, executeTool, type ExecutionOutcome } from './tools/executor.js';
-import { listTools } from './tools/registry.js';
+import { listTools, offeredTo } from './tools/registry.js';
 import type { ToolDescriptorDto } from './types.js';
 import { listRecentConversations, readOwnTranscript } from './memory/transcript.js';
 
@@ -191,6 +191,7 @@ export class ChatbotService extends BaseService {
   listAvailableTools(actor: ActorContext): ToolDescriptorDto[] {
     return listTools()
       .filter((tool) => {
+        if (!offeredTo(tool, actor.role)) return false; // narrower audience
         if (tool.permission === null) return true; // no token gates it
         // Delegated to the executor's OWN predicate, not reimplemented.
         // This WAS a third independent copy of that logic -- identical at the

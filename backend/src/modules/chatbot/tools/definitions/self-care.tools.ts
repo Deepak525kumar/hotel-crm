@@ -5,7 +5,7 @@ import { analyticsService } from '../../../analytics/service.js';
 import { hrService } from '../../../hr/service.js';
 import { toServiceActor } from '../actor.js';
 import { APPROVED_2026_09_09 } from '../approvals.js';
-import { registerTool, type CompactResult } from '../registry.js';
+import { registerTool, type CompactResult, SHIFT_STAFF } from '../registry.js';
 import { asRefusal, refuse } from '../tool-errors.js';
 import { isoDate } from '../schema-primitives.js';
 import { resolveMyShift, describeUnresolvedShift, todayIso } from './daily-operations.tools.js';
@@ -75,6 +75,9 @@ export const completeMyShift = registerTool<NoArgs>({
   // and the honest resolutions were to build the tool or remove the token.
   permission: 'assignments:status-write',
   scopeCheck: 'self',
+  // Offered only to people who work shifts themselves (2026-12-09):
+  // managers hold this token too, and the model picked it for them.
+  audience: SHIFT_STAFF,
 
   invoke: async (_args, actor) => {
     const day = todayIso();

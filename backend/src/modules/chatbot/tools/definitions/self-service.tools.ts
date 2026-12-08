@@ -22,7 +22,7 @@ import {
 import { notificationService } from '../../../notifications/service.js';
 import type { AssignmentDto } from '../../../assignments/types.js';
 import { toServiceActor } from '../actor.js';
-import { registerTool, type CompactResult } from '../registry.js';
+import { registerTool, type CompactResult, SHIFT_STAFF } from '../registry.js';
 import { asRefusal, refuse } from '../tool-errors.js';
 import { APPROVED_2026_12_09_ORLA_TOOL_FIXES } from '../approvals.js';
 
@@ -197,6 +197,9 @@ export const listMyAssignments = registerTool<ListMineArgs>({
     "service's own self-scoping is the control. Kept READ_ONLY and self-scoped, " +
     'which assertValidRegistration requires for any token-less tool.',
   scopeCheck: 'self',
+  // Offered only to people who work shifts themselves (2026-12-09):
+  // managers hold this token too, and the model picked it for them.
+  audience: SHIFT_STAFF,
 
   invoke: async (args, actor) => {
     // The service applies its OWN authorization on top of this call:
@@ -1158,8 +1161,9 @@ type PlaceWorkerArgs = z.infer<typeof PlaceWorkerArgs>;
 export const placeWorkerOnCalendar = registerTool<PlaceWorkerArgs>({
   name: 'assignments.place_worker',
   description:
-    "Put one of the manager's OWN workers on the calendar for a given day. Use for " +
-    '"put Anna on Tuesday", "schedule Tomasz for the 12th". Give the worker\'s name as ' +
+    "Put one of the manager's OWN staff -- a worker or a checker -- on the calendar plan " +
+    'for a given day. Use for "put Anna on Tuesday", "put Anna at Premier Inn on Wednesday", ' +
+    '"assign Anna to Friday", "schedule Tomasz for the 12th". Give the person\'s name as ' +
     'they are known at the hotel; the day must be YYYY-MM-DD.',
   tier: 'HIGH_RISK_WRITE',
   confirm: true,
@@ -1284,7 +1288,7 @@ interface PlacementOutcome {
 export const placeManyOnCalendar = registerTool<PlaceManyArgs>({
   name: 'assignments.place_many',
   description:
-    "Put several of the manager's OWN workers on the calendar in one go. Use when a " +
+    "Put several of the manager's OWN staff (workers or checkers) on the calendar plan in one go. Use when a " +
     'manager describes a schedule covering more than one worker or day, e.g. "Anna ' +
     'Monday and Tuesday, Tomasz Wednesday". Give each worker\'s name and the day as ' +
     'YYYY-MM-DD. For a single placement prefer assignments.place_worker.',
@@ -1480,12 +1484,9 @@ export const placeManyOnCalendar = registerTool<PlaceManyArgs>({
  *    and is a protected record afterwards, so the actor sees the exact call
  *    before it runs.
  *
- * KNOWN LIMIT, stated rather than discovered later: `resolveWorkerReference`
- * searches WORKER-role staff only, so a checker's absence cannot be recorded
- * this way even though a manager supervises checkers too. That is the
- * resolver's existing behaviour, shared with `place_worker`, and widening it
- * is a change to that helper's contract rather than something to special-case
- * here.
+ * `resolveWorkerReference` searches workers AND checkers (since 2026-09-10),
+ * so a checker's absence is recorded the same way. This comment said the
+ * opposite until 2026-12-09, after the resolver had already changed.
  */
 const MarkWorkerAbsenceArgs = z
   .object({
@@ -1511,7 +1512,8 @@ type MarkWorkerAbsenceArgs = z.infer<typeof MarkWorkerAbsenceArgs>;
 export const markWorkerAbsence = registerTool<MarkWorkerAbsenceArgs>({
   name: 'calendar.mark_worker_absence',
   description:
-    "Record a sick or vacation day for one of the manager's OWN workers. Use when " +
+    "Record a sick or vacation day for one of the manager's OWN staff (worker or checker). A hotel " +
+    'whose name contains "holiday" (such as "Holiday Inn") is a HOTEL, never an absence. Use when ' +
     'you are TOLD that someone is off: "Anna is off sick on Monday", "Tomasz called ' +
     'in sick", "book Maria off next Friday". Give the worker\'s name as they are ' +
     'known at the hotel; the day must be YYYY-MM-DD.\n\n' +

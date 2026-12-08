@@ -158,7 +158,7 @@ describe('calendar.withdraw_worker_absence -- "Anna is better, she is not off to
   });
 });
 
-describe('staffing requests -- list and cancel', () => {
+describe('job requests -- list and cancel', () => {
   const req = (id: string, position: string, day = '2026-09-19', status = 'OPEN') => ({
     id, position, workers_needed: 3, shift_date: day, shift_start_time: '07:00', shift_end_time: '15:00', status,
   });
@@ -167,7 +167,7 @@ describe('staffing requests -- list and cancel', () => {
     mockListRequests.mockResolvedValue({ data: [req('j2', 'waiter', '2026-09-20'), req('j1', 'cleaner'), req('old', 'cleaner', '2026-09-01')], total: 3 });
     const out = await listTeamRequests.invoke({}, actorOf('manager'));
     const summary = summaryOf(listTeamRequests, out);
-    expect(summary).toBe('2 open staffing requests:\n• 2026-09-19 07:00-15:00: 3 x cleaner (open)\n• 2026-09-20 07:00-15:00: 3 x waiter (open)');
+    expect(summary).toBe('2 open job requests:\n• 2026-09-19 07:00-15:00: 3 x cleaner (open)\n• 2026-09-20 07:00-15:00: 3 x waiter (open)');
     expect(summary).not.toMatch(/j1|j2/);
   });
 
@@ -175,7 +175,7 @@ describe('staffing requests -- list and cancel', () => {
     mockListRequests.mockResolvedValue({ data: [req('j1', 'cleaner'), req('j2', 'waiter')], total: 2 });
     const out = await cancelTeamRequest.invoke({ shift_date: '2026-09-19', position: 'Cleaner' }, actorOf('manager'));
     expect(mockUpdateRequest.mock.calls[0]!.slice(0, 2)).toEqual(['j1', expect.objectContaining({ status: 'CANCELLED' })]);
-    expect(summaryOf(cancelTeamRequest, out)).toMatch(/Cancelled the staffing request 2026-09-19 .* cleaner .* no longer booked/);
+    expect(summaryOf(cancelTeamRequest, out)).toMatch(/Cancelled the job request 2026-09-19 .* cleaner .* no longer booked/);
   });
 
   /** Cancelling un-books whoever took it; guessing between two is not acceptable. */
