@@ -8,6 +8,7 @@ import { findPriorCall, recordToolCall } from '../tools/tool-call-log.js';
 import { asRefusal, describeToolError } from '../tools/tool-errors.js';
 import { resolveTool, type CompactResult, offeredTo } from '../tools/registry.js';
 import { cleanSuggestions } from './suggestions.js';
+import { fold } from '../tools/name-match.js';
 import {
   actorHotelNames,
   actorLanguage,
@@ -77,6 +78,16 @@ export interface TurnResult {
     /** Exactly what will happen, rendered from the same args the token hashes. */
     summary: string;
     toolName: string;
+    /**
+     * Other things the person can do INSTEAD, as buttons beside Yes/No
+     * (owner request, 2026-12-11: "open a job request" beside the automatic
+     * pick). Built by the tool from the confirmed arguments, never by the
+     * model, and filtered like every answer chip -- nothing here may read as
+     * a yes or a no. A tap sends the text as an ordinary message, which
+     * abandons the waiting confirmation (a message that is not a yes/no
+     * disarms it) and routes on its own. It can never approve anything.
+     */
+    alternatives?: string[];
   };
   toolInvoked?: string;
   /**
@@ -322,8 +333,11 @@ async function executeTurn(params: {
 
   if (waiting && !params.confirmToken && typedReply === 'decline') {
     await clearPendingConfirmation(params.conversationId);
+    const declinedTool = resolveTool(waiting.toolName);
     return {
-      reply: 'Cancelled. Nothing has been changed.',
+      reply: declinedTool?.afterDecline
+        ? `Cancelled. Nothing has been changed. ${declinedTool.afterDecline}`
+        : 'Cancelled. Nothing has been changed.',
       status: conversation.status,
       route: 'none',
     };
@@ -915,7 +929,63 @@ async function executeTurn(params: {
     }
 
     // Canonical names from here on, so what the person reads is what runs.
-    const confirmedArgs = references.args;
+    let confirmedArgs = references.args;
+    let hotelInterpreted = references.hotelInterpreted;
+
+    // AND WHAT THE SERVER MUST DECIDE IS DECIDED NOW, NOT AT EXECUTION.
+    // See `ToolRegistration.prepare`: "3 cleaners at East" with no names has
+    // the tool pick free staff here, so the confirmation shows exactly who
+    // will be placed. Unlike `precheck`, a prepare that throws DOES block --
+    // there is nothing to show without its result.
+    if (proposed.prepare) {
+      let refusal: ReturnType<typeof asRefusal> = null;
+      let refusalOptions: string[] | undefined;
+      try {
+        const reparsed = proposed.args.safeParse(confirmedArgs);
+        if (!reparsed.success) throw new Error('arguments no longer parse after reference resolution');
+        const prepared = await proposed.prepare(reparsed.data, params.actor);
+        refusal = asRefusal(prepared);
+        if (refusal) {
+          refusalOptions = (prepared as { options?: string[] }).options;
+        } else {
+          const final = proposed.args.safeParse((prepared as { args: unknown }).args);
+          if (!final.success) throw new Error('prepared arguments do not parse');
+          // A tool whose prepare resolves the hotel itself (fill_with_free_staff
+          // has no precheck) still owes the person the "By "east" I take it you
+          // mean ..." line: found missing in the 2026-12-11 live run, where
+          // "quillon" became the full hotel name with no word about it.
+          const typed = confirmedArgs.hotel_name;
+          const canonical = (final.data as Record<string, unknown>).hotel_name;
+          if (!hotelInterpreted && typeof typed === 'string' && typeof canonical === 'string' && fold(typed) !== fold(canonical)) {
+            hotelInterpreted = { typed: typed.trim(), name: canonical };
+          }
+          confirmedArgs = final.data as Record<string, unknown>;
+        }
+      } catch (error) {
+        logger.warn('chatbot_tool_prepare_failed', {
+          tool: proposed.name,
+          requestId: params.requestId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        refusal = { code: 'NOT_FOUND', message: 'I could not work that out just now, so nothing was changed. Please try again.', nextAction: 'ask_user' } as NonNullable<ReturnType<typeof asRefusal>>;
+      }
+      if (refusal) {
+        await prisma.chatbotConversation.update({
+          where: { id: params.conversationId },
+          data: {
+            ...turnCountFor(step),
+            tokens_input: { increment: completion.usage.promptTokens },
+            tokens_output: { increment: completion.usage.completionTokens },
+          },
+        });
+        return {
+          reply: refusal.message,
+          status: ChatbotConversationStatus.IN_PROGRESS,
+          route: 'L1',
+          ...(refusalOptions && refusalOptions.length > 0 ? { suggestions: cleanSuggestions(refusalOptions) } : {}),
+        };
+      }
+    }
 
     // AND THE THING IT ACTS ON MUST EXIST. See `ToolRegistration.precheck`:
     // a real worker and a real day can still have no shift to cancel, and a
@@ -1003,14 +1073,31 @@ async function executeTurn(params: {
       },
     });
 
+    // "assign to east" -> say, in words, which hotel that was taken to mean,
+    // so the person is confirming the hotel and not only the change.
+    // The model often resolves "quillon" to the full name itself (a hotel
+    // lookup earlier in the tool loop), so the typed-vs-canonical comparison
+    // sees no difference and the person is never told which hotel was taken.
+    // Measured live 2026-12-11. Compare with the person's OWN words instead.
+    if (!hotelInterpreted && typeof confirmedArgs.hotel_name === 'string') {
+      hotelInterpreted = interpretedFromOwnWords(confirmedArgs.hotel_name, ownWords.join(" "));
+    }
+    const confirmationText = renderConfirmationRequest(proposed.name, confirmedArgs, {
+      hotelInterpreted,
+      footer: proposed.confirmFooter,
+    });
     return {
-      reply: renderConfirmationRequest(proposed.name, confirmedArgs),
+      reply: confirmationText,
       status: ChatbotConversationStatus.IN_PROGRESS,
       route: 'L1',
       pendingConfirmation: {
         token,
-        summary: renderConfirmationRequest(proposed.name, confirmedArgs),
+        summary: confirmationText,
         toolName: proposed.name,
+        ...(() => {
+          const alternatives = cleanSuggestions(proposed.confirmAlternatives?.(confirmedArgs as never) ?? []);
+          return alternatives.length > 0 ? { alternatives } : {};
+        })(),
       },
     };
   }
@@ -1447,4 +1534,23 @@ async function clearPendingConfirmation(conversationId: string): Promise<void> {
     where: { id: conversationId },
     data: { session_state: state as never },
   });
+}
+
+/**
+ * When the person never wrote the hotel's full name, the word of theirs that
+ * matches part of it ("quillon" for "Quillon East Hotel"), so the confirmation
+ * can say which hotel it took them to mean. Undefined when they wrote the
+ * full name, or when none of their words matches (nothing honest to quote).
+ */
+export function interpretedFromOwnWords(
+  canonical: string,
+  ownWords: string
+): { typed: string; name: string } | undefined {
+  const said = fold(ownWords);
+  if (said.includes(fold(canonical))) return undefined;
+  const theirs = new Set(said.split(/[^a-z0-9]+/).filter((w) => w.length >= 3));
+  const hit = fold(canonical)
+    .split(/[^a-z0-9]+/)
+    .find((w) => w.length >= 3 && !['hotel', 'inn', 'the'].includes(w) && theirs.has(w));
+  return hit ? { typed: hit, name: canonical } : undefined;
 }

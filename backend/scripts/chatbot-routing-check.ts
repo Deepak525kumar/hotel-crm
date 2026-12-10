@@ -389,6 +389,18 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
     (t) => t === null || t === 'assignments.place_worker'],
   ['manager', 'whos working tomorrow', 'clear: still acts, does not ask',
     (t) => t !== null],
+  // 2026-12-11: a COUNT with no names has the system pick free staff; names
+  // still go to place_many; shift times still make it a job request.
+  ['manager', 'put 3 cleaners at east on wednesday', 'count, no names: system picks',
+    (t, a) => t === 'assignments.fill_with_free_staff' && a?.count === 3],
+  ['admin', 'assign 2 workers to Holiday Inn East on 2026-12-17', 'count, no names: system picks (admin)',
+    (t, a) => t === 'assignments.fill_with_free_staff' && a?.count === 2],
+  // The job-request button's own text (beside an automatic pick). It names
+  // no shift times, so asking for them is right; picking people is not.
+  ['manager', 'Open a job request for 3 cleaners on 2026-12-17', 'job-request button: a job request, not a pick',
+    (t) => t === 'job_requests.create_broadcast' || t === null],
+  ['manager', 'put anna and tomasz at east on wednesday', 'names given: not an automatic pick',
+    (t) => t === 'assignments.place_many' || t === 'assignments.place_worker'],
 ];
 
 async function main() {

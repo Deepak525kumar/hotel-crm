@@ -187,6 +187,29 @@ export function ChatPanel({ compact = false }: { compact?: boolean }) {
                   ))}
                 </div>
               )}
+            {/* THE THIRD CHOICE BESIDE YES AND NO (2026-12-11): "open a job
+                request" beside an automatic pick. Unlike the chips above these
+                DO sit beside a confirmation -- they come from the server's own
+                tool code, never the model, and a tap sends an ordinary message,
+                which drops the waiting confirmation rather than approving it. */}
+            {!sending &&
+              lastMessage?.role === "assistant" &&
+              lastMessage.pendingConfirmation &&
+              !lastMessage.resolved &&
+              (lastMessage.pendingConfirmation.alternatives?.length ?? 0) > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {lastMessage.pendingConfirmation.alternatives!.map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      onClick={() => void send(option)}
+                      className="rounded-full border border-gray-300 bg-white px-3.5 py-1.5 text-sm text-gray-700 transition hover:border-blue-500 hover:text-blue-700 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-blue-400 dark:hover:text-blue-300"
+                    >
+                      {option}
+                    </button>
+                  ))}
+                </div>
+              )}
             {/* WHEN A CHAT FILLS UP (2026-12-09). The server's message says
                 to tap "Start new chat"; this is that button, keyed on the
                 server's reason, not its wording. The new chat carries on from

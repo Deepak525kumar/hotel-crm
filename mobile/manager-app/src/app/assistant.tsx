@@ -329,6 +329,27 @@ export default function AssistantScreen() {
                     </Pressable>
                   ))}
                 </View>
+              ) : lastMessage?.role === 'assistant' &&
+                lastMessage.pendingConfirmation &&
+                !lastMessage.resolved &&
+                (lastMessage.pendingConfirmation.alternatives?.length ?? 0) > 0 ? (
+                // THE THIRD CHOICE BESIDE YES AND NO (2026-12-11): "open a job
+                // request" beside an automatic pick. These DO sit beside a
+                // confirmation -- the server's own tool code builds them, never
+                // the model, and a tap sends an ordinary message, which drops
+                // the waiting confirmation rather than approving it.
+                <View style={styles.answerChips}>
+                  {lastMessage.pendingConfirmation.alternatives!.map((option) => (
+                    <Pressable
+                      key={option}
+                      accessibilityRole="button"
+                      onPress={() => void send(option)}
+                      style={[styles.chip, { borderColor: theme.border, backgroundColor: theme.backgroundElement }]}
+                    >
+                      <ThemedText style={styles.chipText}>{option}</ThemedText>
+                    </Pressable>
+                  ))}
+                </View>
               ) : limit === 'full' ? (
                 // WHEN A CHAT FILLS UP (2026-12-09). The server's message
                 // says to tap "Start new chat"; this is that button, keyed on

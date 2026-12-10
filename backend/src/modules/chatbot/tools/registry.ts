@@ -180,6 +180,48 @@ export interface ToolRegistration<A extends SafeArgs = SafeArgs> {
   precheck?: (args: A, actor: ActorContext) => Promise<unknown>;
 
   /**
+   * Optional: decide, BEFORE the confirmation, what the server must decide and
+   * the model must not.
+   *
+   * Added 2026-12-11 for "3 cleaners at East on Wednesday" with no names: the
+   * owner wanted the assistant to pick free staff itself. Picking at EXECUTION
+   * would confirm a request and then place people nobody was shown; picking in
+   * the model would let it invent who is free. So the tool picks here, in code,
+   * and returns the arguments the confirmation then shows -- the names on the
+   * screen are the names that get placed, because the confirmed call is read
+   * back from session_state, never re-derived.
+   *
+   * Returns `{ args }` (re-parsed against the tool's own schema before use) or
+   * a `refuse()` result, whose `options` become buttons. Read-only by
+   * contract, like `precheck`; `invoke` repeats every real check.
+   */
+  prepare?: (args: A, actor: ActorContext) => Promise<{ args: A } | { refused: unknown; options?: string[] }>;
+
+  /**
+   * Optional: what to say after a TYPED "no" to this tool's confirmation,
+   * after "Cancelled. Nothing has been changed." The Cancel BUTTON is handled
+   * on the client and never reaches the server, so anything that must be read
+   * after a cancel belongs in the confirmation text itself; this is for the
+   * typed path only.
+   */
+  afterDecline?: string;
+
+  /**
+   * Optional: the last line of this tool's confirmation, in place of the
+   * generic "Confirm to go ahead, or cancel." For a choice the person makes by
+   * declining -- "or tap No and tell me the names" -- since a Cancel tap is
+   * handled on the client and nothing the server says afterwards is seen.
+   */
+  confirmFooter?: string;
+
+  /**
+   * Optional: what the person could do INSTEAD of this confirmation, as
+   * buttons beside Yes/No -- built here, from the confirmed arguments, never
+   * by the model (see `TurnResult.pendingConfirmation.alternatives`).
+   */
+  confirmAlternatives?: (args: A) => string[];
+
+  /**
    * Optional: this READ's summary is the reply, exactly as written.
    *
    * By default a read's result goes back to the model so it can look further

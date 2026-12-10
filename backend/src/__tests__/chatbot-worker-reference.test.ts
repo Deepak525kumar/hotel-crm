@@ -253,6 +253,40 @@ describe('resolveHotelReference', () => {
     expect((await resolveHotelReference('Nowhere', groupRm)).status).toBe('NOT_FOUND');
   });
 
+  // Owner request, 2026-12-11: a mistyped hotel is ASKED about, with the
+  // close names as buttons -- never silently substituted.
+  it('offers the caller\'s own hotels that are close to a name that matched nothing', async () => {
+    mockListHotels
+      .mockResolvedValueOnce({ hotels: [], pagination: {} })
+      .mockResolvedValueOnce({
+        hotels: [{ id: 'h1', name: 'Hollyday IN East' }, { id: 'h2', name: 'Hotel Adler' }],
+        pagination: {},
+      });
+    const r = await resolveHotelReference('Hollyday Eest', admin);
+    expect(r).toEqual({ status: 'NOT_FOUND', query: 'Hollyday Eest', suggestions: ['Hollyday IN East'] });
+    expect(describeUnresolvedHotel(r)).toBe(
+      'No hotel called "Hollyday Eest" is in your scope. Did you mean Hollyday IN East?'
+    );
+  });
+
+  it('suggests only from the caller\'s own scope, so an outside hotel stays indistinguishable from none', async () => {
+    // The second listHotels call is the scoped list of THEIR hotels; a hotel
+    // outside it can never be offered, however close its name.
+    mockListHotels
+      .mockResolvedValueOnce({ hotels: [], pagination: {} })
+      .mockResolvedValueOnce({ hotels: [{ id: 'h2', name: 'Hotel Adler' }], pagination: {} });
+    const r = await resolveHotelReference('Hollyday Eest', groupRm);
+    expect(r).toEqual({ status: 'NOT_FOUND', query: 'Hollyday Eest' });
+    const scopedCall = mockListHotels.mock.calls[1]!;
+    expect(scopedCall[1]).toBe('regional_manager');
+    expect(scopedCall[3]).toEqual({ type: 'hotel_group', hotel_group_id: 'g1' });
+  });
+
+  it('offers a hotel-scoped manager their own hotel when they mistype it', async () => {
+    const r = await resolveHotelReference('Premir', manager('h1'));
+    expect(r).toEqual({ status: 'NOT_FOUND', query: 'Premir', suggestions: ['Premier Inn Essen'] });
+  });
+
   it('never leaks an id in any message', () => {
     const cases: HotelReferenceResult[] = [
       { status: 'NEEDS_NAME', choices: [] },

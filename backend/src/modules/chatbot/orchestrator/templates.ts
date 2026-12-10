@@ -148,6 +148,8 @@ const ARG_LABELS: Record<string, string> = {
   new_worker_name: 'Give it to',
   new_room_number: 'Change it to',
   worker: 'Worker',
+  skill: 'Skill',
+  picked: 'Picked (free that day)',
 };
 
 /**
@@ -160,6 +162,7 @@ const ARG_LABELS: Record<string, string> = {
 const TOOL_ACTIONS: Record<string, string> = {
   'assignments.place_worker': 'Put a worker on the schedule',
   'assignments.place_many': 'Put several workers on the schedule',
+  'assignments.fill_with_free_staff': 'Pick free staff and put them on the schedule',
   'assignments.complete_my_shift': 'Mark your shift complete',
   'calendar.mark_worker_absence': 'Record a worker as away',
   'calendar.mark_my_absence': 'Record you as away',
@@ -328,7 +331,11 @@ function describeToolAction(toolName: string): string {
  * so the property above is untouched while the screen becomes something a
  * person on a phone can actually check.
  */
-export function renderConfirmationRequest(toolName: string, args: unknown): string {
+export function renderConfirmationRequest(
+  toolName: string,
+  args: unknown,
+  extra: { hotelInterpreted?: { typed: string; name: string }; footer?: string } = {}
+): string {
   const entries =
     args && typeof args === 'object' && !Array.isArray(args)
       ? Object.entries(args as Record<string, unknown>)
@@ -346,10 +353,16 @@ export function renderConfirmationRequest(toolName: string, args: unknown): stri
     });
 
   return [
+    // "assign to east" (owner request, 2026-12-11): a partial hotel name is
+    // stated as an interpretation the person is confirming, not slipped into
+    // the list as if they had typed it.
+    ...(extra.hotelInterpreted
+      ? [`By "${extra.hotelInterpreted.typed}" I take it you mean ${extra.hotelInterpreted.name}.`, '']
+      : []),
     `${describeToolAction(toolName)}:`,
     ...(lines.length > 0 ? lines : ['  (nothing to change)']),
     '',
-    'Nothing has been changed yet. Confirm to go ahead, or cancel.',
+    extra.footer ?? 'Nothing has been changed yet. Confirm to go ahead, or cancel.',
   ].join('\n');
 }
 

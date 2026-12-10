@@ -446,6 +446,31 @@ let the model vouch for its own invented dates. Run log:
 `docs/10-testing/e2e/runs/2026-12-11-orla-verbatim-fixes-ported.md`. Still on that branch, not
 ported by owner decision: 33 further tools (roles, emails, sessions, HR lifecycle).
 
+## 6f. "3 cleaners at East": the automatic pick (2026-12-11)
+
+Owner request. A count with no names goes to `assignments.fill_with_free_staff`
+(`tools/definitions/free-staff.tools.ts`, approval
+`APPROVED_2026_12_11_FILL_WITH_FREE_STAFF`, `staffing:write`, so admin /
+manager / regional manager only). Four registry hooks were added for it and are
+reusable:
+
+- `prepare` -- the SERVER decides arguments before the confirmation (here: who
+  is picked), so what the person approves is exactly what runs. The model's own
+  `picked` is always discarded. Fewer free than asked is refused, never filled
+  partially.
+- `confirmFooter` / `confirmAlternatives` -- the confirmation offers Yes, No
+  (then give names) and **Open a job request**. An alternative is a plain
+  message, so tapping it drops the pending confirmation; it can never approve.
+- `afterDecline` -- what a typed "no" asks next.
+
+The hotel interpretation line ("By "east" I take it you mean ...") is set when
+the typed name differs from the hotel's, AND -- found only in the live run --
+when the model already wrote the full name but the person never did
+(`interpretedFromOwnWords`). Close-name hotel suggestions come from the
+caller's own scope only.
+
+Job requests still need shift times; the automatic pick does not.
+
 ## 7. Next steps, in order
 
 1. **Close the remaining G2 blockers** (§4). `OD-CHAT-013` is CLOSED (owner assigned 2026-09-04) and

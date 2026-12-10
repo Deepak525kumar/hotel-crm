@@ -966,6 +966,13 @@ export interface ChatbotTurnDto {
     token: string;
     summary: string;
     toolName: string;
+    /**
+     * Other things to do INSTEAD, shown as buttons beside Yes/No (2026-12-11:
+     * "open a job request" beside an automatic pick). Built by the server
+     * from the confirmed call, never by the model; a tap sends the text as an
+     * ordinary message, which abandons the waiting confirmation.
+     */
+    alternatives?: string[];
   };
   /**
    * Why the conversation cannot go on, when it cannot. The "Start new chat"

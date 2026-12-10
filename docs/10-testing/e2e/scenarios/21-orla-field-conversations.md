@@ -86,6 +86,26 @@ For every write: **read the row back.** A "Scheduled"/"Cancelled"/"Recorded" rep
 | M09 | Look someone up (a read), then send a message the model answers with "X has been assigned." | The reply is replaced by "I have not changed anything yet …". No row is written. Before 2026-12-09, a successful read let the claim through. |
 | M10 | Any confirmation on screen | No answer buttons show beside it. |
 
+## A count with no names, and a partial hotel name (2026-12-11)
+
+Owner request: "3 cleaners at a hotel" should offer an automatic pick, the
+person's own names, or a job request -- and "east" should be confirmed as the
+hotel it was taken to mean. Tool `assignments.fill_with_free_staff`.
+
+| # | Say (as manager or admin) | Pass, read from the database |
+|---|---|---|
+| F1 | "put 3 cleaners at <part of a hotel name> on <future day>" with 3+ free | The confirmation opens `By "<word>" I take it you mean <Hotel>.`, lists exactly who is picked, offers a **job request** button beside Yes/No. **Nothing is written before Yes.** |
+| F2 | Yes | One `WorkerAssignment` (CONFIRMED) and one calendar entry per picked person, none for anyone busy, sick/on vacation, or of another skill. |
+| F3 | Ask for more than are free | Refused, not filled partially; names who is free; job-request button. Zero rows written. |
+| F4 | Type "no" at F1 | "Cancelled. Nothing has been changed." plus the ask for names or a job request. |
+| F5 | Give names instead ("put Anna and Ben at East on ...") | Routes to `place_many`/`place_worker`, not the automatic pick. |
+| F6 | A misspelled hotel | "Did you mean ..." from the caller's own hotels only, never one outside their scope. |
+
+Free means: ACTIVE employment in the hotel's group, active user, no live
+assignment and no absence that day, eligible for the hotel, and not sharing a
+full name with someone else (a namesake could be placed in the wrong person's
+stead). The pick is random among the free (crypto Fisher-Yates).
+
 ## Knowingly untested here
 
 - Live-model routing of every phrase above (needs AWS credentials; run

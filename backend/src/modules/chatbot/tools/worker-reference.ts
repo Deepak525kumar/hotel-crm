@@ -2,7 +2,7 @@ import { refuse } from './tool-errors.js';
 import { getPrisma } from '../../../lib/db.js';
 import { listEligibleWorkerIds } from '../../../lib/roster-scope.js';
 import type { ActorContext } from './actor.js';
-import { fold, nameMatches, closeNames } from './name-match.js';
+import { fold, nameMatches, closeNames, closeNamesTo } from './name-match.js';
 
 /**
  * Turning "Anna" into a worker id, inside the caller's own scope.
@@ -305,7 +305,12 @@ export type HotelReferenceResult =
   | { status: 'RESOLVED'; hotelId: string; name: string }
   /** `choices` are the caller's own hotels, so the question can name them. */
   | { status: 'NEEDS_NAME'; choices: string[] }
-  | { status: 'NOT_FOUND'; query: string }
+  /**
+   * `suggestions`: the caller's own hotels whose names are CLOSE to what was
+   * typed ("Holiday East" for "Hollyday IN East"), asked about rather than
+   * assumed -- owner request, 2026-12-11. Never a silent substitution.
+   */
+  | { status: 'NOT_FOUND'; query: string; suggestions?: string[] }
   | { status: 'AMBIGUOUS'; query: string; candidates: string[] };
 
 export async function resolveHotelReference(
@@ -328,7 +333,9 @@ export async function resolveHotelReference(
     // A name that does not match their own hotel is a refusal, never a
     // silent substitution.
     if (query && !fold(hotel.name).includes(fold(query))) {
-      return { status: 'NOT_FOUND', query };
+      // Their one hotel, offered if what they typed is close to it.
+      const suggestions = closeNamesTo(query, [hotel.name]);
+      return suggestions.length > 0 ? { status: 'NOT_FOUND', query, suggestions } : { status: 'NOT_FOUND', query };
     }
     return { status: 'RESOLVED', hotelId: hotel.id, name: hotel.name };
   }
@@ -368,7 +375,23 @@ export async function resolveHotelReference(
     actor.scope ?? null
   );
 
-  if (!hotels || hotels.length === 0) return { status: 'NOT_FOUND', query: needle };
+  if (!hotels || hotels.length === 0) {
+    // Nothing contains what they typed. Their own hotels that are CLOSE to it
+    // become a question with buttons, never an assumption.
+    const { hotels: mine } = await crmService.listHotels(
+      { page: 1, limit: 100 } as never,
+      actor.role,
+      actor.userId,
+      actor.scope ?? null
+    );
+    const names = (mine ?? [])
+      .map((h: { name?: string }) => h.name)
+      .filter((n): n is string => typeof n === 'string');
+    const suggestions = closeNamesTo(needle, names);
+    return suggestions.length > 0
+      ? { status: 'NOT_FOUND', query: needle, suggestions }
+      : { status: 'NOT_FOUND', query: needle };
+  }
   if (hotels.length > 1) {
     return {
       status: 'AMBIGUOUS',
@@ -394,7 +417,9 @@ export function describeUnresolvedHotel(result: HotelReferenceResult): string {
         ? `Which hotel do you mean -- ${humanList(result.choices)}?`
         : 'Which hotel? Please name it, since you cover more than one.';
     case 'NOT_FOUND':
-      return `No hotel matching "${result.query}" is in your scope.`;
+      return result.suggestions && result.suggestions.length > 0
+        ? `No hotel called "${result.query}" is in your scope. Did you mean ${humanList(result.suggestions)}?`
+        : `No hotel matching "${result.query}" is in your scope.`;
     case 'AMBIGUOUS':
       return (
         `More than one hotel matches "${result.query}": ` +

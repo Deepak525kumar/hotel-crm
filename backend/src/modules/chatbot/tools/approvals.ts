@@ -216,3 +216,19 @@ export const APPROVED_2026_12_11_VERBATIM_FIXES =
   'confirmation when the shift already exists; accounts.new_account_link refusing a ' +
   'description ("next employee") as a name. Each only refuses more; a later change to ' +
   'scope, risk tier or permission requires re-approval.';
+
+/**
+ * Picking free staff for a manager who gives a number and no names.
+ * Requested by the owner 2026-12-11 ("suppose I say 3 cleaners at a hotel
+ * ... the system should automatically check if there are any free workers in
+ * the hotel group which are not on leave that day"). New tool, so its own
+ * approval (ADR-053 approves the architecture, never a tool). It adds no
+ * permission: `staffing:write`, which only manager, regional_manager and
+ * admin hold, the same as assignments.place_many.
+ */
+export const APPROVED_2026_12_11_FILL_WITH_FREE_STAFF =
+  'APPROVED 2026-12-11 by the commissioning human under ADR-053 item 4, as a direct request. ' +
+  'Covers assignments.fill_with_free_staff as registered on that date: for one hotel-day, ' +
+  "pick up to 10 free, eligible staff of the requested kind from the hotel's own group, show " +
+  'them in the confirmation, and place them through assignments.place_many on Yes. A later ' +
+  'change to scope, risk tier or permission requires re-approval.';

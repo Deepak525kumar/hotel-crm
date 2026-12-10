@@ -6,7 +6,7 @@ import {
   resolveHotelReference,
   resolveWorkerReference,
 } from '../tools/worker-reference.js';
-import { unresolvedOptions } from '../tools/name-match.js';
+import { fold, unresolvedOptions } from '../tools/name-match.js';
 
 /**
  * RESOLVE EVERY REFERENCE BEFORE ASKING A HUMAN TO APPROVE THE CALL.
@@ -54,7 +54,17 @@ import { unresolvedOptions } from '../tools/name-match.js';
  * executor can match -- it cannot widen it.
  */
 export type ReferencePrecheck =
-  | { status: 'RESOLVED'; args: Record<string, unknown> }
+  | {
+      status: 'RESOLVED';
+      args: Record<string, unknown>;
+      /**
+       * Set when the hotel the person TYPED is not the hotel's own name --
+       * "east" for "Hollyday IN East". The confirmation then says which hotel
+       * it took them to mean, in words, rather than only listing the canonical
+       * name (owner request, 2026-12-11).
+       */
+      hotelInterpreted?: { typed: string; name: string };
+    }
   | {
       status: 'REFUSED';
       message: string;
@@ -93,6 +103,7 @@ export async function precheckReferences(
   // property of a hotel, so a worker cannot be resolved until we know which
   // one to look in. Same ordering the tools themselves use.
   let hotelId: string | undefined;
+  let hotelInterpreted: { typed: string; name: string } | undefined;
 
   if (keys.has('hotel_name')) {
     const raw = typeof out['hotel_name'] === 'string' ? (out['hotel_name'] as string) : undefined;
@@ -101,6 +112,9 @@ export async function precheckReferences(
       return { status: 'REFUSED', message: describeUnresolvedHotel(hotel), options: unresolvedOptions(hotel) };
     }
     hotelId = hotel.hotelId;
+    if (raw && fold(raw) !== fold(hotel.name)) {
+      hotelInterpreted = { typed: raw.trim(), name: hotel.name };
+    }
     // Canonical name, so the confirmation shows the hotel that will actually
     // be written to rather than the string the model guessed.
     out['hotel_name'] = hotel.name;
@@ -187,7 +201,7 @@ export async function precheckReferences(
     return { status: 'REFUSED', message: [...refusals].join(' '), ...(only ? { options: only } : {}) };
   }
 
-  return { status: 'RESOLVED', args: out };
+  return { status: 'RESOLVED', args: out, ...(hotelInterpreted ? { hotelInterpreted } : {}) };
 }
 
 /**

@@ -102,3 +102,47 @@ it("keeps the options the server sent on the reply", async () => {
   const last = useChatbotStore.getState().messages.at(-1)!;
   expect(last.suggestions).toEqual(["Hotel Adler", "Hotel Krone"]);
 });
+
+/**
+ * The third choice beside Yes and No (2026-12-11): an automatic pick of free
+ * staff offers "open a job request" as well. Server-built `alternatives` --
+ * unlike `suggestions`, these DO sit beside a confirmation, and a tap is an
+ * ordinary message, never an approval.
+ */
+const PICKED: ChatMessage[] = [
+  { id: "m1", role: "user", text: "put 3 cleaners at east on wednesday" },
+  {
+    id: "m2",
+    role: "assistant",
+    text: "Pick free staff and put them on the schedule: ...",
+    pendingConfirmation: {
+      token: "t",
+      summary: "Pick free staff and put them on the schedule: ...",
+      toolName: "assignments.fill_with_free_staff",
+      alternatives: ["Open a job request for 3 cleaners on 2026-12-17"],
+    },
+    suggestions: ["Anna Braun"],
+  },
+];
+
+it("shows the server's alternative beside the Yes/No, and a tap sends it as a plain message", async () => {
+  seed(PICKED);
+  mockSendMessage.mockResolvedValue({ reply: "What times is the shift?", status: "IN_PROGRESS", route: "L1" });
+  render(<ChatPanel />);
+
+  // Ordinary suggestions are still never shown beside a confirmation.
+  expect(screen.queryByRole("button", { name: "Anna Braun" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Open a job request for 3 cleaners on 2026-12-17" }));
+  await waitFor(() =>
+    expect(mockSendMessage).toHaveBeenCalledWith("conv_1", { text: "Open a job request for 3 cleaners on 2026-12-17" })
+  );
+  // Text only: no confirm token goes with it.
+  expect(JSON.stringify(mockSendMessage.mock.calls[0])).not.toMatch(/confirm/);
+});
+
+it("hides the alternative once the confirmation is answered", () => {
+  seed([{ ...PICKED[0] }, { ...PICKED[1], resolved: "cancelled" }]);
+  render(<ChatPanel />);
+  expect(screen.queryByRole("button", { name: /Open a job request/ })).toBeNull();
+});
