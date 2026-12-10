@@ -90,3 +90,12 @@ from the database, and checks 10 results.
 - **"manger not worker".** It gets a harmless but generic reply.
 - **Routing check.** 97/100 after these changes. All three misses are known model-variance cases;
   the check builds its prompt without the new managers line, so the prompt change is not a cause.
+
+## Later the same day — routing check and deploy
+
+- `chatbot-routing-check.ts` on the ported tree: **109/110**, the same score as 2026-12-09. The
+  one miss is the worker's "I'm done for today" routing to nothing. It is a known, moving miss
+  (see the script's header), not a regression from the managers line.
+- Deployed `35246b52` by hand over SSM. No migrations; API and worker back online;
+  `/api/v1/chatbot/commands` answers 401; `date-provenance` is present in the deployed `dist`.
+- Still not run: the live verbatim replay (`VERBATIM=1`).
