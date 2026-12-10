@@ -429,6 +429,23 @@ The clients show them as buttons under the latest reply. A tap sends the text as
 
 Every extra miss was `(none)`: the model answered in prose where it used to act. It called `orla.ask_user` only once in 110 cases, on a request it should have acted on. Merely *offering* the tool cost about eight correct actions. This is the mechanism §6a already recorded for prompt rules, and it applies to tools too: anything that reads as permission not to act is taken. If this is tried again on a different model, re-measure first; do not take it on trust.
 
+## 6e. Fixes that sat on a branch for three months (2026-12-11)
+
+The verbatim-replay fixes of 2026-09-15 (`035c20c2`) were on `fix/zelle-field-conversations` and
+never merged, while the run log describing them did -- so the docs claimed behaviour production
+did not have. Found only by checking stale branches **by content**: squash merges change commit
+ids, so ancestry and patch-ids both said "not on main" for hundreds of commits that were.
+Ported: no confirmation for a date the person never gave (`date-provenance.ts`), `place_worker`
+and shifts-only `apply_plan` refuse existing shifts, "next employee" is not a name, managers are
+listed in the prompt, the writing language is used when none was chosen, "previous chats" is an
+L0 intent, and a "link nobody made" counts as an unbacked claim.
+
+**Anything that reads "what the person said" must filter replayed history to `role: 'user'`.**
+Since §6c the history includes Orla's replies; the original code predated that and would have
+let the model vouch for its own invented dates. Run log:
+`docs/10-testing/e2e/runs/2026-12-11-orla-verbatim-fixes-ported.md`. Still on that branch, not
+ported by owner decision: 33 further tools (roles, emails, sessions, HR lifecycle).
+
 ## 7. Next steps, in order
 
 1. **Close the remaining G2 blockers** (§4). `OD-CHAT-013` is CLOSED (owner assigned 2026-09-04) and

@@ -24,7 +24,7 @@ import type { AssignmentDto } from '../../../assignments/types.js';
 import { toServiceActor } from '../actor.js';
 import { registerTool, type CompactResult, SHIFT_STAFF } from '../registry.js';
 import { asRefusal, refuse } from '../tool-errors.js';
-import { APPROVED_2026_12_09_ORLA_TOOL_FIXES } from '../approvals.js';
+import { APPROVED_2026_12_09_ORLA_TOOL_FIXES, APPROVED_2026_12_11_VERBATIM_FIXES } from '../approvals.js';
 
 /**
  * The commissioning human's approval of every tool registered on this date,
@@ -1172,7 +1172,8 @@ export const placeWorkerOnCalendar = registerTool<PlaceWorkerArgs>({
   approvalRef:
     APPROVED_2026_09_08 +
     ' Registration note: ' +
-    "First tool that writes to another person's SCHEDULE: it commits a worker's day and notifies them.",
+    "First tool that writes to another person's SCHEDULE: it commits a worker's day and notifies them. " +
+    APPROVED_2026_12_11_VERBATIM_FIXES,
 
   args: PlaceWorkerArgs,
   permission: 'staffing:write',
@@ -1180,6 +1181,31 @@ export const placeWorkerOnCalendar = registerTool<PlaceWorkerArgs>({
   // actor's own scope inside invoke(), and placeOnCalendar re-checks it with
   // isHotelInScope() regardless -- the same guard the HTTP route relies on.
   scopeCheck: 'none',
+
+  /**
+   * Replaying the owner's conversation word for word (2026-09-15), "17 add" --
+   * Parveen already on the 17th -- produced a confirmation; pressing it gave
+   * "Worker already has a calendar placement for this day". The person was
+   * asked to approve a change that could only fail. Same rule as place_many.
+   */
+  precheck: async (args, actor) => {
+    const hotel = await resolveHotelReference(args.hotel_name, actor);
+    if (hotel.status !== 'RESOLVED') return null;
+    const worker = await resolveWorkerReference(args.worker_name, actor, hotel.hotelId);
+    if (worker.status !== 'RESOLVED') return null;
+    const { data } = await assignmentService.list(
+      { worker_id: worker.workerId, from: args.day, to: args.day, page: 1, per_page: 10 } as never,
+      toServiceActor(actor)
+    );
+    const live = ((data ?? []) as Array<{ status: string; worker_id?: string }>).some(
+      (row) =>
+        (row.worker_id === undefined || row.worker_id === worker.workerId) &&
+        (row.status === 'CONFIRMED' || row.status === 'IN_PROGRESS' || row.status === 'COMPLETED')
+    );
+    return live
+      ? refuse('ALREADY_DONE', `${worker.fullName} is already on the schedule for ${args.day}. Nothing new to add.`)
+      : null;
+  },
 
   invoke: async (args, actor) => {
     // Hotel FIRST: the worker roster is a property of a hotel, so there is

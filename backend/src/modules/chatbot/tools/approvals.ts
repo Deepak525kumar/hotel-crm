@@ -201,3 +201,18 @@ export const APPROVED_2026_12_09_ORLA_TOOL_FIXES =
   '(raiseBroadcast) for workers or checkers; employees.assign_to_hotel resolving ' +
   'approved staff rather than applicants; quality.my_inspections narrowed to ' +
   'quality:write. A later change to scope, risk tier or permission requires re-approval.';
+
+/**
+ * The verbatim-replay fixes from 2026-09-15, ported 2026-12-11. They were
+ * written on fix/zelle-field-conversations and never reached main although the
+ * run log describing them did. Each one makes a tool REFUSE more, never do
+ * more: no scope, risk tier or permission changes. Recorded anyway because the
+ * rule here is that a tool's behaviour does not change unapproved.
+ */
+export const APPROVED_2026_12_11_VERBATIM_FIXES =
+  'APPROVED 2026-12-11 by the commissioning human under ADR-053 item 4 ("port the ' +
+  'chatbot conversation fixes"). Covers, as registered on that date: ' +
+  'assignments.place_worker and a shifts-only calendar.apply_plan refusing before ' +
+  'confirmation when the shift already exists; accounts.new_account_link refusing a ' +
+  'description ("next employee") as a name. Each only refuses more; a later change to ' +
+  'scope, risk tier or permission requires re-approval.';

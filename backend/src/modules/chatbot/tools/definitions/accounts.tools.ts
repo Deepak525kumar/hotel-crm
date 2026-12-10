@@ -5,7 +5,11 @@ import { creatableRolesFor } from '../../../../lib/role-hierarchy.js';
 import { refuseUnresolvedHotel, resolveHotelReference } from '../worker-reference.js';
 import { registerTool, type CompactResult } from '../registry.js';
 import { asRefusal, refuse } from '../tool-errors.js';
-import { APPROVED_2026_09_15_FIELD_REPORT, APPROVED_2026_09_15_PROFILE } from '../approvals.js';
+import {
+  APPROVED_2026_09_15_FIELD_REPORT,
+  APPROVED_2026_09_15_PROFILE,
+  APPROVED_2026_12_11_VERBATIM_FIXES,
+} from '../approvals.js';
 
 /**
  * A NEW EMPLOYEE'S ACCOUNT, prepared from a sentence.
@@ -114,13 +118,26 @@ export const newAccountLink = registerTool<NewAccountArgs>({
     'IF-USR-CreateUser (users/service.ts createUser(), reached through the New user form; this tool writes nothing)',
   approvalRef:
     APPROVED_2026_09_15_FIELD_REPORT +
-    ' Registration note: writes nothing; returns a link whose fragment pre-fills the form, for roles creatableRolesFor already allows.',
+    ' Registration note: writes nothing; returns a link whose fragment pre-fills the form, for roles creatableRolesFor already allows. ' +
+    APPROVED_2026_12_11_VERBATIM_FIXES,
 
   args: NewAccountArgs,
   permission: 'users:write',
   scopeCheck: 'none',
 
   invoke: async (args, actor) => {
+    // A DESCRIPTION IS NOT A NAME. Replaying the owner's own words, "I want
+    // make id more next employe" pre-filled the form with first name "next
+    // employee" -- the model took the request for the person. Asked instead.
+    const placeholder =
+      /\b(next|new|neue[rn]?|another|some(one|body)?|employe+e?s?|worker|staff|mitarbeiter(in)?|person|user|id|account|cleaner|checker)\b/i;
+    if (placeholder.test(args.first_name) || (args.last_name && placeholder.test(args.last_name))) {
+      return refuse(
+        'NEEDS_INPUT',
+        "What is the new employee's name? Tell me their first and last name -- and their email and phone if you have them -- and I will fill in the form."
+      );
+    }
+
     const role = args.staff_type ?? 'worker';
 
     const allowed = creatableRolesFor(actor.role);
