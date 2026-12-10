@@ -68,9 +68,17 @@ satisfy the test.
 
 These are standing instructions from the repository owner, not preferences:
 
-- **One PR at a time.** Never open several. Never stack a PR on another PR's
-  branch — always branch fresh off `main`.
-- **Never merge a PR.** The owner merges.
+- **Work directly on `main`. Do not create branches** (owner instruction,
+  2026-12-11). No feature branches, no PRs, and no extra worktrees or clones
+  under `~/projects` for work. Commit on `main` in this checkout and push
+  `main`. It replaces the old one-PR-per-branch rule. That rule had left
+  seven worktrees and four unpushed branches lying around, each needing to be
+  found and merged by hand.
+- **Nothing reviews a push before it lands, so the gates above are the
+  review.** Run all of them for every package touched before `git push`. A
+  push to `main` deploys the web app (Vercel) straight away. The backend
+  deploys through `deploy.yml`; while GitHub Actions is billing-locked, it
+  deploys by hand over SSM.
 - **Batch commits.** Commit locally as work completes and push once; every
   push is a full CI run.
 - **Never send a real email to verify something in production.** It costs
