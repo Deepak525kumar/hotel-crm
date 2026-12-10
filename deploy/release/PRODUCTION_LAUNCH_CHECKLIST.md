@@ -56,6 +56,15 @@ Last synchronized 2026-08-04 (Release Candidate documentation pass). Companion t
 
 ## Feature flags
 
+- [ ] **Every `FEATURE_*` flag in the host's `.env` is literally `true`, `false`, `1` or `0`.**
+      Each one is parsed by `env.ts#strictBooleanFlag`, so any other spelling -- `TRUE`,
+      `False`, `yes`, `on` -- fails application startup with a validation error. Before that
+      change `z.coerce.boolean()` read any non-empty string, including `"false"`, as `true`.
+      Check the literal values in the file, not whether a flag "looks set": the production
+      `.env` on EC2 is an untracked copy edited by hand, so nothing in the repo can catch a
+      typo there. Grep `env.ts` for `strictBooleanFlag(` for the current list; it has grown
+      since this checklist was written (`FEATURE_CONSENT_GATE`, `FEATURE_CHATBOT`).
+      *Written 2026-08-05 on a branch that never merged; restored 2026-12-11.*
 - [ ] `FEATURE_EMPLOYMENT_RECORD=true`
 - [ ] `FEATURE_GD02_MATRIX=true`
 - [ ] `FEATURE_JOBDISPATCH_PHASE2=true`
