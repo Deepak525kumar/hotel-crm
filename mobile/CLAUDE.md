@@ -17,7 +17,7 @@ only what is true across all four — do not restate it in a child.
 The web portal (`frontend/`) serves the same three roles as `manager-app`; it is
 not being retired. Both exist.
 
-## The six rules that cut across every package
+## The seven rules that cut across every package
 
 **1. Locale catalogues are all-or-nothing, across four packages.**
 `frontend`, `worker-app`, `checker-app` and `shared` each deep-equal their
@@ -80,6 +80,39 @@ and that all three files are byte-identical.
 renders every size for all three apps from one vector source each. Re-run it
 after touching `GLYPHS` or `BRANDS`; it is reproducible, so a clean `git status`
 afterwards is the check that nothing drifted.
+
+**7. iOS 27 kills any app that has not adopted the UIScene life cycle.**
+All three apps set `ios.enableSceneSupport: true` through the
+`expo-build-properties` plugin in `app.json`. Do not remove it before SDK 58.
+
+Reported 2026-10-01 as *"it's closing just after opening, literally not
+opening"* on an iPhone 17 (`iPhone18,3`, iOS 27.0 build `24A437`). The **same
+IPA ran fine** on an iPhone 11 on iOS 26.6.1, which sent the investigation
+through provisioning scope, bundle size, a missing native module and a
+suspected revoked certificate — every one of them wrong. The crash report names
+it in frame 0:
+
+```
+___UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption + 700
+Exception Type: EXC_BREAKPOINT (SIGTRAP)
+```
+
+`EXC_BREAKPOINT` is a deliberate trap, not a fault in our code. Two things worth
+keeping:
+
+- **Adding `UIApplicationSceneManifest` to the plist alone makes it worse.**
+  RN 0.86.2 has no scene support — `RCTAppDelegate.mm:58` still does
+  `[[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds]` — and with
+  scenes active a window never attached to a `windowScene` never displays, so
+  the crash becomes a black screen. `enableSceneSupport` is Expo's SDK 57
+  backport (`expo/expo#50026`) and generates `SceneDelegate.swift` *and* the
+  manifest together. Needs `expo-build-properties >= 57.0.22`.
+- **No gate can see it.** `tsc`, lint and jest all pass, and it cannot
+  reproduce in a simulator without an iOS 27 runtime installed. Only a device
+  on the newest iOS fails — the same blind spot as rule 4.
+
+On SDK 58+ scene support ships in the template and the flag is a no-op; delete
+it after that upgrade.
 
 ## Gates, per package
 

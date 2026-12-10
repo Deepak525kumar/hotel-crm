@@ -75,7 +75,15 @@
       "expo-sharing",
       "./plugins/withDisableUserScriptSandboxing.js",
       "./plugins/with-metro-port",
-      "expo-speech-recognition"
+      "expo-speech-recognition",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "enableSceneSupport": true
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
