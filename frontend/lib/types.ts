@@ -1291,6 +1291,9 @@ export interface Attendance {
   verified_at: string | null;
   created_at: string;
   updated_at: string;
+  /** Nested on the list/get read paths, so no per-row user lookup is needed. */
+  worker?: { id: string; first_name: string; last_name: string } | null;
+  hotel?: { id: string; name: string } | null;
 }
 
 /** Query params accepted by `GET /attendance`. */
@@ -1309,6 +1312,10 @@ export interface ListAttendanceQuery {
   assignment_id?: string;
   status?: AttendanceStatus;
   is_verified?: boolean;
+  /** Person or hotel name, matched server-side (2026-12-11). */
+  q?: string;
+  /** "true": checked in and not out yet. A string because `toQuery` drops booleans. */
+  open?: "true";
   page?: number;
   per_page?: number;
 }

@@ -6,11 +6,14 @@ import { HotelFilter, hotelFilterFor } from "@/components/filters/HotelFilter";
 import { useUsersByIds } from "@/hooks/useHotels";
 import { AttendanceStatusBadge } from "@/components/attendance/AttendanceStatusBadge";
 import { VerificationBadge } from "@/components/attendance/VerificationBadge";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, localToday } from "@/lib/format";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { attendanceRange, type AttendanceRange } from "@/lib/attendance-range";
 import {
   Card,
   CardContent,
   EmptyState,
+  Input,
   Pager,
   PageHeader,
   Select,
@@ -43,11 +46,13 @@ const VERIFIED_FILTERS = [
 ];
 
 const PER_PAGE = 20;
-const COLUMNS = 5;
+const COLUMNS = 6;
 
 function AttendanceRow({ record: r }: { record: Attendance }) {
-  const peopleById = useUsersByIds([r.worker_id]);
-  const worker = peopleById.get(r.worker_id);
+  // The list nests `worker`; the per-id lookup is only a fallback for a
+  // record served without it.
+  const peopleById = useUsersByIds(r.worker ? [] : [r.worker_id]);
+  const worker = r.worker ?? peopleById.get(r.worker_id);
 
   return (
     <TR>
@@ -56,6 +61,7 @@ function AttendanceRow({ record: r }: { record: Attendance }) {
           {worker ? `${worker.first_name} ${worker.last_name}` : "View record"}
         </TextLink>
       </TD>
+      <TD>{r.hotel?.name ?? "—"}</TD>
       <TD>
         <AttendanceStatusBadge status={r.status} />
       </TD>
@@ -78,6 +84,14 @@ export default function AttendancePage() {
   // result set shows an empty table for a hotel that does have rows. The id
   // rides in the query object, which is the SWR key, so it refetches.
   const [hotelId, setHotelId] = useState("");
+  // Same search and tags as the manager app (2026-12-11). All of them are
+  // sent to the server: this list is paged, so filtering the page in hand
+  // would report "nobody" while the match sits on page 3.
+  const [search, setSearch] = useState("");
+  const q = useDebouncedValue(search.trim(), 300);
+  const [range, setRange] = useState<AttendanceRange>("all");
+  const [openOnly, setOpenOnly] = useState(false);
+  const span = attendanceRange(range, localToday());
   const onHotelChange = (next: string) => {
     setHotelId(next);
     setPage(1);
@@ -85,6 +99,9 @@ export default function AttendancePage() {
 
   const { records, isLoading, error, hasNext } = useAttendance({
     hotel_id: hotelFilterFor(hotelId),
+    ...(span ?? {}),
+    q: q || undefined,
+    open: openOnly ? "true" : undefined,
     status: status || undefined,
     is_verified: verified === "" ? undefined : verified === "true",
     page,
@@ -107,6 +124,49 @@ export default function AttendancePage() {
         title={t("nav.attendance")}
         description={t("attendance.pageDescription")}
       />
+
+      <div className="flex flex-col gap-3">
+        <div className="w-full sm:max-w-md">
+          <Input
+            type="search"
+            label={t("common.search")}
+            placeholder={t("attendance.searchPlaceholder")}
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
+        </div>
+        <div className="flex flex-wrap gap-2" role="group" aria-label={t("common.filter")}>
+          {(
+            [
+              ["all", t("common.all")],
+              ["today", t("common.today")],
+              ["week", t("attendance.last7Days")],
+              ["month", t("common.thisMonth")],
+            ] as const
+          ).map(([value, label]) => (
+            <Tag
+              key={value}
+              label={label}
+              pressed={range === value}
+              onClick={() => {
+                setRange(value);
+                setPage(1);
+              }}
+            />
+          ))}
+          <Tag
+            label={t("attendance.stillCheckedIn")}
+            pressed={openOnly}
+            onClick={() => {
+              setOpenOnly((v) => !v);
+              setPage(1);
+            }}
+          />
+        </div>
+      </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <div className="w-full sm:w-48">
@@ -145,6 +205,7 @@ export default function AttendancePage() {
               <THead>
                 <tr>
                   <TH>{t("fields.worker")}</TH>
+                  <TH>{t("fields.hotel")}</TH>
                   <TH>{t("fields.status")}</TH>
                   <TH>{t("assignments.checkInLabel")}</TH>
                   <TH>{t("assignments.checkOutLabel")}</TH>
@@ -160,7 +221,7 @@ export default function AttendancePage() {
                       <EmptyState
                         title={t("attendance.noneFound")}
                         description={
-                          status || verified || hotelId
+                          status || verified || hotelId || q || openOnly || range !== "all"
                             ? "Try adjusting your filters."
                             : "Records appear once workers check in to their shifts."
                         }
@@ -187,5 +248,26 @@ export default function AttendancePage() {
         disabled={isLoading}
       />
     </div>
+  );
+}
+
+/**
+ * A filter tag. Toggle semantics come from `aria-pressed`, so a screen reader
+ * announces "pressed" rather than reading a colour.
+ */
+function Tag({ label, pressed, onClick }: { label: string; pressed: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={pressed}
+      className={`rounded-full border px-3 py-1 text-sm font-medium ${
+        pressed
+          ? "border-blue-600 bg-blue-600 text-white"
+          : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800"
+      }`}
+    >
+      {label}
+    </button>
   );
 }

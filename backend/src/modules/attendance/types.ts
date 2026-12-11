@@ -60,6 +60,13 @@ export const ListAttendanceQuerySchema = z.object({
   // client-side filter would search only the first page and report "nobody"
   // for someone on page two.
   q: z.string().trim().min(1).max(100).optional(),
+  // "Still checked in": a check-in and no check-out yet (2026-12-11). On the
+  // server because the web list is paged -- a client-side filter would only
+  // see the page it holds.
+  open: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
   is_verified: z
     .string()
     .optional()

@@ -862,11 +862,14 @@ export const api = {
       q?: string;
       /** Same reason: a client-side "unverified only" sees one page. */
       isVerified?: boolean;
+      /** Checked in and not out yet. */
+      open?: boolean;
     }) => {
       const qs = new URLSearchParams();
       if (params.perPage) qs.set('per_page', String(params.perPage));
       if (params.q) qs.set('q', params.q);
       if (params.isVerified !== undefined) qs.set('is_verified', String(params.isVerified));
+      if (params.open) qs.set('open', 'true');
       if (params.from) qs.set('from', params.from);
       if (params.to) qs.set('to', params.to);
       if (params.status) qs.set('status', params.status);

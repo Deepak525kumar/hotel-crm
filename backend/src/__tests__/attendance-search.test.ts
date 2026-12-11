@@ -87,4 +87,15 @@ describe('attendance search', () => {
   it('rejects a term over 100 characters', () => {
     expect(ListAttendanceQuerySchema.safeParse({ q: 'x'.repeat(101) }).success).toBe(false);
   });
+
+  it('open=true means checked in and not out yet', async () => {
+    await listWith({ open: 'true' }, { userId: 'a', role: 'admin', scope: { type: 'global' } });
+    expect(whereOf().check_in_at).toEqual({ not: null });
+    expect(whereOf().check_out_at).toBeNull();
+  });
+
+  it('no open flag adds no check-in clause', async () => {
+    await listWith({}, { userId: 'a', role: 'admin', scope: { type: 'global' } });
+    expect(whereOf().check_in_at).toBeUndefined();
+  });
 });

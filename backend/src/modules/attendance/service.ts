@@ -328,6 +328,7 @@ export class AttendanceService extends BaseService {
       ...(query.assignment_id ? { assignment_id: query.assignment_id } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(query.is_verified !== undefined ? { is_verified: query.is_verified } : {}),
+      ...(query.open ? { check_in_at: { not: null }, check_out_at: null } : {}),
       // Filtered on expected_start, the SHIFT's date, not check_in_at: a
       // no-show has no check-in at all and must still appear in a month's
       // attendance report -- that absence is the very thing being reported.

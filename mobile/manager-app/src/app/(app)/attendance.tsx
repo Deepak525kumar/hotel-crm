@@ -32,7 +32,6 @@ import { useDebounced } from '@/lib/use-debounced';
 import {
   attendanceTone,
   clockTime,
-  isStillCheckedIn,
   personName,
   rangeFor,
   type AttendanceRange,
@@ -47,11 +46,10 @@ const STATUSES = ['PRESENT', 'LATE', 'ABSENT', 'PARTIAL', 'EXCUSED'] as const;
  * left reachable only from two dashboard cards; the owner asked where a
  * manager sees check-ins and check-outs, and this is that place.
  *
- * Search, status and "unverified" are sent to the SERVER: the endpoint pages
- * (20 by default, 100 at most), and until this change the screen silently
- * showed the first 20 rows of the week and filtered only those. "Still
- * checked in" stays client-side -- there is no server parameter for it -- and
- * is applied to rows the server has already scoped, so it can only narrow.
+ * Search, status, "unverified" and "still checked in" are all sent to the
+ * SERVER: the endpoint pages (20 by default, 100 at most), and until this
+ * change the screen silently showed the first 20 rows of the week and
+ * filtered only those.
  */
 const PAGE = 100;
 
@@ -72,7 +70,7 @@ export default function AttendanceScreen() {
   const span = useMemo(() => rangeFor(range, todayInBerlin()), [range]);
 
   const { data, error, isLoading, mutate } = useSWR(
-    ['attendance', span.from, span.to, status, hotel, unverifiedOnly, q],
+    ['attendance', span.from, span.to, status, hotel, unverifiedOnly, q, stillInOnly],
     () =>
       api.attendance.listTeam({
         from: span.from,
@@ -81,6 +79,7 @@ export default function AttendanceScreen() {
         hotelId: hotel,
         isVerified: unverifiedOnly ? false : undefined,
         q: q || undefined,
+        open: stillInOnly || undefined,
         perPage: PAGE,
       })
   );
@@ -94,7 +93,7 @@ export default function AttendanceScreen() {
     }
   }, [mutate]);
 
-  const rows = (data ?? []).filter((r) => (stillInOnly ? isStillCheckedIn(r) : true));
+  const rows = data ?? [];
 
   const ranges: { value: AttendanceRange; label: string }[] = [
     { value: 'today', label: t('common.today') },
