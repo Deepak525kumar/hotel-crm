@@ -975,7 +975,10 @@
     "unknownWorker": "Unknown worker",
     "allCaughtUp": "All caught up",
     "pendingCount": "{{count}} pending verification",
-    "inOutTimes": "In: {{in}} · Out: {{out}}"
+    "inOutTimes": "In: {{in}} · Out: {{out}}",
+    "searchPlaceholder": "Name or hotel",
+    "last7Days": "Last 7 days",
+    "stillCheckedIn": "Still checked in"
   },
   "employees": {
     "noBlocked": "No blocked employees",

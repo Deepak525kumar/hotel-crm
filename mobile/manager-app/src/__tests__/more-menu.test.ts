@@ -89,15 +89,16 @@ describe('the More menu', () => {
     for (const menu of [managerMenu, rmMenu, adminMenu]) {
       const routes = menu.flatMap((g) => g.items.map((i) => i.route));
       expect(routes).not.toContain('/(app)/team');
-      expect(routes.some((r) => r.includes('attendance'))).toBe(false);
     }
   });
 
-  // Attendance is hidden for all three roles (2026-09-23 decision), but its
-  // ROUTES remain for the WORKER_NO_SHOW deep link.
-  it('does not list attendance for anyone', () => {
+  // Attendance was hidden on 2026-09-23 and brought back into More on
+  // 2026-12-11 (owner: "where does a manager see check-ins and check-outs?").
+  // All three roles, regional manager included -- the screen is scoped
+  // server-side, so nothing here branches on who is looking.
+  it('lists attendance for manager, regional manager and admin', () => {
     for (const menu of [managerMenu, rmMenu, adminMenu]) {
-      expect(menu.some((g) => g.items.some((i) => i.route.includes('attendance')))).toBe(false);
+      expect(menu.some((g) => g.items.some((i) => i.route === '/(app)/attendance'))).toBe(true);
     }
   });
 });

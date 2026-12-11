@@ -975,7 +975,10 @@
     "unknownWorker": "Unbekannter Mitarbeiter",
     "allCaughtUp": "Alles erledigt",
     "pendingCount": "{{count}} zur Überprüfung offen",
-    "inOutTimes": "Ein: {{in}} · Aus: {{out}}"
+    "inOutTimes": "Ein: {{in}} · Aus: {{out}}",
+    "searchPlaceholder": "Name oder Hotel",
+    "last7Days": "Letzte 7 Tage",
+    "stillCheckedIn": "Noch eingecheckt"
   },
   "employees": {
     "noBlocked": "Keine gesperrten Mitarbeiter",

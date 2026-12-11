@@ -976,7 +976,10 @@
     "unknownWorker": "عامل غير معروف",
     "allCaughtUp": "كل شيء مكتمل",
     "pendingCount": "{{count}} في انتظار التحقق",
-    "inOutTimes": "دخول: {{in}} · خروج: {{out}}"
+    "inOutTimes": "دخول: {{in}} · خروج: {{out}}",
+    "searchPlaceholder": "الاسم أو الفندق",
+    "last7Days": "آخر 7 أيام",
+    "stillCheckedIn": "ما زال مسجلاً للدخول"
   },
   "employees": {
     "noBlocked": "لا يوجد موظفون محظورون",

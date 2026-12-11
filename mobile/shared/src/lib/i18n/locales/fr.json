@@ -975,7 +975,10 @@
     "unknownWorker": "Employé inconnu",
     "allCaughtUp": "Tout est à jour",
     "pendingCount": "{{count}} en attente de vérification",
-    "inOutTimes": "Entrée : {{in}} · Sortie : {{out}}"
+    "inOutTimes": "Entrée : {{in}} · Sortie : {{out}}",
+    "searchPlaceholder": "Nom ou hôtel",
+    "last7Days": "7 derniers jours",
+    "stillCheckedIn": "Toujours pointé"
   },
   "employees": {
     "noBlocked": "Aucun employé bloqué",

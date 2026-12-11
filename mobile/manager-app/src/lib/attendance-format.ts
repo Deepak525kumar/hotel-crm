@@ -62,3 +62,43 @@ export function attendanceStatusLabel(status: string, t: (key: string) => string
       return status;
   }
 }
+
+/**
+ * A check-in or check-out instant as a wall-clock time in Europe/Berlin.
+ *
+ * Berlin, not the device zone: a regional manager travelling with a phone
+ * set to another zone would otherwise read 06:58 for a housekeeper who
+ * arrived at 07:58. The list used to show the raw ISO string
+ * ("2026-12-11T06:58:03.000Z") -- UTC, so an hour off, and unreadable.
+ * A missing time is an em dash: "not yet", which is what an open shift is.
+ */
+export function clockTime(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Berlin',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(at);
+}
+
+/** Checked in and not yet out: the people on site right now. */
+export function isStillCheckedIn(row: Attendance): boolean {
+  return Boolean(row.check_in_at) && !row.check_out_at;
+}
+
+export type AttendanceRange = 'today' | 'week' | 'month';
+
+/**
+ * The day window for a range tag, both ends inclusive, as Berlin days.
+ * "week" is the last seven days ending today -- the queue's original default.
+ */
+export function rangeFor(range: AttendanceRange, today: string): { from: string; to: string } {
+  if (range === 'today') return { from: today, to: today };
+  if (range === 'month') return { from: `${today.slice(0, 8)}01`, to: today };
+  const [y, m, d] = today.split('-').map(Number);
+  const from = new Date(Date.UTC(y, m - 1, d) - 6 * 86_400_000).toISOString().slice(0, 10);
+  return { from, to: today };
+}

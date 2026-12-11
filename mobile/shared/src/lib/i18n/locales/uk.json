@@ -975,7 +975,10 @@
     "unknownWorker": "Невідомий працівник",
     "allCaughtUp": "Усе виконано",
     "pendingCount": "{{count}} очікують перевірки",
-    "inOutTimes": "Вхід: {{in}} · Вихід: {{out}}"
+    "inOutTimes": "Вхід: {{in}} · Вихід: {{out}}",
+    "searchPlaceholder": "Ім’я або готель",
+    "last7Days": "Останні 7 днів",
+    "stillCheckedIn": "Ще на зміні"
   },
   "employees": {
     "noBlocked": "Немає заблокованих працівників",

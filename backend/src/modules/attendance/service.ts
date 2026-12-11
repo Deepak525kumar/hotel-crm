@@ -1,4 +1,5 @@
 import { Attendance, AttendanceStatus, OutboxSourceModule, OutboxTransport, Prisma } from '@prisma/client';
+import { escapeLikeTerm } from '../../lib/like-escape.js';
 import { BaseService } from '../../lib/base-service.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../../lib/errors.js';
 import { notificationService } from '../notifications/service.js';
@@ -332,6 +333,39 @@ export class AttendanceService extends BaseService {
       // attendance report -- that absence is the very thing being reported.
       ...(query.from && query.to
         ? { expected_start: { gte: new Date(`${query.from}T00:00:00.000Z`), lte: new Date(`${query.to}T23:59:59.999Z`) } }
+        : {}),
+      // Inside AND so it can never replace the scope filters assigned to
+      // `where.worker_id` / `where.hotel` below -- it only narrows further.
+      ...(query.q
+        ? {
+            AND: [
+              {
+                OR: [
+                  { worker: { first_name: { contains: escapeLikeTerm(query.q), mode: 'insensitive' } } },
+                  { worker: { last_name: { contains: escapeLikeTerm(query.q), mode: 'insensitive' } } },
+                  { hotel: { name: { contains: escapeLikeTerm(query.q), mode: 'insensitive' } } },
+                  // "anna kowalska": both words must match the person.
+                  ...(query.q.includes(' ')
+                    ? [
+                        {
+                          AND: query.q
+                            .split(/\s+/)
+                            .filter(Boolean)
+                            .map((word) => ({
+                              worker: {
+                                OR: [
+                                  { first_name: { contains: escapeLikeTerm(word), mode: 'insensitive' as const } },
+                                  { last_name: { contains: escapeLikeTerm(word), mode: 'insensitive' as const } },
+                                ],
+                              },
+                            })),
+                        },
+                      ]
+                    : []),
+                ],
+              },
+            ],
+          }
         : {}),
     };
 

@@ -976,7 +976,10 @@
     "unknownWorker": "نامعلوم ورکر",
     "allCaughtUp": "سب مکمل",
     "pendingCount": "{{count}} تصدیق کے منتظر",
-    "inOutTimes": "اِن: {{in}} · آؤٹ: {{out}}"
+    "inOutTimes": "اِن: {{in}} · آؤٹ: {{out}}",
+    "searchPlaceholder": "نام یا ہوٹل",
+    "last7Days": "پچھلے 7 دن",
+    "stillCheckedIn": "ابھی تک چیک اِن"
   },
   "employees": {
     "noBlocked": "کوئی بلاک شدہ ملازم نہیں",

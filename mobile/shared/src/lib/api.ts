@@ -858,9 +858,15 @@ export const api = {
       status?: string;
       hotelId?: string;
       perPage?: number;
+      /** Name or hotel; matched server-side, because the list is paged. */
+      q?: string;
+      /** Same reason: a client-side "unverified only" sees one page. */
+      isVerified?: boolean;
     }) => {
       const qs = new URLSearchParams();
       if (params.perPage) qs.set('per_page', String(params.perPage));
+      if (params.q) qs.set('q', params.q);
+      if (params.isVerified !== undefined) qs.set('is_verified', String(params.isVerified));
       if (params.from) qs.set('from', params.from);
       if (params.to) qs.set('to', params.to);
       if (params.status) qs.set('status', params.status);

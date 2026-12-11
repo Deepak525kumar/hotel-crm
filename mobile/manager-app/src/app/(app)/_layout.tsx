@@ -76,12 +76,10 @@ export default function AppLayout() {
             ),
           }}
         />
-        {/* ATTENDANCE IS HIDDEN, NOT DELETED (2026-09-23, project owner).
-            `href: null` keeps the route navigable while removing its tab —
-            the WORKER_NO_SHOW push deep-links to `/attendance/:id`, and
-            deleting the screens would create exactly the dead link this app
-            has already shipped three times. Hidden for all three roles, so
-            nothing here branches on who is looking. */}
+        {/* No TAB for attendance (2026-09-23) -- the bar is full -- but since
+            2026-12-11 it is listed in More. `href: null` keeps the route
+            navigable for that row, the dashboard cards and the
+            WORKER_NO_SHOW push deep link to `/attendance/:id`. */}
         <Tabs.Screen name="attendance" options={{ href: null }} />
         <Tabs.Screen
           name="more"

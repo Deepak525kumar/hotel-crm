@@ -55,6 +55,11 @@ export const ListAttendanceQuerySchema = z.object({
   worker_id: z.string().optional(),
   assignment_id: z.string().optional(),
   status: z.nativeEnum(AttendanceStatus).optional(),
+  // Free-text search over the person's name and the hotel's name (manager app,
+  // 2026-12-11). Server-side on purpose: the list pages at 20 by default, so a
+  // client-side filter would search only the first page and report "nobody"
+  // for someone on page two.
+  q: z.string().trim().min(1).max(100).optional(),
   is_verified: z
     .string()
     .optional()

@@ -13,9 +13,9 @@ import {
   DataRow,
   EmptyState,
   FilterBar,
+  Input,
   MaxContentWidth,
   ScreenHeader,
-  SelectSheet,
   SkeletonList,
   Spacing,
   ThemedView,
@@ -24,44 +24,64 @@ import {
   useAuthStore,
 } from '@hotel-crm/mobile-shared';
 
+import { FilterChip } from '@/components/FilterChip';
 import { HotelPicker } from '@/components/HotelPicker';
-import { addDays } from '@/lib/agenda';
 import { hotelFilterFor } from '@/lib/hotel-filter';
 import { todayInBerlin } from '@/lib/today';
-import { attendanceTone, personName } from '@/lib/attendance-format';
+import { useDebounced } from '@/lib/use-debounced';
+import {
+  attendanceTone,
+  clockTime,
+  isStillCheckedIn,
+  personName,
+  rangeFor,
+  type AttendanceRange,
+} from '@/lib/attendance-format';
 
 const STATUSES = ['PRESENT', 'LATE', 'ABSENT', 'PARTIAL', 'EXCUSED'] as const;
 
 /**
- * The attendance queue.
+ * Attendance: who checked in and out, and the manager's verification queue.
  *
- * Defaults to a week ending today rather than "everything": the list is the
- * manager's verification work, and an unbounded list buries today's
- * unverified rows under months of settled ones.
+ * Reachable from More (2026-12-11). It had been hidden on 2026-09-23 and
+ * left reachable only from two dashboard cards; the owner asked where a
+ * manager sees check-ins and check-outs, and this is that place.
+ *
+ * Search, status and "unverified" are sent to the SERVER: the endpoint pages
+ * (20 by default, 100 at most), and until this change the screen silently
+ * showed the first 20 rows of the week and filtered only those. "Still
+ * checked in" stays client-side -- there is no server parameter for it -- and
+ * is applied to rows the server has already scoped, so it can only narrow.
  */
+const PAGE = 100;
+
 export default function AttendanceScreen() {
   const { t } = useTranslation();
   const [refreshing, setRefreshing] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const q = useDebounced(search.trim(), 300);
+  const [range, setRange] = useState<AttendanceRange>('week');
   const [status, setStatus] = useState<string | null>(null);
   const [unverifiedOnly, setUnverifiedOnly] = useState(false);
+  const [stillInOnly, setStillInOnly] = useState(false);
   const [hotelId, setHotelId] = useState<string | null>(null);
   const scope = scopeOf(useAuthStore((s) => s.user));
   const hotel = hotelFilterFor(hotelId);
 
-  const range = useMemo(() => {
-    const to = todayInBerlin();
-    return { from: addDays(to, -7), to };
-  }, []);
+  const span = useMemo(() => rangeFor(range, todayInBerlin()), [range]);
 
   const { data, error, isLoading, mutate } = useSWR(
-    ['attendance', range.from, range.to, status, hotel],
+    ['attendance', span.from, span.to, status, hotel, unverifiedOnly, q],
     () =>
       api.attendance.listTeam({
-        from: range.from,
-        to: range.to,
+        from: span.from,
+        to: span.to,
         status: status ?? undefined,
         hotelId: hotel,
+        isVerified: unverifiedOnly ? false : undefined,
+        q: q || undefined,
+        perPage: PAGE,
       })
   );
 
@@ -74,22 +94,69 @@ export default function AttendanceScreen() {
     }
   }, [mutate]);
 
-  // Client-side only, and only over rows the server already scoped: this is a
-  // view convenience, never the gate.
-  const rows = (data ?? []).filter((r) => (unverifiedOnly ? !r.is_verified : true));
-  const activeFilters = (status ? 1 : 0) + (unverifiedOnly ? 1 : 0) + (hotel ? 1 : 0);
+  const rows = (data ?? []).filter((r) => (stillInOnly ? isStillCheckedIn(r) : true));
+
+  const ranges: { value: AttendanceRange; label: string }[] = [
+    { value: 'today', label: t('common.today') },
+    { value: 'week', label: t('attendance.last7Days') },
+    { value: 'month', label: t('common.thisMonth') },
+  ];
 
   return (
     <ThemedView style={styles.root}>
       <SafeAreaView style={styles.safe} edges={['top']}>
         <ScrollView
           contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />
           }
         >
           <ScreenHeader title={t('nav.attendance')} />
-          <FilterBar activeCount={activeFilters} onPress={() => setFiltersOpen(true)} />
+          <Input
+            value={search}
+            onChangeText={setSearch}
+            placeholder={t('attendance.searchPlaceholder')}
+            accessibilityLabel={t('common.search')}
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+          />
+
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+            {ranges.map((r) => (
+              <FilterChip
+                key={r.value}
+                label={r.label}
+                selected={range === r.value}
+                onPress={() => setRange(r.value)}
+              />
+            ))}
+          </ScrollView>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+            <FilterChip
+              label={t('attendance.stillCheckedIn')}
+              selected={stillInOnly}
+              onPress={() => setStillInOnly((v) => !v)}
+            />
+            <FilterChip
+              label={t('status.unverified')}
+              selected={unverifiedOnly}
+              onPress={() => setUnverifiedOnly((v) => !v)}
+            />
+            {STATUSES.map((s) => (
+              <FilterChip
+                key={s}
+                label={t(`attendance.status${s}`)}
+                selected={status === s}
+                // Tapping the selected status again clears it: a way back to
+                // "every status" without a separate All tag.
+                onPress={() => setStatus((cur) => (cur === s ? null : s))}
+              />
+            ))}
+          </ScrollView>
+          <FilterBar activeCount={hotel ? 1 : 0} onPress={() => setFiltersOpen(true)} />
 
           {isLoading ? (
             <SkeletonList rows={6} />
@@ -102,8 +169,13 @@ export default function AttendanceScreen() {
               <DataRow
                 key={row.id}
                 title={personName(row)}
-                subtitle={row.hotel?.name ?? row.hotel_id ?? ''}
-                meta={row.check_in_at ?? undefined}
+                subtitle={[row.hotel?.name ?? row.hotel_id, (row.expected_start ?? row.check_in_at ?? '').slice(0, 10)]
+                  .filter(Boolean)
+                  .join(' · ')}
+                meta={t('attendance.inOutTimes', {
+                  in: clockTime(row.check_in_at),
+                  out: clockTime(row.check_out_at),
+                })}
                 trailing={
                   <View style={styles.trailing}>
                     <Badge
@@ -133,13 +205,9 @@ export default function AttendanceScreen() {
               <Button
                 label={t('common.reset')}
                 variant="ghost"
-                disabled={status === null && !unverifiedOnly && !hotel}
+                disabled={!hotel}
                 style={styles.sheetAction}
-                onPress={() => {
-                  setStatus(null);
-                  setUnverifiedOnly(false);
-                  setHotelId(null);
-                }}
+                onPress={() => setHotelId(null)}
               />
               <Button
                 label={t('common.done')}
@@ -155,23 +223,6 @@ export default function AttendanceScreen() {
             onChange={setHotelId}
             label={t('fields.hotel')}
             allLabel={t('filters.allHotels')}
-          />
-          <SelectSheet
-            label={t('fields.status')}
-            value={status}
-            options={[
-              { value: '__any__', label: t('common.all') },
-              // Localised labels: the catalogue already carries one per
-              // status (attendance.statusPRESENT etc.), so the filter reads
-              // in the manager's language instead of showing the enum.
-              ...STATUSES.map((s) => ({ value: s, label: t(`attendance.status${s}`) })),
-            ]}
-            onChange={(next) => setStatus(next === '__any__' ? null : next)}
-          />
-          <Button
-            label={unverifiedOnly ? t('status.unverified') : t('common.all')}
-            variant={unverifiedOnly ? 'primary' : 'ghost'}
-            onPress={() => setUnverifiedOnly((v) => !v)}
           />
         </BottomSheet>
       </SafeAreaView>
@@ -193,4 +244,5 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   trailing: { gap: Spacing.one, alignItems: 'flex-end' },
+  chips: { flexDirection: 'row', gap: Spacing.two },
 });

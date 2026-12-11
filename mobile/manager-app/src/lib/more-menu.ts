@@ -25,11 +25,10 @@ type Translate = (key: string) => string;
  * personal settings last. That mirrors the advice that grouped menus should
  * put the most-used category at the top rather than sorting alphabetically.
  *
- * ATTENDANCE IS ABSENT (2026-09-23, project owner's decision): hidden for
- * manager, regional manager and admin alike. The ROUTES still exist and are
- * still reachable — the WORKER_NO_SHOW push deep-links to
- * `/attendance/:id`, and deleting the screens would create a dead link of
- * exactly the kind this app has already shipped three times.
+ * ATTENDANCE is listed under the day's work (2026-12-11). It was hidden on
+ * 2026-09-23 and reachable only from two dashboard cards that appear when
+ * there is something to verify, so a manager asking "who checked in today?"
+ * had no way in. It stays out of the TAB bar, which is full.
  */
 export function buildMenu(context: {
   t: Translate;
@@ -63,6 +62,12 @@ export function buildMenu(context: {
           label: t('nav.assignments'),
           glyph: '▤',
           keywords: ['shift', 'shifts', 'work'],
+        },
+        {
+          route: '/(app)/attendance',
+          label: t('nav.attendance'),
+          glyph: '◉',
+          keywords: ['check in', 'check out', 'checked in', 'late', 'absent', 'no show', 'verify', 'timesheet'],
         },
         {
           route: '/requests',
