@@ -479,7 +479,12 @@ For Orla it means, **at the cutover and not before**:
   my_rooms_today, start_room, finish_room, rooms_to_check), each its own approval under `ADR-053` item 4;
 - retired: `rooms.fix_my_room`, `rooms.record_worker_count`, `rooms.my_rooms` and the L0 `my_rooms`
   command. Old and new are never registered together.
-Until then nothing changes in the registry. Check the plan's Progress table for the current step.
+**Update, same day:** the four MANAGER tools do not replace anything, so they did not wait for the cutover.
+They are registered and approved (`tools/definitions/housekeeping.tools.ts`). Rooms are matched in
+code against the hotel's own list (`tools/room-spec.ts`); the model only passes the person's words. The
+copy tool always copies from the day before and takes no source date, because date provenance would stop
+a source day the person never said. The worker and checker tools, and the retirements, still wait for the
+cutover. Check the plan's Progress table for the current step.
 
 ## 7. Next steps, in order
 

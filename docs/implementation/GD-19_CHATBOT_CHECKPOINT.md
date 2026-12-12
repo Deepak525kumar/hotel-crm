@@ -209,7 +209,13 @@ A new registry seam, `ToolRegistration.precheck`, lets a write prove its target 
 confirmation is issued. It is read-only by contract and is not an authorization layer: `invoke`
 repeats every check at execution.
 
-**2026-12-13 — pending, not yet approved:** the room-board plan
+**2026-12-13 — approved, four manager tools:** `housekeeping.set_occupancy`, `housekeeping.copy_occupancy`,
+`housekeeping.set_room_status` (HIGH_RISK_WRITE, confirmed, `rooms:write` + `staffing:write`) and
+`housekeeping.board_summary` (READ_ONLY, `rooms:read` + `staffing:read`), managers/RM/admin only, approved
+by name ("approve all four") as `APPROVED_2026_12_13_ROOM_BOARD_MANAGER`. No role gained a permission.
+Live routing check: all 12 new cases pass. The worker and checker tools below are still to come.
+
+**2026-12-13 — still pending:** the room-board plan
 ([`ROOM_BOARD_PLAN.md`](ROOM_BOARD_PLAN.md)) will bring eight `housekeeping.*` tools for approval
 and retire `rooms.fix_my_room`, `rooms.record_worker_count` and `rooms.my_rooms`. Each new tool still
 needs its own explicit approval when it is registered; the plan's approval does not grant them.
