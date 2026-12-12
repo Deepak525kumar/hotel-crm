@@ -471,6 +471,16 @@ caller's own scope only.
 
 Job requests still need shift times; the automatic pick does not.
 
+## 6g. Room board coming: tools to add and retire (2026-12-13)
+
+The owner approved a room-centric worker/checker flow ([`ROOM_BOARD_PLAN.md`](ROOM_BOARD_PLAN.md)).
+For Orla it means, **at the cutover and not before**:
+- new `housekeeping.*` tools (set_occupancy, copy_occupancy, board_summary, set_room_status,
+  my_rooms_today, start_room, finish_room, rooms_to_check), each its own approval under `ADR-053` item 4;
+- retired: `rooms.fix_my_room`, `rooms.record_worker_count`, `rooms.my_rooms` and the L0 `my_rooms`
+  command. Old and new are never registered together.
+Until then nothing changes in the registry. Check the plan's Progress table for the current step.
+
 ## 7. Next steps, in order
 
 1. **Close the remaining G2 blockers** (§4). `OD-CHAT-013` is CLOSED (owner assigned 2026-09-04) and

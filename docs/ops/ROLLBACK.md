@@ -1,0 +1,136 @@
+# Rollback runbook
+
+**Owner rule, 2026-12-13: every change, anywhere (code, database, EC2, AWS,
+Vercel, mobile), is made reversible before it is made, and names its
+rollback.** This file is how. A change whose undo is not in here, or in its
+own run log, is not ready to ship.
+
+Production: API + worker on EC2 `i-00a27148d4660cb45` (eu-central-1, SSM
+only: ports 22 and 3001 are closed), Postgres on RDS, web on Vercel,
+mobile through the stores (no OTA yet).
+
+## Which one do I need?
+
+| Symptom after a change | Section | Time |
+|---|---|---|
+| API errors / wrong behaviour after a backend deploy | Backend code | ~1 min |
+| A migration damaged data or the schema | Database | minutes to an hour |
+| Something broke after an `.env` edit | EC2 `.env` | seconds |
+| Web app broken after a push | Web (Vercel) | instant |
+| A new mobile feature misbehaves in the field | Mobile | instant (server switch) |
+| A security group, IAM, secret or bucket change broke something | AWS / GitHub settings | per change |
+
+## Backend code
+
+Each deploy goes into `/home/ubuntu/releases/<sha>/dist`; `backend/dist` is
+a symlink to the live one; the last 5 releases are kept
+([`deploy.sh`](../../deploy.sh)). [`rollback.sh`](../../rollback.sh) points it
+back and reloads pm2, restoring the previous link by itself if the health
+check fails. It never touches the database.
+
+From a laptop (AWS login required):
+
+```bash
+run() {  # run a command on the host as ubuntu, print the output
+  CID=$(aws ssm send-command --region eu-central-1 --instance-ids i-00a27148d4660cb45 \
+    --document-name AWS-RunShellScript \
+    --parameters "commands=[\"sudo -u ubuntu bash -lc 'cd /home/ubuntu/apps/hotel-crm && $1'\"]" \
+    --query Command.CommandId --output text)
+  aws ssm wait command-executed --region eu-central-1 --command-id "$CID" --instance-id i-00a27148d4660cb45 || true
+  aws ssm get-command-invocation --region eu-central-1 --command-id "$CID" --instance-id i-00a27148d4660cb45 \
+    --query '[Status,StandardOutputContent,StandardErrorContent]' --output text
+}
+run './rollback.sh --list'      # * marks the live release
+run './rollback.sh'             # back one release
+run './rollback.sh 5d70ffdf'    # or to a named one
+```
+
+Then check: `curl -s https://deepcleaninghub.de/api/v1/health/ready` and,
+when the chatbot matters, `/api/v1/chatbot/commands` answers 401.
+
+**Roll forward** = deploy again (`deploy.sh` resets to `origin/main`), or
+`./rollback.sh <newer sha>` if that release is still kept. While on a rolled-
+back release the host's git is on a detached HEAD at that sha; that is
+expected.
+
+If the release you need has aged out (only 5 kept), deploy that commit the
+normal way from a worktree build.
+
+## Database
+
+Two layers, in the order you reach for them:
+
+1. **Code rollback first.** Migrations are *expand-only*
+   ([`migration-reversibility.test.ts`](../../backend/src/__tests__/migration-reversibility.test.ts)
+   fails any that drops, renames, retypes, truncates, or adds a NOT NULL column
+   without a default), so the previous build runs on the new schema. Rolling the
+   code back is almost always enough; the new tables or columns sit unused.
+   Destructive changes go in a later *contract* migration, marked by a
+   `CONTRACT` file in its folder that says why the old code is gone.
+2. **Undo the migration by hand** with its `down.sql`, only if the schema
+   itself must go. Over SSM on the host:
+   `psql "${DATABASE_URL%%\?*}" -f backend/prisma/migrations/<name>/down.sql`
+   then delete its row: `DELETE FROM _prisma_migrations WHERE migration_name='<name>';`
+   (the `?schema=` suffix must be stripped for psql; see the production-DB
+   memory note). Test the same `down.sql` on local Postgres first.
+3. **Snapshot restore** — last resort, for data damage. `deploy.sh` takes
+   `predeploy-<sha12>-<UTC time>` of `$RDS_INSTANCE_ID` before any deploy
+   that has pending migrations, and refuses to migrate if it cannot. Restore
+   creates a *new* instance; point the host's `DATABASE_URL` at it with
+   `env-edit.sh` and reload pm2, then retire the old one:
+   ```bash
+   aws rds describe-db-snapshots --region eu-central-1 --query 'DBSnapshots[?starts_with(DBSnapshotIdentifier,`predeploy-`)].[DBSnapshotIdentifier,SnapshotCreateTime]' --output table
+   aws rds restore-db-instance-from-db-snapshot --region eu-central-1 \
+     --db-snapshot-identifier <snap> --db-instance-identifier <db>-restored \
+     --db-subnet-group-name <same as original> --vpc-security-group-ids <same as original>
+   ```
+   Everything written after the snapshot is lost from the restored copy:
+   decide with the owner before doing this. RDS automated backups
+   (point-in-time) are a further fallback.
+
+## EC2 `.env`
+
+The production `backend/.env` exists only on the host. Never edit it
+without a backup; [`env-edit.sh`](../../env-edit.sh) makes one first (last
+10 kept, in `/home/ubuntu/env-backups`, mode 600):
+
+```bash
+run './env-edit.sh set CHATBOT_DAILY_CAP 400'
+run './env-edit.sh list'
+run './env-edit.sh restore'      # newest backup (the replaced file is backed up too)
+run 'pm2 reload ecosystem.config.js --env production --update-env'
+```
+
+Host-only deploy settings live in `/home/ubuntu/.deploy.env`
+(`RDS_INSTANCE_ID=...`), not in the app's `.env`.
+
+## Web (Vercel)
+
+A push to `main` deploys. To undo: Vercel dashboard → the project →
+Deployments → the last good one → **Promote to Production** (instant, no
+build). Then revert the commit on `main`, or the next push re-deploys the
+bad code.
+
+## Mobile
+
+Installed binaries cannot be rolled back, and there is no OTA yet. So every
+new mobile flow ships behind a **server-side switch** the apps read at
+launch (`FEATURE_*` in the host `.env`, exposed on `/api/v1/features`); off
+means the apps show the previous screens. Turning one off is an `env-edit.sh`
+change plus a pm2 reload. The backend keeps the old endpoints while any
+installed version still calls them. *First switch: `FEATURE_ROOM_BOARD`,
+added with the room board (see `docs/implementation/ROOM_BOARD_PLAN.md`).*
+
+## AWS / GitHub settings
+
+Before changing a security group, IAM role/policy, GitHub secret, bucket
+policy or similar: save the current state (`aws ... describe-*` / `get-*`
+output) to the run log of that change, and write the exact undo command
+next to it. Examples already done this way: the security-group rules closed
+on 2026-12-11, the OIDC deploy role.
+
+## Drill record
+
+| Date | What | Result |
+|---|---|---|
+| — | first drill pending: deploy, `rollback.sh`, roll forward | — |

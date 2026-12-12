@@ -10,7 +10,10 @@ echo "Fetching latest code..."
 PREV=$(git rev-parse HEAD)
 
 git fetch origin
-git reset --hard origin/main
+# checkout -B rather than reset --hard: after a rollback.sh the repository sits
+# on a detached HEAD at the old release, and a reset would keep it detached
+# with `main` left behind. This puts `main` back on origin/main either way.
+git checkout -q -f -B main origin/main
 
 # Self-modifying-script guard: this script just rewrote the very file bash
 # is currently interpreting (git reset --hard above can change this file's
@@ -29,6 +32,11 @@ if [ -z "${DEPLOY_REEXEC:-}" ]; then
 fi
 
 PREV="$DEPLOY_PREV_SHA"
+
+# Host-only deploy settings (RDS_INSTANCE_ID for the pre-migration snapshot).
+# Kept out of backend/.env on purpose: that file is the app's runtime config.
+# shellcheck disable=SC1091
+[ -f /home/ubuntu/.deploy.env ] && . /home/ubuntu/.deploy.env
 NEW=$(git rev-parse HEAD)
 
 # Where deploy.yml rsyncs the CI-built backend/dist before invoking this
@@ -73,29 +81,87 @@ cd backend
 
 npx --no-install prisma generate
 
+# Snapshot the database before applying any migration (owner rule
+# 2026-12-13: every change must be reversible). Until then a bad migration
+# had no way back at all: the 82 migrations are forward-only, and RDS's daily
+# automated backup can be up to a day old. Only taken when something is
+# actually pending, so an ordinary code deploy costs nothing. If the snapshot
+# cannot be taken, the deploy STOPS before migrating -- the old build keeps
+# running untouched. Undo: docs/ops/ROLLBACK.md, "Database".
+if ! npx --no-install prisma migrate status >/dev/null 2>&1; then
+    if [ -n "${RDS_INSTANCE_ID:-}" ]; then
+        SNAP="predeploy-${NEW:0:12}-$(date -u +%Y%m%d%H%M)"
+        echo "Pending migrations -- snapshotting $RDS_INSTANCE_ID as $SNAP..."
+        aws rds create-db-snapshot --region eu-central-1 \
+            --db-instance-identifier "$RDS_INSTANCE_ID" --db-snapshot-identifier "$SNAP" >/dev/null
+        aws rds wait db-snapshot-available --region eu-central-1 --db-snapshot-identifier "$SNAP"
+        echo "Snapshot $SNAP ready."
+    else
+        echo "ERROR: migrations are pending but RDS_INSTANCE_ID is not set; refusing to migrate without a snapshot." >&2
+        exit 1
+    fi
+fi
+
 echo "Running migrations..."
 npx --no-install prisma migrate deploy
 
 cd ..
 
-# Take the build produced in CI (deploy.yml) rather than compiling here.
+# Release directories (owner rule 2026-12-13: every change must be reversible).
 #
-# Falls back to building on the host when no staged artifact is present, so a
-# failed/skipped transfer degrades to the previous behaviour instead of
-# restarting pm2 onto a stale or missing dist. The fallback needs
-# devDependencies (typescript) that the production install above omits, hence
-# the extra install on that path only -- still backend-scoped (595 packages),
-# never the full 1396-package monorepo.
+# This used to `rm -rf backend/dist` and move the new build over it, so the
+# previous build was gone the moment a deploy started and "roll back" meant
+# rebuilding an old commit by hand. Now each build lives in
+# $RELEASES/<sha>/dist and backend/dist is a SYMLINK to the live one; pm2's
+# script path (./backend/dist/server.js) is unchanged. rollback.sh repoints
+# the link at an earlier release and reloads pm2. The last 5 are kept.
+#
+# The CI artifact is taken when present; otherwise it falls back to building
+# on the host. That fallback needs devDependencies (typescript) the
+# production install omits, hence the extra install on that path only --
+# still backend-scoped (595 packages), never the full 1396-package monorepo.
+RELEASES="${RELEASES:-/home/ubuntu/releases}"
+REL="$RELEASES/$NEW"
+mkdir -p "$RELEASES"
+rm -rf "$REL" && mkdir -p "$REL"
 if [ -d "$STAGED_DIST" ]; then
-    echo "Installing CI-built application from $STAGED_DIST..."
-    rm -rf backend/dist
-    mv "$STAGED_DIST" backend/dist
+    echo "Installing CI-built application from $STAGED_DIST into $REL..."
+    mv "$STAGED_DIST" "$REL/dist"
     rmdir "$(dirname "$STAGED_DIST")" 2>/dev/null || true
 else
     echo "WARNING: no staged build at $STAGED_DIST -- building on the host (fallback)."
     npm ci --workspace backend
+    # tsc writes into backend/dist: it must be a real directory, never the
+    # symlink, or the build would overwrite the release it points at.
+    rm -rf backend/dist
     npm run build --workspace backend
+    mv backend/dist "$REL/dist"
 fi
+# "previous" = the release that was LIVE, not git's previous HEAD: a deploy
+# that failed after the checkout (e.g. refused to migrate) has already moved
+# git forward, so HEAD-before-this-run can be this very commit.
+LIVE=$(cat "$RELEASES/CURRENT" 2>/dev/null || echo "$PREV")
+printf 'sha=%s\ndeployed_at=%s\nprevious=%s\nlock=%s\n' "$NEW" "$(date -u +%FT%TZ)" "$LIVE" \
+    "$(git rev-parse "$NEW":package-lock.json)" > "$REL/RELEASE"
+
+# A pre-release-directories host still has a real backend/dist. Keep it as
+# a release too, so the very first rollback has somewhere to go.
+if [ -d backend/dist ] && [ ! -L backend/dist ]; then
+    if [ "$PREV" != "$NEW" ] && [ ! -e "$RELEASES/$PREV" ]; then
+        mkdir -p "$RELEASES/$PREV" && mv backend/dist "$RELEASES/$PREV/dist"
+        printf 'sha=%s\nlock=%s\nnote=adopted from the pre-release-directory layout\n' "$PREV" \
+            "$(git rev-parse "$PREV":package-lock.json)" > "$RELEASES/$PREV/RELEASE"
+    else
+        rm -rf backend/dist
+    fi
+fi
+ln -sfn "$REL/dist" backend/dist.next && mv -Tf backend/dist.next backend/dist
+echo "$NEW" > "$RELEASES/CURRENT"
+
+# Keep the 5 newest releases; never delete the live one.
+ls -1t "$RELEASES" | grep -E '^[0-9a-f]{40}$' | tail -n +6 | while read -r old; do
+    [ "$old" = "$NEW" ] || rm -rf "${RELEASES:?}/$old"
+done
 
 echo "Restarting ecosystem..."
 pm2 reload ecosystem.config.js --env production --update-env

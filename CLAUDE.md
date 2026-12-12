@@ -68,6 +68,14 @@ satisfy the test.
 
 These are standing instructions from the repository owner, not preferences:
 
+- **Every change must be reversible, and name its rollback** (owner,
+  2026-12-13) — code, database, EC2, `.env`, AWS, Vercel, mobile. How:
+  [`docs/ops/ROLLBACK.md`](docs/ops/ROLLBACK.md). Backend deploys keep the
+  last 5 releases (`rollback.sh`); migrations are expand-only with a
+  `down.sql` (enforced by `migration-reversibility.test.ts`); edit the host
+  `.env` only through `env-edit.sh`; new mobile flows ship behind a server
+  switch; record the before-state and undo command of any AWS/GitHub change.
+
 - **Work directly on `main`. Do not create branches** (owner instruction,
   2026-12-11). No feature branches, no PRs, and no extra worktrees or clones
   under `~/projects` for work. Commit on `main` in this checkout and push

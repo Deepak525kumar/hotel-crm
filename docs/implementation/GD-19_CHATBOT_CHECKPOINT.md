@@ -209,6 +209,11 @@ A new registry seam, `ToolRegistration.precheck`, lets a write prove its target 
 confirmation is issued. It is read-only by contract and is not an authorization layer: `invoke`
 repeats every check at execution.
 
+**2026-12-13 — pending, not yet approved:** the room-board plan
+([`ROOM_BOARD_PLAN.md`](ROOM_BOARD_PLAN.md)) will bring eight `housekeeping.*` tools for approval
+and retire `rooms.fix_my_room`, `rooms.record_worker_count` and `rooms.my_rooms`. Each new tool still
+needs its own explicit approval when it is registered; the plan's approval does not grant them.
+
 ## 3. Every other `OD-CHAT-*` item — exact current status
 
 ### Resolved
