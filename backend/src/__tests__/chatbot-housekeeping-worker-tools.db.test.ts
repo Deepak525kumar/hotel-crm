@@ -97,7 +97,7 @@ describe('housekeeping cleaner tools (real database)', () => {
     expect(await run(startRoomTool, { room_number: '102' } satisfies Args, ada)).toContain('102 is yours');
     const row = await p.roomDay.findFirstOrThrow({ where: { hotel_id: hotelId, day, room: { number: '102' } }, include: { events: true } });
     expect(row.cleaning_status).toBe('IN_PROGRESS');
-    expect(row.events.at(-1)).toMatchObject({ to_status: 'IN_PROGRESS', source: 'ORLA' });
+    expect(row.events.find((e) => e.to_status === 'IN_PROGRESS')).toMatchObject({ source: 'ORLA' });
     expect(await run(startRoomTool, { room_number: '102' }, ben)).toContain('Ada Beispiel');
   });
 
@@ -115,17 +115,25 @@ describe('housekeeping cleaner tools (real database)', () => {
     expect(await run(finishRoomTool, { room_number: '102' }, ada)).toContain('waits for a check');
     const row = await p.roomDay.findFirstOrThrow({ where: { hotel_id: hotelId, day, room: { number: '102' } }, include: { events: true } });
     expect(row.cleaning_status).toBe('INSPECTION');
-    expect(row.events.at(-1)).toMatchObject({ to_status: 'INSPECTION', source: 'ORLA' });
+    expect(row.events.find((e) => e.to_status === 'INSPECTION')).toMatchObject({ source: 'ORLA' });
     expect(await p.roomLog.count({ where: { hotel_id: hotelId, room_number: '102' } })).toBe(1);
     expect(await run(myRoomsTodayTool, {}, ada)).toContain('Finished today: 102');
   });
 
-  it('"done with 103" through rooms.log_cleaned finishes a room started on the board (one log, inspection)', async () => {
+  it('"done with 103" through the unconfirmed rooms.log_cleaned points to the confirmed finish and writes nothing (SEC-RB4-01/M3)', async () => {
     await run(startRoomTool, { room_number: '103' }, ada);
-    expect(await run(logRoomCleaned, { room_number: '103' }, ada)).toContain('103');
+    expect(await run(logRoomCleaned, { room_number: '103' }, ada)).toContain('finish room 103');
     const row = await p.roomDay.findFirstOrThrow({ where: { hotel_id: hotelId, day, room: { number: '103' } } });
-    expect(row.cleaning_status).toBe('INSPECTION');
-    expect(row.room_log_id).not.toBeNull();
-    expect(await p.roomLog.count({ where: { hotel_id: hotelId, room_number: '103' } })).toBe(1);
+    expect(row.cleaning_status).toBe('IN_PROGRESS');
+    expect(await p.roomLog.count({ where: { hotel_id: hotelId, room_number: '103' } })).toBe(0);
+    expect(await run(finishRoomTool, { room_number: '103' }, ada)).toContain('waits for a check');
+  });
+
+  it('finish never turns an unknown room or a range into a typed log on a board hotel (M1)', async () => {
+    for (const said of ['999', '101-103']) {
+      expect(await run(finishRoomTool, { room_number: said }, ada)).not.toMatch(/logged|finished/);
+    }
+    expect(await run(finishRoomTool, { room_number: '101' }, ada)).toContain('Start room 101');
+    expect(await p.roomLog.count({ where: { hotel_id: hotelId, room_number: { in: ['999', '101-103', '101'] } } })).toBe(0);
   });
 });

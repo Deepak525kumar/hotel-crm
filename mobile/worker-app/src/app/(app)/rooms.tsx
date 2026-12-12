@@ -1,4 +1,8 @@
 import { ActivityIndicator, StyleSheet } from 'react-native';
+import { useTranslation } from 'react-i18next';
+
+import { ThemedText } from '@/components/themed-text';
+import { Button } from '@/components/ui';
 
 import { ThemedView } from '@/components/themed-view';
 import { RoomBoard } from '@/components/RoomBoard';
@@ -16,11 +20,20 @@ import { useTheme } from '@/hooks/use-theme';
 export default function RoomsTab() {
   const theme = useTheme();
   const rb = useRoomBoard();
+  const { t } = useTranslation();
 
   if (!rb.settled) {
     return (
       <ThemedView style={styles.center}>
         <ActivityIndicator color={theme.text} />
+      </ThemedView>
+    );
+  }
+  if (rb.loadFailed) {
+    return (
+      <ThemedView style={styles.center}>
+        <ThemedText style={styles.msg}>{t('common.loadFailed', 'Failed to load')}</ThemedText>
+        <Button label={t('common.retry', 'Retry')} onPress={() => void rb.refresh()} />
       </ThemedView>
     );
   }
@@ -31,5 +44,6 @@ export default function RoomsTab() {
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 },
+  msg: { textAlign: 'center' },
 });

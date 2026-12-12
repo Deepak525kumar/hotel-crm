@@ -48,3 +48,15 @@
 - Turn `FEATURE_ROOM_BOARD` off (env-edit.sh), and the old screen returns.
 - Backend: `rollback.sh` (no migration).
 - Code: revert the commit.
+
+## Hardening pass (independent reviews, same day)
+- **Security: PASS.** No exploitable cross-hotel, IDOR or authorization-from-arguments issue.
+- **Fixed** (SEC-RB4-01 = correctness M3): the unconfirmed `rooms.log_cleaned` ran the board Finish that `finish_room` asks to confirm. For a room the worker started on the board it now writes nothing and replies "Say 'finish room 214' and confirm". The approved confirmation stands.
+- **Fixed, M1:** `finish_room` fell back to a typed log on any refusal. It wrote "0214", "214-216" or a misheard number as rooms of that literal name, dodging the one-log-per-room block and the claim guard. It now falls back only when the board does not apply at all. Unknown rooms, ranges, unstarted rooms and colleagues' rooms are refused by name.
+- **Fixed, M2:** the board check now runs before log_cleaned's Berlin-today shift lookup, so a night shift's 00:30 "214 fertig" is no longer refused as "no shift today".
+- **Fixed, L1:** a failed first board load (network or 5xx) used to drop silently to the typed screen. It now shows "Failed to load" with Retry, using existing strings, so no new locale keys. A 4xx still means no board, and the typed screen stands.
+- **Fixed, L2:** the claim-guard refusal now tells the worker to ask the manager to release an abandoned room.
+- **Not a defect:** the reviewer said a re-clean by a different worker could never be finished. It can: `room_log_id` is never cleared, so Finish reuses the day's log (one log per room per day, owner decision).
+- **Test flake fixed:** the cleaner-tools test read status events without an order and took the last one. Postgres gives no order, so the test failed intermittently in the full suite. It now finds the event by its target status.
+- **New real-DB tests:** "done" points to finish and writes nothing; unknown rooms and ranges write no log. That file now has 7 tests.
+- **Gates:** backend 5117, worker 443; typecheck and lint 0 errors.

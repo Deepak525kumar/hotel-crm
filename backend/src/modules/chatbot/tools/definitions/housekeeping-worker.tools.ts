@@ -52,34 +52,52 @@ function isBoard(x: MyBoard | ReturnType<typeof refuse>): x is MyBoard {
   return (x as MyBoard).rooms !== undefined;
 }
 
+type Refusal = ReturnType<typeof refuse>;
+type Found =
+  | { kind: 'room'; hotel: string; room: MyBoard['rooms'][number] }
+  // The board does not apply at all (no live shift with a board, or the hotel
+  // has no room list): the only case where the old typed log may take over.
+  | { kind: 'no_board'; refusal: Refusal }
+  // The board applies but the words did not name exactly one of its rooms.
+  // Never fall back to a typed log here: "0214" or "214-216" would be written
+  // as a room of that literal name, dodging the one-log-per-room block and the
+  // claim guard (review M1, 2026-12-13).
+  | { kind: 'refused'; refusal: Refusal };
+
 /** One room by the number the worker said, on their shift's hotel. */
-async function oneRoom(actor: ActorContext, said: string) {
+async function oneRoom(actor: ActorContext, said: string): Promise<Found> {
   const board = await myBoard(actor);
-  if (!isBoard(board)) return board;
+  if (!isBoard(board)) return { kind: 'no_board', refusal: board };
   const { rooms, unknown } = resolveRoomSpec(said, board.rooms.map((r) => ({ id: r.room_id, number: r.number, floor: r.floor })));
-  if (unknown.length || rooms.length === 0) return refuse('NOT_FOUND', `There is no room ${said} at ${board.hotel}.`);
-  if (rooms.length > 1) return refuse('NEEDS_INPUT', 'One room at a time -- which room?');
-  return { hotel: board.hotel, room: board.rooms.find((r) => r.room_id === rooms[0]!.id)! };
+  if (unknown.length || rooms.length === 0) return { kind: 'refused', refusal: refuse('NOT_FOUND', `There is no room ${said} at ${board.hotel}.`) };
+  if (rooms.length > 1) return { kind: 'refused', refusal: refuse('NEEDS_INPUT', 'One room at a time -- which room?') };
+  return { kind: 'room', hotel: board.hotel, room: board.rooms.find((r) => r.room_id === rooms[0]!.id)! };
+}
+
+function startedByMe(r: MyBoard['rooms'][number]): boolean {
+  return r.mine && r.cleaning_status === RoomCleaningStatus.IN_PROGRESS;
 }
 
 /**
- * For rooms.log_cleaned: a cleaner who started a room on the board and then
- * says "done with 214" must get the board's Finish, not a bare room log -- a
- * log alone leaves the room "being cleaned" on every board and out of the
- * checker's queue. Returns null when the room is not one this worker has in
- * progress on a board, so the old typed flow carries on unchanged.
+ * For rooms.log_cleaned ("done with 214"), which is unconfirmed. A room this
+ * worker started on the board must be FINISHED there -- a bare log would leave
+ * it "being cleaned" and out of the checker's queue -- but finishing is the
+ * confirmed housekeeping.finish_room, and an unconfirmed tool must not do what
+ * the approved confirmed one asks to confirm (reviews SEC-RB4-01 / M3,
+ * 2026-12-13). So this returns a pointer to finish_room, nothing is written,
+ * and null when the room is not one this worker has in progress on a board.
+ * Runs BEFORE log_cleaned's today-only shift lookup, because the board uses
+ * the live shift's own day: a night shift's 00:30 "214 fertig" must not be
+ * refused as "no shift today" (review M2).
  */
-export async function finishIfStartedOnBoard(actor: ActorContext, said: string): Promise<{ finished: string } | ReturnType<typeof refuse> | null> {
+export async function boardFinishPointer(actor: ActorContext, said: string): Promise<Refusal | null> {
   if (actor.role !== 'worker') return null;
   const found = await oneRoom(actor, said);
-  if (!('room' in found)) return null;
-  if (!found.room.mine || found.room.cleaning_status !== RoomCleaningStatus.IN_PROGRESS) return null;
-  try {
-    await housekeepingService.finishRoom(toServiceActor(actor), found.room.room_id, undefined, RoomStatusSource.ORLA);
-    return { finished: found.room.number };
-  } catch (error) {
-    return failure(error);
-  }
+  if (found.kind !== 'room' || !startedByMe(found.room)) return null;
+  return refuse(
+    'NEEDS_INPUT',
+    `Room ${found.room.number} was started on the room board. Say "finish room ${found.room.number}" and confirm, and it goes to the checker.`
+  );
 }
 
 function failure(error: unknown) {
@@ -179,7 +197,7 @@ export const startRoomTool = registerTool<RoomArgs>({
 
   invoke: async (args, actor) => {
     const found = await oneRoom(actor, args.room_number);
-    if (!('room' in found)) return found;
+    if (found.kind !== 'room') return found.refusal;
     try {
       await housekeepingService.startRoom(toServiceActor(actor), found.room.room_id, undefined, RoomStatusSource.ORLA);
       return { started: found.room.number };
@@ -187,6 +205,7 @@ export const startRoomTool = registerTool<RoomArgs>({
       return failure(error);
     }
   },
+
 
   compress: (raw: unknown): CompactResult => {
     const refusal = asRefusal(raw);
@@ -217,23 +236,30 @@ export const finishRoomTool = registerTool<RoomArgs>({
 
   invoke: async (args, actor) => {
     const found = await oneRoom(actor, args.room_number);
-    if (!('room' in found) || !found.room.mine || found.room.cleaning_status !== RoomCleaningStatus.IN_PROGRESS) {
-      // Not a room this cleaner started on a board (hotel not on the board
-      // yet, or the room was never started): the model routes "done with 214"
-      // here as well as to rooms.log_cleaned, so give it that tool's answer
-      // rather than a refusal. Dynamic import: daily-operations imports this
-      // file for the reverse direction.
+    if (found.kind === 'refused') return found.refusal;
+    if (found.kind === 'no_board') {
+      // Hotel not on the board (or no live board shift): the model routes
+      // "done with 214" here as well as to rooms.log_cleaned, so give that
+      // tool's answer. Dynamic import: daily-operations imports this file.
       const { logRoomCleaned } = await import('./daily-operations.tools.js');
       const logged = (await logRoomCleaned.invoke(args, actor)) as { room?: string } | null;
       return logged && 'room' in logged && logged.room ? { finished: logged.room, typed: true } : logged;
     }
+    const r = found.room;
+    if (!startedByMe(r)) {
+      if (r.cleaning_status === RoomCleaningStatus.IN_PROGRESS && r.cleaned_by) {
+        return refuse('UNAVAILABLE', `Room ${r.number} is being cleaned by ${r.cleaned_by.name}.`);
+      }
+      return refuse('NEEDS_INPUT', `Start room ${r.number} on the room board before finishing it.`);
+    }
     try {
-      await housekeepingService.finishRoom(toServiceActor(actor), found.room.room_id, undefined, RoomStatusSource.ORLA);
-      return { finished: found.room.number };
+      await housekeepingService.finishRoom(toServiceActor(actor), r.room_id, undefined, RoomStatusSource.ORLA);
+      return { finished: r.number };
     } catch (error) {
       return failure(error);
     }
   },
+
 
   compress: (raw: unknown): CompactResult => {
     const refusal = asRefusal(raw);

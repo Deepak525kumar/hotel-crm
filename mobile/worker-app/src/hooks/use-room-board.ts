@@ -1,7 +1,7 @@
 import useSWR from 'swr';
 
 import { POLL_INTERVAL_MS } from '@/constants/polling';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth-store';
 
 /** SWR keys shared by the Rooms tab and the room detail, so one fetch feeds both. */
@@ -37,8 +37,16 @@ export function useRoomBoard() {
   // spinner rather than flashing the typed screen and swapping it out.
   const featuresSettled = features !== undefined || featuresError !== undefined;
   const settled = featuresSettled && (!enabled || data !== undefined || board.error !== undefined);
+  // First load failed for a reason that is not "no board for you" (network,
+  // 5xx): say so with a retry. Falling back to the typed screen here let a
+  // worker with a room started on the board log it by hand instead, with no
+  // sign anything was wrong (review L1, 2026-12-13). A 4xx still means the
+  // server will not open a board for this worker, so the typed screen stands.
+  const status = board.error instanceof ApiError ? board.error.status : 0;
+  const loadFailed = enabled && data === undefined && board.error !== undefined && !(status >= 400 && status < 500);
   return {
     enabled,
+    loadFailed,
     settled,
     showBoard,
     board: data,

@@ -262,7 +262,9 @@ export class RoomService extends BaseService {
     if (claimed) {
       const name = [claimed.cleaned_by?.first_name, claimed.cleaned_by?.last_name].filter(Boolean).join(' ');
       throw new ConflictError(
-        name ? `Room ${claimed.room.number} is being cleaned by ${name}` : `Room ${claimed.room.number} is being cleaned by someone else`
+        name
+          ? `Room ${claimed.room.number} is being cleaned by ${name}. If they have gone, ask your manager to release it.`
+          : `Room ${claimed.room.number} is being cleaned by someone else. Ask your manager to release it.`
       );
     }
 
