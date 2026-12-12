@@ -175,6 +175,12 @@ describe('rule: least privilege', () => {
       'calendar.withdraw_worker_absence',
       'job_requests.list_for_my_team',
       'job_requests.cancel_request',
+      // Room board, manager tools (2026-12-13). rooms:* alone is held by workers;
+      // staffing:* is what keeps these out of a worker's reach.
+      'housekeeping.set_occupancy',
+      'housekeeping.copy_occupancy',
+      'housekeeping.set_room_status',
+      'housekeeping.board_summary',
     ];
     const worker = actorFor('WORKER');
 

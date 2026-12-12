@@ -150,6 +150,9 @@ const ARG_LABELS: Record<string, string> = {
   worker: 'Worker',
   skill: 'Skill',
   picked: 'Picked (free that day)',
+  changes: 'Rooms',
+  except: 'Except',
+  occupancy: 'Occupancy',
 };
 
 /**
@@ -189,6 +192,9 @@ const TOOL_ACTIONS: Record<string, string> = {
   'calendar.withdraw_worker_absence': "Withdraw a worker's day off",
   'job_requests.cancel_request': 'Cancel a job request',
   'users.update_my_profile': 'Update your phone or language',
+  'housekeeping.set_occupancy': "Save the rooms' occupancy",
+  'housekeeping.copy_occupancy': "Copy the previous day's occupancy",
+  'housekeeping.set_room_status': 'Change the status of rooms',
 };
 
 /**

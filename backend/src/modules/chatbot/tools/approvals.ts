@@ -232,3 +232,19 @@ export const APPROVED_2026_12_11_FILL_WITH_FREE_STAFF =
   "pick up to 10 free, eligible staff of the requested kind from the hotel's own group, show " +
   'them in the confirmation, and place them through assignments.place_many on Yes. A later ' +
   'change to scope, risk tier or permission requires re-approval.';
+
+/**
+ * Room board, manager tools (ROOM_BOARD_PLAN step 3, ADR-076).
+ *
+ * PENDING until the commissioning human approves these four tools by name:
+ * the plan's approval (2026-12-13) does not grant tools (GD-19 §2b), and
+ * assertAllToolsApproved() refuses to boot with FEATURE_CHATBOT on while this
+ * says PENDING. That refusal is the control, so they cannot reach production
+ * unapproved by accident.
+ */
+export const APPROVED_2026_12_13_ROOM_BOARD_MANAGER =
+  'PENDING owner approval under ADR-053 item 4 (requested 2026-12-13). Covers ' +
+  'housekeeping.set_occupancy, housekeeping.copy_occupancy, housekeeping.set_room_status ' +
+  '(HIGH_RISK_WRITE, confirmed, rooms:write + staffing:write) and housekeeping.board_summary ' +
+  '(READ_ONLY, rooms:read + staffing:read), offered to admin, manager and regional manager only. ' +
+  'No role gains a permission.';

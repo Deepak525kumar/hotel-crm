@@ -240,6 +240,9 @@ The old and new tools are never registered together, so Orla never has two ways 
 - **Data-layer E2E (new scenario file):** set up a fictional hotel → manager saves occupancy (app and Orla) → worker starts and finishes 2 rooms → checker marks one clean and sends one back → worker reworks → checker clean. Read the RoomDay, RoomLog, QualityVerification and analytics rows at each step.
 - **Regression:** scenarios 12, 18 and 27, the analytics and leaderboard numbers unchanged for a hotel without the board, and the Orla routing check with no new repeat failures.
 
+## Decisions after approval
+- **2026-12-13, owner: "keep exact copy".** Copying the previous day's occupancy (web, app and Orla's `housekeeping.copy_occupancy`) copies each value as it is. It does not map yesterday's arrival to today's stayover or departure to vacant.
+
 ## Progress
 | Step | State | Date | Evidence |
 |---|---|---|---|

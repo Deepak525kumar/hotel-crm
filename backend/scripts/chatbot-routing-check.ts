@@ -401,6 +401,22 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
     (t) => t === 'job_requests.create_broadcast' || t === null],
   ['manager', 'put anna and tomasz at east on wednesday', 'names given: not an automatic pick',
     (t) => t === 'assignments.place_many' || t === 'assignments.place_worker'],
+  // Room board, manager tools (2026-12-13, ROOM_BOARD_PLAN step 3). Collision
+  // probes: occupancy vs status vs copy; board read vs each worker's counts.
+  ['manager', 'departures today 101-110 and 214, stayovers on the 2. OG', 'set_occupancy',
+    (t, a) => t === 'housekeeping.set_occupancy' && Array.isArray(a?.changes) && (a.changes as unknown[]).length >= 2],
+  ['manager', 'Abreisen morgen 305 und 306', 'set_occupancy (de)', picks('housekeeping.set_occupancy')],
+  ['manager', 'room 412 is vacant tonight', 'set_occupancy (vacant)', picks('housekeeping.set_occupancy')],
+  ['manager', "same as yesterday's occupancy but 305 is vacant", 'copy_occupancy with exception',
+    (t, a) => t === 'housekeeping.copy_occupancy' && Array.isArray(a?.except)],
+  ['manager', 'Belegung wie gestern übernehmen', 'copy_occupancy (de)', picks('housekeeping.copy_occupancy')],
+  ['manager', '305 is out of order today', 'set_room_status', (t, a) => t === 'housekeeping.set_room_status' && a?.status === 'out_of_order'],
+  ['manager', 'Zimmer 214 bitte nicht stören', 'set_room_status dnd (de)', (t, a) => t === 'housekeeping.set_room_status' && a?.status === 'dnd'],
+  ['manager', 'how many rooms are still unclean?', 'board_summary', picks('housekeeping.board_summary')],
+  ['manager', 'who cleaned 214 today?', 'board_summary (one room)', (t, a) => t === 'housekeeping.board_summary' && a?.room === '214'],
+  ['manager', 'wie viele Zimmer muss man heute noch putzen', 'board_summary (de)', picks('housekeeping.board_summary')],
+  ['manager', 'how many rooms has each cleaner done today', 'per-worker counts stay team_today', picks('rooms.team_today')],
+  ['worker', 'done with room 305', 'worker never gets a manager room tool', (t) => !String(t).startsWith('housekeeping.')],
 ];
 
 async function main() {
