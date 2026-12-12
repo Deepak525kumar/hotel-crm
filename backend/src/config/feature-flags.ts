@@ -111,3 +111,17 @@ export function getConsentGateRoles(): readonly string[] {
 export function isChatbotEnabled(): boolean {
   return getEnv().FEATURE_CHATBOT;
 }
+
+/** Room board kill switch (ADR-076): apps show the board only when on. */
+export function isRoomBoardEnabled(): boolean {
+  return getEnv().FEATURE_ROOM_BOARD;
+}
+
+/**
+ * What GET /api/v1/features exposes. Only switches a client needs to decide
+ * which screens to show -- never configuration, secrets or limits. Public on
+ * purpose: an app reads it at launch, before or after sign-in.
+ */
+export function publicFeatures(): { room_board: boolean } {
+  return { room_board: isRoomBoardEnabled() };
+}

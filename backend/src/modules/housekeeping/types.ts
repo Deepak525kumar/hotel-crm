@@ -1,0 +1,98 @@
+import { z } from 'zod';
+import { RoomCleaningStatus, RoomKind, RoomOccupancy } from '@prisma/client';
+
+// Room board (ADR-076). Every schema is .strict(): no request may carry a
+// worker id, role or scope -- identity always comes from req.auth.
+
+const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'day must be YYYY-MM-DD');
+// Same ceiling as rooms/types.ts ROOM_NUMBER_MAX, so a board room can always
+// be written into RoomLog.room_number.
+const ROOM_NUMBER = z.string().trim().min(1, 'A room number is required').max(32);
+const FLOOR_NAME = z.string().trim().min(1, 'A floor name is required').max(60);
+
+export const HotelParamQuerySchema = z.object({ hotel_id: z.string().min(1) });
+
+export const ImportRoomsSchema = z
+  .object({
+    hotel_id: z.string().min(1),
+    // One entry per room. Re-importing an existing room (same key) moves it
+    // to the given floor and reactivates it; it never duplicates.
+    rooms: z
+      .array(
+        z
+          .object({
+            floor: FLOOR_NAME,
+            number: ROOM_NUMBER,
+            kind: z.nativeEnum(RoomKind).optional(),
+          })
+          .strict()
+      )
+      .min(1)
+      .max(2000),
+  })
+  .strict();
+
+export const UpdateHotelRoomSchema = z
+  .object({
+    number: ROOM_NUMBER.optional(),
+    floor: FLOOR_NAME.optional(),
+    kind: z.nativeEnum(RoomKind).optional(),
+    active: z.boolean().optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, 'Nothing to change');
+
+export const BoardQuerySchema = z.object({
+  hotel_id: z.string().min(1).optional(),
+  day: DAY.optional(),
+  status: z.nativeEnum(RoomCleaningStatus).optional(),
+});
+
+export const SetOccupancySchema = z
+  .object({
+    hotel_id: z.string().min(1),
+    day: DAY.optional(),
+    // By room NUMBER as people say it ("214"), matched on the normalised key.
+    // Unknown numbers are reported back, never created.
+    rooms: z
+      .array(z.object({ room: ROOM_NUMBER, occupancy: z.nativeEnum(RoomOccupancy) }).strict())
+      .min(1)
+      .max(2000),
+  })
+  .strict();
+
+export const SetRoomStatusSchema = z
+  .object({
+    status: z.nativeEnum(RoomCleaningStatus),
+    day: DAY.optional(),
+    note: z.string().trim().max(200).optional(),
+  })
+  .strict();
+
+export interface BoardRoomDto {
+  room_id: string;
+  room_day_id: string | null;
+  number: string;
+  kind: RoomKind;
+  occupancy: RoomOccupancy;
+  cleaning_status: RoomCleaningStatus;
+  cleaned_by: { id: string; name: string } | null;
+  cleaning_started_at: string | null;
+  cleaning_finished_at: string | null;
+  room_log_id: string | null;
+  mine: boolean;
+  note: string | null;
+}
+
+export interface BoardDto {
+  hotel: { id: string; name: string } | null;
+  day: string;
+  // Hotels the caller may open, so a client can offer a switcher.
+  hotels: Array<{ id: string; name: string }>;
+  floors: Array<{
+    id: string;
+    name: string;
+    counts: { departures: number; stayovers: number; arrivals: number; unclean: number; inspection: number };
+    rooms: BoardRoomDto[];
+  }>;
+}

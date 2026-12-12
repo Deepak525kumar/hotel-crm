@@ -147,13 +147,9 @@ Keep `RoomLog`, `QualityVerification`, rework and their consumers. The new flow 
   - When rework is completed, the room returns to INSPECTION.
 - The rule of at least one photo stays for **every** check, as today (owner decision); `recordInspection`'s guard is unchanged.
 
-**Permissions** (`config/constants.ts`, checked against the real `ROLE_PERMISSIONS`):
-- New tokens:
-  - `housekeeping:read`: all 5 roles, scoped in the service.
-  - `housekeeping:clean-own`: worker and checker.
-- Every role gate lists `manager` **and** `regional_manager`.
+**Permissions** (checked against the real `ROLE_PERMISSIONS`): **no new tokens** (decided while building, 2026-12-13). Reads use `rooms:read` (all 5 roles, scoped in the service); manager writes use a role gate plus `rooms:write`; Start/Finish are **worker-only**, as only workers log rooms today. Every manager gate lists `manager` **and** `regional_manager`.
 
-**Superseding ADR:** "ADR-0xx Room board and daily room state", replacing ADR-028's "no room-task layer". Update the quality MODULE_SPEC, register a new housekeeping module spec, and update the Specification Issues Register.
+**Superseding ADR:** [ADR-076 Room board and daily room state](../14-governance/architecture-decisions/ADR-076-room-board-and-daily-room-state.md) (PROPOSED, awaiting ratification), replacing ADR-028's "no room-task layer". Update the quality MODULE_SPEC, register a new housekeeping module spec, and update the Specification Issues Register.
 
 ## UI, tied to the data and backend above
 
@@ -249,7 +245,7 @@ The old and new tools are never registered together, so Orla never has two ways 
 |---|---|---|---|
 | Plan approved | done | 2026-12-13 | this file |
 | 0. Rollback (releases, rollback.sh, RDS snapshot, env backups, migration guard, runbook, drill) | done (kill switch moves to step 1) | 2026-12-13 | docs/ops/ROLLBACK.md drill record; run log 2026-12-13-rollback-drill |
-| 1. ADR + schema + housekeeping module | not started | | |
+| 1. ADR + schema + housekeeping module | backend done; module spec still owed | 2026-12-13 | ADR-076; migration 20261212205238_room_board; run log 2026-12-13-room-board-backend |
 | 2. Manager web + app setup/board | not started | | |
 | 3. Orla manager tools | not started | | |
 | 4. Worker app | not started | | |

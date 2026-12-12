@@ -442,6 +442,8 @@ model User {
   rooms_completed_entered                        RoomsCompletedEntry[]              @relation("rooms_completed_entered_by")
   // Rooms this worker logged as cleaned, room by room (2026-09-01).
   room_logs                                      RoomLog[]                          @relation("room_log_worker")
+  // Board rooms this worker claimed by pressing Start (ADR-076).
+  room_days_cleaned                              RoomDay[]                          @relation("room_day_cleaner")
   // Epic 9 PR 9.5 (TREQ-001/MIG-GAP-03): manager calendar-placement direct
   // assignment — the worker placed and the manager who placed them.
   calendar_entries_as_worker                     CalendarEntry[]                    @relation("calendar_entry_worker")
@@ -652,6 +654,10 @@ model Hotel {
   // Worker-logged room-by-room records at this hotel (2026-09-01). Also what
   // the checker's room picker and the hotel's room-number typeahead read.
   room_logs                  RoomLog[]
+  // Room board (ADR-076): this hotel's floors, rooms and their daily state.
+  floors                     HotelFloor[]
+  rooms                      HotelRoom[]
+  room_days                  RoomDay[]
   // GD-14/OD-GEO-002 (SPEC-GEO-001): worker geofence checks against this
   // hotel's coordinates (backend-geo-owned, read-only from CRM's side).
   geo_checkins               WorkerGeoCheckin[]
@@ -1505,6 +1511,8 @@ model RoomLog {
   verification_id String?              @unique
   verification    QualityVerification? @relation(fields: [verification_id], references: [id], onDelete: SetNull)
   logged_at       DateTime             @default(now())
+  // The board room this log was written for, when it came from Finish.
+  room_day        RoomDay?
   updated_at      DateTime             @updatedAt
 
   // The hard block: one log per room per hotel per day, across ALL workers
@@ -2259,4 +2267,129 @@ model ChatbotBudgetCounter {
   year_month   String   @id // "2026-08"
   tokens_spent Int      @default(0)
   updated_at   DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Room board (ADR-076, owner decision 2026-12-13). Additive only: nothing
+// above is altered, and the old flow (typed RoomLog) keeps working beside it.
+// ---------------------------------------------------------------------------
+
+enum RoomOccupancy {
+  VACANT
+  DEPARTURE
+  STAYOVER
+  ARRIVAL
+  DEPARTURE_ARRIVAL
+  OCCUPIED
+}
+
+enum RoomCleaningStatus {
+  UNCLEAN
+  IN_PROGRESS
+  INSPECTION
+  CLEAN
+  DND
+  OUT_OF_ORDER
+  OUT_OF_SERVICE
+  NO_SERVICE
+}
+
+enum RoomKind {
+  ROOM
+  PUBLIC_AREA
+}
+
+model HotelFloor {
+  id         String      @id @default(cuid())
+  hotel_id   String
+  hotel      Hotel       @relation(fields: [hotel_id], references: [id], onDelete: Cascade)
+  // As the manager names it: "2. OG", "Ground floor", "Public spaces".
+  name       String
+  sort_order Int         @default(0)
+  rooms      HotelRoom[]
+  created_at DateTime    @default(now())
+  updated_at DateTime    @updatedAt
+
+  @@unique([hotel_id, name])
+}
+
+model HotelRoom {
+  id         String     @id @default(cuid())
+  hotel_id   String
+  hotel      Hotel      @relation(fields: [hotel_id], references: [id], onDelete: Cascade)
+  floor_id   String
+  floor      HotelFloor @relation(fields: [floor_id], references: [id], onDelete: Cascade)
+  // As displayed ("412a", "Lobby").
+  number     String
+  // RoomLog's exact normalisation (rooms/types.ts roomKey: trim + upper-case),
+  // so a board room and a typed log of the same room are the same key.
+  room_key   String
+  kind       RoomKind   @default(ROOM)
+  // Deactivated, never deleted: past RoomDay rows and their logs keep
+  // pointing at it.
+  active     Boolean    @default(true)
+  sort_order Int        @default(0)
+  days       RoomDay[]
+  created_at DateTime   @default(now())
+  updated_at DateTime   @updatedAt
+
+  @@unique([hotel_id, room_key])
+  @@index([floor_id])
+}
+
+/// One room on one Berlin calendar day. Created lazily (board opened,
+/// occupancy saved, room started), so an untouched room has no row.
+model RoomDay {
+  id                   String             @id @default(cuid())
+  room_id              String
+  room                 HotelRoom          @relation(fields: [room_id], references: [id], onDelete: Cascade)
+  // Denormalised so the board for a hotel and day is one indexed read.
+  hotel_id             String
+  hotel                Hotel              @relation(fields: [hotel_id], references: [id], onDelete: Cascade)
+  day                  DateTime           @db.Date
+  occupancy            RoomOccupancy      @default(VACANT)
+  cleaning_status      RoomCleaningStatus @default(CLEAN)
+  // Set by Start: the cleaner claims the room (owner decision: cleaners pick,
+  // there is no manager assignment).
+  cleaned_by_id        String?
+  cleaned_by           User?              @relation("room_day_cleaner", fields: [cleaned_by_id], references: [id], onDelete: SetNull)
+  cleaning_started_at  DateTime?
+  cleaning_finished_at DateTime?
+  // The RoomLog Finish wrote through RoomService.logRoom -- the record every
+  // count, report and the checker queue already read.
+  room_log_id          String?            @unique
+  room_log             RoomLog?           @relation(fields: [room_log_id], references: [id], onDelete: SetNull)
+  // Who/when, kept as plain ids like the audit log: they must survive the
+  // user being removed.
+  occupancy_set_by_id  String?
+  occupancy_set_at     DateTime?
+  status_changed_by_id String?
+  status_changed_at    DateTime?
+  note                 String?
+  events               RoomStatusEvent[]
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  @@unique([room_id, day])
+  @@index([hotel_id, day])
+  @@index([cleaned_by_id, day])
+}
+
+enum RoomStatusSource {
+  APP
+  ORLA
+  SYSTEM
+}
+
+model RoomStatusEvent {
+  id          String              @id @default(cuid())
+  room_day_id String
+  room_day    RoomDay             @relation(fields: [room_day_id], references: [id], onDelete: Cascade)
+  from_status RoomCleaningStatus?
+  to_status   RoomCleaningStatus
+  actor_id    String?
+  source      RoomStatusSource    @default(APP)
+  at          DateTime            @default(now())
+
+  @@index([room_day_id, at])
 }

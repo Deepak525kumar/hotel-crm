@@ -78,12 +78,14 @@ export class PlatformTableSweepJob implements ScheduledJob {
   async run(): Promise<void> {
     const notificationsDeleted = await this.sweepNotifications();
     const assignmentsDeleted = await this.sweepOperationalRecords();
+    const roomDaysDeleted = await this.sweepRoomDays();
     const transcriptsDeleted = await this.sweepTranscripts();
 
     logger.info('platform_table_sweep_completed', {
       notifications_deleted: notificationsDeleted,
       notification_retention_days: this.notificationRetentionDays,
       assignments_deleted: assignmentsDeleted,
+      room_days_deleted: roomDaysDeleted,
       operational_retention_days: this.operationalRetentionDays,
       transcripts_deleted: transcriptsDeleted,
       transcript_retention_days: this.transcriptRetentionDays,
@@ -161,6 +163,33 @@ export class PlatformTableSweepJob implements ScheduledJob {
       if (stale.length < this.batchSize) break;
     }
 
+    return total;
+  }
+
+  /**
+   * Room board daily state (ADR-076): occupancy, cleaning status, who claimed
+   * a room, and its RoomStatusEvent history (which cascades from the row).
+   *
+   * Same ten-year window as the shift records above, on its own `day`: these
+   * rows describe the same work. They are NOT reached by the assignment
+   * cascade -- RoomDay hangs off the room inventory, and its link to a
+   * RoomLog is SetNull -- so without this sweep they would outlive the
+   * shifts they describe indefinitely.
+   */
+  private async sweepRoomDays(): Promise<number> {
+    const cutoff = this.cutoff(this.operationalRetentionDays);
+    let total = 0;
+    for (let batch = 0; batch < this.maxBatchesPerRun; batch++) {
+      const stale = await this.prisma.roomDay.findMany({
+        where: { day: { lt: cutoff } },
+        select: { id: true },
+        take: this.batchSize,
+      });
+      if (stale.length === 0) break;
+      const { count } = await this.prisma.roomDay.deleteMany({ where: { id: { in: stale.map((row) => row.id) } } });
+      total += count;
+      if (stale.length < this.batchSize) break;
+    }
     return total;
   }
 

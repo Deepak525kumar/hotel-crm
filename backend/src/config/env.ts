@@ -559,6 +559,12 @@ const envSchema = z.object({
   // plan (wiring the model) actually happens.
   // -------------------------------------------------------------------------
   FEATURE_CHATBOT: strictBooleanFlag(false),
+  // Room board (ADR-076). NOT a route gate -- /housekeeping is always mounted
+  // so managers can enter room lists before the cutover. It tells the apps,
+  // via GET /api/v1/features, whether to show the board or the previous
+  // screens: the server-side kill switch for a mobile flow that has no OTA
+  // and cannot otherwise be rolled back (docs/ops/ROLLBACK.md, "Mobile").
+  FEATURE_ROOM_BOARD: strictBooleanFlag(false),
 
   // REQ-CHAT-004: hard monthly token budget cap, config-stored. Not read
   // anywhere yet (no provider is wired) — present now so ChatbotBudgetCounter

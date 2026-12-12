@@ -3,7 +3,8 @@ import { optionalAuthMiddleware } from '../../middleware/auth.js';
 import { consentGateMiddleware } from '../../middleware/consentGate.js';
 import { checkReadiness } from '../../lib/health.js';
 import { HTTP_STATUS } from '../../config/constants.js';
-import { isChatbotEnabled, isEmploymentRecordEnabled } from '../../config/feature-flags.js';
+import { isChatbotEnabled, isEmploymentRecordEnabled, publicFeatures } from '../../config/feature-flags.js';
+import housekeepingRoutes from '../../modules/housekeeping/routes.js';
 
 import authRoutes from '../../modules/auth/routes.js';
 import userRoutes from '../../modules/users/routes.js';
@@ -53,6 +54,13 @@ router.use('/documents', documentRoutes);
 // unconditionally: additive, and the worker's room tab is the only way rooms
 // get logged at all.
 router.use('/rooms', roomRoutes);
+// Room board (ADR-076): always mounted, see its routes.ts.
+router.use('/housekeeping', housekeepingRoutes);
+// Client feature switches (ADR-076 kill switch). Read per request, so an
+// env change + pm2 reload flips every app at its next launch.
+router.get('/features', (req, res) => {
+  res.json({ status: 'success', data: publicFeatures(), meta: { timestamp: new Date().toISOString(), request_id: req.requestId } });
+});
 router.use('/geo', geoRoutes);
 router.use('/consent', consentRoutes);
 router.use('/retention', retentionRoutes);

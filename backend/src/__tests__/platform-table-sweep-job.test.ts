@@ -45,6 +45,10 @@ const mkPrisma = () => ({
     findMany: jest.fn(async () => []) as jest.MockedFunction<(...args: any[]) => any>,
     deleteMany: jest.fn(async () => ({ count: 0 })) as jest.MockedFunction<(...args: any[]) => any>,
   },
+  roomDay: {
+    findMany: jest.fn(async () => []) as jest.MockedFunction<(...args: any[]) => any>,
+    deleteMany: jest.fn(async () => ({ count: 0 })) as jest.MockedFunction<(...args: any[]) => any>,
+  },
 });
 
 const CONFIG = {
@@ -182,6 +186,10 @@ describe('ADR-033 retention policy', () => {
         findMany: (jest.fn() as jest.MockedFunction<(...a: any[]) => any>).mockResolvedValue([]),
         deleteMany: (jest.fn() as jest.MockedFunction<(...a: any[]) => any>).mockResolvedValue({ count: 0 }),
       },
+      roomDay: {
+        findMany: (jest.fn() as jest.MockedFunction<(...a: any[]) => any>).mockResolvedValue([]),
+        deleteMany: (jest.fn() as jest.MockedFunction<(...a: any[]) => any>).mockResolvedValue({ count: 0 }),
+      },
     };
     await new PlatformTableSweepJob(prisma as never, {
       intervalMs: 1000,
@@ -226,6 +234,19 @@ describe('ADR-033 retention policy', () => {
  * Operational payroll evidence: ten years, per the owner decision of
  * 2026-09-08 and the German payroll-retention norm.
  */
+describe('room board daily state (ADR-076)', () => {
+  it('sweeps RoomDay on the ten-year operational window, keyed on its own day', async () => {
+    const prisma = mkPrisma();
+    prisma.notification.findMany.mockResolvedValue([]);
+    prisma.roomDay.findMany.mockResolvedValueOnce([{ id: 'd1' }]).mockResolvedValue([]);
+    prisma.roomDay.deleteMany.mockResolvedValue({ count: 1 });
+    await new PlatformTableSweepJob(prisma as never, CONFIG).run();
+    const where = prisma.roomDay.findMany.mock.calls[0][0].where;
+    expect(Math.round((Date.now() - (where.day.lt as Date).getTime()) / 86_400_000)).toBe(3653);
+    expect(prisma.roomDay.deleteMany.mock.calls[0][0].where).toEqual({ id: { in: ['d1'] } });
+  });
+});
+
 describe('operational records (WorkerAssignment and its cascade)', () => {
   it('sweeps assignments on their OWN ten-year window, not the notification one', async () => {
     const prisma = mkPrisma();
