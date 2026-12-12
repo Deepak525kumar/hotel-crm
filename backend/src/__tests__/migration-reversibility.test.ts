@@ -34,14 +34,46 @@ const DESTRUCTIVE: Array<[RegExp, string]> = [
   [/\bDELETE\s+FROM\b/i, 'DELETE FROM'],
 ];
 
+// Split on commas that are not inside parentheses: `DECIMAL(10,2) NOT NULL`
+// must stay one clause (a plain split hid the NOT NULL -- hardening review).
+function topLevelClauses(stmt: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let cur = '';
+  for (const ch of stmt) {
+    if (ch === '(') depth++;
+    if (ch === ')') depth--;
+    if (ch === ',' && depth === 0) {
+      out.push(cur);
+      cur = '';
+    } else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+
 // ADD COLUMN ... NOT NULL with no DEFAULT fails on a table that has rows,
 // and an old build inserting without the column fails even when it succeeds.
 function addsRequiredColumnWithoutDefault(sql: string): string | null {
   for (const stmt of sql.split(';')) {
-    for (const m of stmt.matchAll(/ADD\s+COLUMN\s+"?(\w+)"?([^,]*)/gi)) {
-      const rest = m[2];
-      if (/NOT\s+NULL/i.test(rest) && !/DEFAULT/i.test(rest)) return m[1];
+    for (const clause of topLevelClauses(stmt)) {
+      const m = clause.match(/ADD\s+COLUMN\s+"?(\w+)"?([\s\S]*)/i);
+      if (m && /NOT\s+NULL/i.test(m[2]!) && !/DEFAULT/i.test(m[2]!)) return m[1]!;
     }
+  }
+  return null;
+}
+
+// A new UNIQUE index or foreign key on a table that ALREADY EXISTS can fail on
+// existing rows, and constrains what the previous build may still write.
+// Tables created in the same migration are exempt: they are empty and new.
+function constrainsExistingTable(sql: string): string | null {
+  const created = new Set([...sql.matchAll(/CREATE\s+TABLE\s+"(\w+)"/gi)].map((m) => m[1]));
+  for (const m of sql.matchAll(/CREATE\s+UNIQUE\s+INDEX\s+"?\w+"?\s+ON\s+"(\w+)"/gi)) {
+    if (!created.has(m[1])) return `unique index on existing table "${m[1]}"`;
+  }
+  for (const m of sql.matchAll(/ALTER\s+TABLE\s+"(\w+)"\s+ADD\s+CONSTRAINT\s+"?\w+"?\s+FOREIGN\s+KEY/gi)) {
+    if (!created.has(m[1])) return `foreign key on existing table "${m[1]}"`;
   }
   return null;
 }
@@ -55,6 +87,8 @@ function reversibilityProblems(dir: string): string[] {
     for (const [re, what] of DESTRUCTIVE) if (re.test(sql)) problems.push(`${what} in an expand migration`);
     const col = addsRequiredColumnWithoutDefault(sql);
     if (col) problems.push(`NOT NULL column "${col}" without DEFAULT`);
+    const constraint = constrainsExistingTable(sql);
+    if (constraint) problems.push(constraint);
   }
   return problems;
 }
@@ -83,6 +117,10 @@ describe('migration reversibility (owner rule 2026-12-13)', () => {
     return reversibilityProblems(dir);
   }
 
+  it('a new table may carry unique indexes and foreign keys', () => {
+    expect(problemsFor('CREATE TABLE "N" ("id" TEXT, "h" TEXT);\nCREATE UNIQUE INDEX "N_h_key" ON "N"("h");\nALTER TABLE "N" ADD CONSTRAINT "N_h_fkey" FOREIGN KEY ("h") REFERENCES "Hotel"("id");')).toEqual([]);
+  });
+
   it('accepts an additive migration', () => {
     expect(problemsFor('CREATE TABLE "HotelFloor" ("id" TEXT NOT NULL);\nALTER TABLE "Hotel" ADD COLUMN "x" TEXT;\nALTER TABLE "Hotel" ADD COLUMN "y" BOOLEAN NOT NULL DEFAULT false;')).toEqual([]);
   });
@@ -94,6 +132,9 @@ describe('migration reversibility (owner rule 2026-12-13)', () => {
     ['ALTER TABLE "User" ALTER COLUMN "age" TYPE INTEGER;', 'column type change'],
     ['ALTER TABLE "User" ALTER COLUMN "age" SET NOT NULL;', 'SET NOT NULL'],
     ['ALTER TABLE "Hotel" ADD COLUMN "z" TEXT NOT NULL;', 'NOT NULL column'],
+    ['ALTER TABLE "Pay" ADD COLUMN "a" TEXT, ADD COLUMN "amt" DECIMAL(10,2) NOT NULL;', 'NOT NULL column "amt"'],
+    ['CREATE UNIQUE INDEX "User_phone_key" ON "User"("phone");', 'unique index on existing table'],
+    ['ALTER TABLE "RoomLog" ADD CONSTRAINT "x_fkey" FOREIGN KEY ("a") REFERENCES "B"("id");', 'foreign key on existing table'],
   ])('rejects %s', (sql, what) => {
     expect(problemsFor(sql).join()).toContain(what);
   });

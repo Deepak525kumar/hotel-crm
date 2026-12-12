@@ -28,17 +28,21 @@ a real-directory copy of the live one (never a symlink: Node resolves imports fr
 back and reloads pm2, restoring the previous build by itself if the health
 check fails. It never touches the database.
 
-From a laptop (AWS login required):
+From a laptop (AWS login required). `run` ships the command base64-encoded,
+so quotes and `$` inside it survive SSM, JSON and the shell unchanged:
 
 ```bash
-run() {  # run a command on the host as ubuntu, print the output
-  CID=$(aws ssm send-command --region eu-central-1 --instance-ids i-00a27148d4660cb45 \
-    --document-name AWS-RunShellScript \
-    --parameters "commands=[\"sudo -u ubuntu bash -lc 'cd /home/ubuntu/apps/hotel-crm && $1'\"]" \
+run() {  # run a command on the host as ubuntu in the app directory, print the output
+  local b64; b64=$(printf 'cd /home/ubuntu/apps/hotel-crm && %s\n' "$1" | base64 | tr -d '\n')
+  local cid; cid=$(aws ssm send-command --region eu-central-1 --instance-ids i-00a27148d4660cb45 \
+    --document-name AWS-RunShellScript --timeout-seconds 1800 \
+    --parameters "commands=[\"echo $b64 | base64 -d | sudo -u ubuntu bash -l\"]" \
     --query Command.CommandId --output text)
-  aws ssm wait command-executed --region eu-central-1 --command-id "$CID" --instance-id i-00a27148d4660cb45 || true
-  aws ssm get-command-invocation --region eu-central-1 --command-id "$CID" --instance-id i-00a27148d4660cb45 \
-    --query '[Status,StandardOutputContent,StandardErrorContent]' --output text
+  until s=$(aws ssm get-command-invocation --region eu-central-1 --command-id "$cid" \
+      --instance-id i-00a27148d4660cb45 --query Status --output text 2>/dev/null) &&
+      [[ $s =~ ^(Success|Failed|Cancelled|TimedOut)$ ]]; do sleep 5; done
+  aws ssm get-command-invocation --region eu-central-1 --command-id "$cid" \
+    --instance-id i-00a27148d4660cb45 --query '[Status,StandardOutputContent,StandardErrorContent]' --output text
 }
 RB=/home/ubuntu/releases/rollback.sh   # outside the checkout, so it survives any rollback
 run "$RB --list"               # * marks the live release
@@ -46,11 +50,18 @@ run "$RB"                      # back one release
 run "$RB 5d70ffdf"             # or to a named one (also how you roll forward)
 ```
 
+Deploys and rollbacks take a lock (`/home/ubuntu/.deploy.lock`), so one
+cannot run over another. A deploy whose build fails its health check
+**rolls itself back** to the release that was live and fails; check the
+output for "Rolling back to".
+
 Then check: `curl -s https://deepcleaninghub.de/api/v1/health/ready` and,
 when the chatbot matters, `/api/v1/chatbot/commands` answers 401.
 
-**Roll forward** = deploy again (`deploy.sh` resets to `origin/main`), or
-`./rollback.sh <newer sha>` if that release is still kept. While on a rolled-
+**Roll forward** = `$RB <newer sha>` while that release is kept, or deploy
+again. A deploy needs the CI-built artifact staged (deploy.yml, or the
+manual S3 + SSM steps in the run logs); without it `deploy.sh` builds on the
+host, which needs dev dependencies on a 1.9 GB machine — avoid. While on a rolled-
 back release the host's git is on a detached HEAD at that sha; that is
 expected.
 
@@ -70,8 +81,10 @@ Two layers, in the order you reach for them:
    `CONTRACT` file in its folder that says why the old code is gone.
 2. **Undo the migration by hand** with its `down.sql`, only if the schema
    itself must go. Over SSM on the host:
-   `psql "${DATABASE_URL%%\?*}" -f backend/prisma/migrations/<name>/down.sql`
-   then delete its row: `DELETE FROM _prisma_migrations WHERE migration_name='<name>';`
+   ```bash
+   run 'set -a; . backend/.env; set +a; psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 -f backend/prisma/migrations/<name>/down.sql'
+   run 'set -a; . backend/.env; set +a; psql "${DATABASE_URL%%\?*}" -c "DELETE FROM _prisma_migrations WHERE migration_name='"'"'<name>'"'"'"'
+   ```
    (the `?schema=` suffix must be stripped for psql; see the production-DB
    memory note). Test the same `down.sql` on local Postgres first.
 3. **Snapshot restore** — last resort, for data damage. `deploy.sh` takes
@@ -89,17 +102,39 @@ Two layers, in the order you reach for them:
    decide with the owner before doing this. RDS automated backups
    (point-in-time) are a further fallback.
 
+### A migration failed
+
+`prisma migrate deploy` stops at the failing migration and records it as
+failed; every later deploy then refuses (P3009) until it is resolved. The
+old build keeps running throughout (migrations run before the swap), and a
+snapshot was taken before it started.
+1. See what happened: `run 'cd backend && npx --no-install prisma migrate status'`.
+2. Undo whatever part applied with that migration's `down.sql` (section 2
+   above), then mark it rolled back:
+   `run 'cd backend && npx --no-install prisma migrate resolve --rolled-back <name>'`.
+3. Fix the migration in the repo, push, deploy again.
+
 ## EC2 `.env`
 
 The production `backend/.env` exists only on the host. Never edit it
 without a backup; [`env-edit.sh`](../../env-edit.sh) makes one first (last
-10 kept, in `/home/ubuntu/env-backups`, mode 600):
+20 kept, in `/home/ubuntu/env-backups`, mode 600; run as ubuntu only):
 
 ```bash
-run './env-edit.sh set CHATBOT_DAILY_CAP 400'
+run 'printf "%s\n" 400 | ./env-edit.sh set CHATBOT_DAILY_CAP'   # NON-secret values only
 run './env-edit.sh list'
 run './env-edit.sh restore'      # newest backup (the replaced file is backed up too)
 run 'pm2 reload ecosystem.config.js --env production --update-env'
+```
+
+**Secrets never go through `run`/send-command**: the command text is kept in
+SSM history. Open an interactive session and type the value at the hidden
+prompt:
+
+```bash
+aws ssm start-session --region eu-central-1 --target i-00a27148d4660cb45
+sudo -u ubuntu bash -l
+cd /home/ubuntu/apps/hotel-crm && ./env-edit.sh set JWT_SECRET    # prompts, input hidden
 ```
 
 Host-only deploy settings live in `/home/ubuntu/.deploy.env`

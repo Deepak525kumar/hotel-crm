@@ -4,7 +4,12 @@ import { RoomCleaningStatus, RoomKind, RoomOccupancy } from '@prisma/client';
 // Room board (ADR-076). Every schema is .strict(): no request may carry a
 // worker id, role or scope -- identity always comes from req.auth.
 
-const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'day must be YYYY-MM-DD');
+// A real calendar date, not just the shape: "2026-13-45" passes a regex,
+// becomes Invalid Date and surfaces as a Prisma 500 (security review L2).
+const DAY = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'day must be YYYY-MM-DD')
+  .refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d), 'day is not a real date');
 // Same ceiling as rooms/types.ts ROOM_NUMBER_MAX, so a board room can always
 // be written into RoomLog.room_number.
 const ROOM_NUMBER = z.string().trim().min(1, 'A room number is required').max(32);
@@ -74,8 +79,13 @@ export interface BoardRoomDto {
   room_day_id: string | null;
   number: string;
   kind: RoomKind;
-  occupancy: RoomOccupancy;
-  cleaning_status: RoomCleaningStatus;
+  // null = nothing has been said about this room for this day: not "clean",
+  // not "vacant". Clients and Orla must be able to tell "unknown" apart.
+  occupancy: RoomOccupancy | null;
+  cleaning_status: RoomCleaningStatus | null;
+  // True when the state comes from a room typed in the old flow (RoomLog with
+  // no board row behind it) rather than from the board itself.
+  from_typed_log: boolean;
   cleaned_by: { id: string; name: string } | null;
   cleaning_started_at: string | null;
   cleaning_finished_at: string | null;
@@ -92,7 +102,7 @@ export interface BoardDto {
   floors: Array<{
     id: string;
     name: string;
-    counts: { departures: number; stayovers: number; arrivals: number; unclean: number; inspection: number };
+    counts: { departures: number; stayovers: number; arrivals: number; unclean: number; inspection: number; not_set: number };
     rooms: BoardRoomDto[];
   }>;
 }
