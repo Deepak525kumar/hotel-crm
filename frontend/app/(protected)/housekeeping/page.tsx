@@ -44,22 +44,32 @@ const OCCUPANCIES: RoomOccupancy[] = ["DEPARTURE", "STAYOVER", "DEPARTURE_ARRIVA
 // cleaning flow; the server refuses them (housekeeping service FLOW_ONLY).
 const MANAGER_STATUSES: RoomCleaningStatus[] = ["UNCLEAN", "CLEAN", "DND", "OUT_OF_ORDER", "OUT_OF_SERVICE", "NO_SERVICE"];
 
+// Same meaning as the manager-app's STATUS_TONE (review 2026-12-13 found the
+// two disagreeing): amber = work to do, blue = in the flow, red = unusable.
 export const STATUS_TONE: Record<RoomCleaningStatus, "neutral" | "success" | "warning" | "danger" | "info"> = {
-  UNCLEAN: "danger",
-  IN_PROGRESS: "warning",
+  UNCLEAN: "warning",
+  IN_PROGRESS: "info",
   INSPECTION: "info",
   CLEAN: "success",
   DND: "neutral",
-  OUT_OF_ORDER: "neutral",
-  OUT_OF_SERVICE: "neutral",
+  OUT_OF_ORDER: "danger",
+  OUT_OF_SERVICE: "danger",
   NO_SERVICE: "neutral",
 };
 
-function previousDay(day: string): string {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - 1);
+/** Calendar arithmetic on a YYYY-MM-DD key, at UTC noon so DST cannot move it. */
+export function shiftDay(day: string, by: number): string {
+  const d = new Date(`${day}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + by);
   return d.toISOString().slice(0, 10);
 }
+
+// The server's windows (housekeeping service): the board reads 400 days back
+// and 60 ahead; occupancy and status WRITES only 7 back. Without these the
+// manager could edit a day 10 back and learn it was refused only on Save.
+export const READ_BACK = 400;
+export const WRITE_BACK = 7;
+export const AHEAD = 60;
 
 export default function HousekeepingPage() {
   const { t } = useTranslation();
@@ -74,14 +84,22 @@ function HousekeepingContent() {
   const { t } = useTranslation();
   const [tab, setTab] = useState<"board" | "setup">("board");
   const [hotelId, setHotelId] = useState("");
-  const [day, setDay] = useState(todayKeyInCalendarTimezone());
+  const [day, setDay] = useState(() => todayKeyInCalendarTimezone());
 
+  const today = todayKeyInCalendarTimezone();
   const { data: board, error, isLoading, mutate } = useSWR(
     ["housekeeping-board", hotelId, day],
     () => housekeepingApi.board({ hotel_id: hotelId || undefined, day }),
+    // Keeps the hotel picker and date on screen while the next day loads,
+    // instead of flashing a skeleton on every step.
+    { keepPreviousData: true },
   );
   // The server opens a hotel by itself when the caller has exactly one.
   const activeHotelId = hotelId || board?.hotel?.id || "";
+  // With keepPreviousData, `board` can still be the PREVIOUS hotel or day.
+  // Never hand that to the board: its rooms would be edited and saved as if
+  // they belonged to the new selection (review 2026-12-13, H1).
+  const current = board && board.day === day && (!hotelId || board.hotel?.id === hotelId) ? board : undefined;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -98,6 +116,13 @@ function HousekeepingContent() {
             </Select>
           </div>
         )}
+        {tab === "board" && (
+          <div className="w-full sm:w-48">
+            <Input type="date" label={t("housekeeping.day")} value={day}
+              min={shiftDay(today, -READ_BACK)} max={shiftDay(today, AHEAD)}
+              onChange={(e) => e.target.value && setDay(e.target.value)} />
+          </div>
+        )}
         <div className="flex gap-2" role="tablist">
           <Button variant={tab === "board" ? "primary" : "outline"} role="tab" aria-selected={tab === "board"} onClick={() => setTab("board")}>
             {t("housekeeping.tabBoard")}
@@ -109,21 +134,26 @@ function HousekeepingContent() {
       </div>
 
       {error && <FormError>{(error as Error).message}</FormError>}
-      {isLoading && <Skeleton className="h-40 w-full" />}
+      {(isLoading || (board && !current && activeHotelId)) && tab === "board" && <Skeleton className="h-40 w-full" />}
       {board && !activeHotelId && <EmptyState title={t("housekeeping.pickHotel")} />}
 
-      {board && activeHotelId && tab === "board" && (
-        <BoardTab hotelId={activeHotelId} day={day} onDay={setDay} floors={board.floors} onSaved={() => mutate()} />
+      {/* Keyed by hotel AND day: unsaved edits, a copy still in flight and a
+          save's result all belong to one selection and must not survive a
+          switch (H1, M1, L11 in the 2026-12-13 review). */}
+      {current && activeHotelId && tab === "board" && (
+        <BoardTab key={`${activeHotelId}|${day}`} hotelId={activeHotelId} day={day}
+          editable={day >= shiftDay(today, -WRITE_BACK) && day <= shiftDay(today, AHEAD)}
+          floors={current.floors} onSaved={() => mutate()} />
       )}
-      {activeHotelId && tab === "setup" && <SetupTab hotelId={activeHotelId} onImported={() => mutate()} />}
+      {activeHotelId && tab === "setup" && <SetupTab key={activeHotelId} hotelId={activeHotelId} onImported={() => mutate()} />}
     </div>
   );
 }
 
 // ---------------------------------------------------------------- board ---
 
-function BoardTab({ hotelId, day, onDay, floors, onSaved }: {
-  hotelId: string; day: string; onDay: (d: string) => void; floors: BoardFloor[]; onSaved: () => void;
+function BoardTab({ hotelId, day, editable, floors, onSaved }: {
+  hotelId: string; day: string; editable: boolean; floors: BoardFloor[]; onSaved: () => void;
 }) {
   const { t } = useTranslation();
   const { run, isPending, error } = useAsyncAction();
@@ -150,14 +180,21 @@ function BoardTab({ hotelId, day, onDay, floors, onSaved }: {
 
   // Fills the edits with the previous day's occupancy; nothing is saved
   // until the manager presses Save, so they can adjust first.
+  //  - Values are copied EXACTLY (stated in copyHint). Mapping yesterday's
+  //    arrival to today's stayover is a product rule nobody has decided yet.
+  //  - Edits the manager already made win; the copy only fills the rest.
+  //  - A room already set to that value today is not counted as a change.
   const copyYesterday = () =>
-    run(() => housekeepingApi.board({ hotel_id: hotelId, day: previousDay(day) }), {
+    run(() => housekeepingApi.board({ hotel_id: hotelId, day: shiftDay(day, -1) }), {
       key: "copy",
       onSuccess: (prev) => {
+        const todayByNumber = new Map(floors.flatMap((f) => f.rooms.map((r) => [r.number, r.occupancy] as const)));
         const next: Record<string, RoomOccupancy> = {};
-        prev.floors.forEach((f) => f.rooms.forEach((r) => { if (r.occupancy) next[r.number] = r.occupancy; }));
-        setEdits(next);
-        setResult(Object.keys(next).length ? null : t("housekeeping.nothingYesterday"));
+        prev.floors.forEach((f) => f.rooms.forEach((r) => {
+          if (r.occupancy && todayByNumber.has(r.number) && todayByNumber.get(r.number) !== r.occupancy) next[r.number] = r.occupancy;
+        }));
+        setEdits((e) => ({ ...next, ...e }));
+        setResult(prev.floors.some((f) => f.rooms.some((r) => r.occupancy)) ? null : t("housekeeping.nothingYesterday"));
       },
     });
 
@@ -165,14 +202,12 @@ function BoardTab({ hotelId, day, onDay, floors, onSaved }: {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="w-full sm:w-48">
-          <Input type="date" label={t("housekeeping.day")} value={day} onChange={(e) => { if (e.target.value) { onDay(e.target.value); setEdits({}); setResult(null); } }} />
-        </div>
+      {!editable && <p role="status" className="text-sm text-gray-600 dark:text-gray-300">{t("housekeeping.readOnlyDay")}</p>}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={copyYesterday} disabled={isPending()}>{t("housekeeping.copyYesterday")}</Button>
+          <Button variant="outline" onClick={copyYesterday} disabled={!editable || isPending()} title={t("housekeeping.copyHint")}>{t("housekeeping.copyYesterday")}</Button>
           {changed > 0 && <Button variant="ghost" onClick={() => setEdits({})}>{t("housekeeping.discard")}</Button>}
-          <Button onClick={save} disabled={changed === 0 || isPending()}>
+          <Button onClick={save} disabled={!editable || changed === 0 || isPending()}>
             {isPending("save") ? t("common.saving") : t("housekeeping.saveOccupancy", { count: changed })}
           </Button>
         </div>
@@ -190,7 +225,7 @@ function BoardTab({ hotelId, day, onDay, floors, onSaved }: {
               </p>
             </div>
             <div className="w-full sm:w-56">
-              <Select aria-label={t("housekeeping.setFloor", { floor: floor.name })} value="" onChange={(e) => e.target.value && setFloor(floor, e.target.value as RoomOccupancy)}>
+              <Select aria-label={t("housekeeping.setFloor", { floor: floor.name })} value="" disabled={!editable} onChange={(e) => e.target.value && setFloor(floor, e.target.value as RoomOccupancy)}>
                 <option value="">{t("housekeeping.setFloor", { floor: floor.name })}</option>
                 {OCCUPANCIES.map((o) => <option key={o} value={o}>{t(`housekeeping.occupancy.${o}`)}</option>)}
               </Select>
@@ -199,7 +234,7 @@ function BoardTab({ hotelId, day, onDay, floors, onSaved }: {
           <CardContent className="py-0">
             <ul className="divide-y divide-gray-100 dark:divide-gray-800">
               {floor.rooms.map((room) => (
-                <RoomRow key={room.room_id} room={room} day={day} edit={edits[room.number]}
+                <RoomRow key={room.room_id} room={room} day={day} editable={editable} edit={edits[room.number]}
                   onEdit={(o) => setEdits((e) => ({ ...e, [room.number]: o }))} onStatusSaved={onSaved} />
               ))}
             </ul>
@@ -210,8 +245,8 @@ function BoardTab({ hotelId, day, onDay, floors, onSaved }: {
   );
 }
 
-function RoomRow({ room, day, edit, onEdit, onStatusSaved }: {
-  room: BoardRoom; day: string; edit?: RoomOccupancy; onEdit: (o: RoomOccupancy) => void; onStatusSaved: () => void;
+function RoomRow({ room, day, editable, edit, onEdit, onStatusSaved }: {
+  room: BoardRoom; day: string; editable: boolean; edit?: RoomOccupancy; onEdit: (o: RoomOccupancy) => void; onStatusSaved: () => void;
 }) {
   const { t } = useTranslation();
   const { run, isPending, error } = useAsyncAction();
@@ -230,13 +265,15 @@ function RoomRow({ room, day, edit, onEdit, onStatusSaved }: {
         )}
         {room.cleaned_by && <span className="truncate text-xs text-gray-500">{room.cleaned_by.name}</span>}
       </div>
-      <div className="flex gap-2">
+      {/* grid-cols-2, not flex: two selects with German labels overflowed
+          375px (frontend/CLAUDE.md, the admin dashboard lesson). */}
+      <div className="grid w-full min-w-0 grid-cols-2 gap-2 sm:w-auto">
         <Select aria-label={t("housekeeping.occupancyFor", { room: room.number })} className={edit ? "ring-2 ring-blue-400" : undefined}
-          value={occupancy} onChange={(e) => e.target.value && onEdit(e.target.value as RoomOccupancy)}>
+          value={occupancy} disabled={!editable} onChange={(e) => e.target.value && onEdit(e.target.value as RoomOccupancy)}>
           <option value="" disabled>{t("housekeeping.notSet")}</option>
           {OCCUPANCIES.map((o) => <option key={o} value={o}>{t(`housekeeping.occupancy.${o}`)}</option>)}
         </Select>
-        <Select aria-label={t("housekeeping.statusFor", { room: room.number })} value="" disabled={isPending()}
+        <Select aria-label={t("housekeeping.statusFor", { room: room.number })} value="" disabled={!editable || isPending()}
           onChange={(e) => e.target.value && setStatus(e.target.value as RoomCleaningStatus)}>
           <option value="">{t("housekeeping.changeStatus")}</option>
           {MANAGER_STATUSES.filter((s) => s !== room.cleaning_status).map((s) => (
@@ -257,7 +294,7 @@ function SetupTab({ hotelId, onImported }: { hotelId: string; onImported: () => 
   const [text, setText] = useState("");
   const [result, setResult] = useState<string | null>(null);
   const { data: setup, mutate } = useSWR(["housekeeping-setup", hotelId], () => housekeepingApi.setup(hotelId));
-  const { data: readiness } = useSWR(["housekeeping-readiness"], () => housekeepingApi.readiness());
+  const { data: readiness, mutate: mutateReadiness } = useSWR(["housekeeping-readiness"], () => housekeepingApi.readiness());
   const parsed = useMemo(() => parseRoomList(text), [text]);
 
   const importRooms = () =>
@@ -267,6 +304,7 @@ function SetupTab({ hotelId, onImported }: { hotelId: string; onImported: () => 
         setResult(t("housekeeping.imported", { created: r.created, updated: r.updated, unchanged: r.unchanged }));
         setText("");
         mutate();
+        mutateReadiness();
         onImported();
       },
     });
@@ -283,7 +321,7 @@ function SetupTab({ hotelId, onImported }: { hotelId: string; onImported: () => 
     });
 
   const toggle = (roomId: string, active: boolean) =>
-    run(() => housekeepingApi.updateRoom(roomId, { active }), { key: roomId, onSuccess: () => { mutate(); onImported(); } });
+    run(() => housekeepingApi.updateRoom(roomId, { active }), { key: roomId, onSuccess: () => { mutate(); mutateReadiness(); onImported(); } });
 
   return (
     <div className="space-y-4">
@@ -300,7 +338,10 @@ function SetupTab({ hotelId, onImported }: { hotelId: string; onImported: () => 
           )}
           {parsed.errors.length > 0 && (
             <ul className="text-sm text-red-600">
-              {parsed.errors.slice(0, 10).map((e) => <li key={`${e.line}-${e.reason}`}>{t("housekeeping.lineError", { line: e.line, reason: e.reason })}</li>)}
+              {parsed.errors.slice(0, 10).map((e, i) => {
+                const reason = t(`housekeeping.parse.${e.code}`, e.params);
+                return <li key={`${e.line}-${i}`}>{e.line ? t("housekeeping.lineError", { line: e.line, reason }) : reason}</li>;
+              })}
             </ul>
           )}
           <div className="flex flex-wrap gap-2">
@@ -321,6 +362,8 @@ function SetupTab({ hotelId, onImported }: { hotelId: string; onImported: () => 
             {f.rooms.map((r) => (
               <button key={r.id} type="button" onClick={() => toggle(r.id, !r.active)} disabled={isPending()}
                 title={r.active ? t("housekeeping.deactivate") : t("housekeeping.reactivate")}
+                aria-pressed={r.active}
+                aria-label={t("housekeeping.roomToggle", { room: r.number, action: r.active ? t("housekeeping.deactivate") : t("housekeeping.reactivate") })}
                 className={`rounded border px-2 py-1 text-sm ${r.active ? "border-gray-300" : "border-dashed border-gray-300 text-gray-400 line-through"}`}>
                 {r.number}
               </button>

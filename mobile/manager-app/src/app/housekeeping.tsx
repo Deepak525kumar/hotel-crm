@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -43,6 +43,13 @@ const STATUS_TONE: Record<RoomCleaningStatus, BadgeTone> = {
   NO_SERVICE: 'neutral',
 };
 
+// The server's windows (housekeeping service): board reads 400 days back and
+// 60 ahead; occupancy writes only 7 back. Stepping past them used to replace
+// the board with an error, or fail only on Save (review 2026-12-13, M8).
+const READ_BACK = 400;
+const WRITE_BACK = 7;
+const AHEAD = 60;
+
 function shiftDay(day: string, by: number): string {
   // Calendar arithmetic on the YYYY-MM-DD key at UTC noon, so no device
   // timezone or DST change can move it to a different day.
@@ -64,15 +71,30 @@ function shiftDay(day: string, by: number): string {
 export default function Housekeeping() {
   const { t } = useTranslation();
   const toast = useToast();
+  const today = todayInBerlin();
   const [day, setDay] = useState(() => todayInBerlin());
   const [hotelId, setHotelId] = useState<string | null>(null);
   const [edits, setEdits] = useState<Record<string, RoomOccupancy>>({});
   const [saving, setSaving] = useState(false);
   const [paste, setPaste] = useState('');
 
-  const { data, error, isLoading, mutate } = useSWR(['housekeeping/board', hotelId, day], () =>
-    api.housekeeping.board({ hotel_id: hotelId ?? undefined, day })
+  const { data: latest, error, isLoading, mutate } = useSWR(
+    ['housekeeping/board', hotelId, day],
+    () => api.housekeeping.board({ hotel_id: hotelId ?? undefined, day }),
+    // The picker and day stay on screen while the next day loads...
+    { keepPreviousData: true }
   );
+  // ...but rooms from the PREVIOUS hotel or day are never shown as editable:
+  // an edit would be saved against the new selection (review 2026-12-13, H1).
+  const data = latest && latest.day === day && (!hotelId || latest.hotel?.id === hotelId) ? latest : undefined;
+  const hotels = latest?.hotels ?? [];
+  // What a save or copy in flight was started for; a reply for anything else
+  // must not clear or fill the edits now on screen (L11).
+  const selection = useRef('');
+  useEffect(() => {
+    selection.current = `${hotelId}|${day}`;
+  }, [hotelId, day]);
+  const editable = day >= shiftDay(today, -WRITE_BACK) && day <= shiftDay(today, AHEAD);
   const parsed = useMemo(() => parseRoomList(paste), [paste]);
   const activeHotel = data?.hotel?.id ?? null;
   const changed = Object.keys(edits).length;
@@ -85,6 +107,7 @@ export default function Housekeeping() {
 
   const save = async () => {
     if (!activeHotel || !data) return;
+    const startedFor = selection.current;
     setSaving(true);
     try {
       const rooms = data.floors
@@ -94,7 +117,7 @@ export default function Housekeeping() {
       const res = await api.housekeeping.setOccupancy({ hotel_id: activeHotel, day, rooms });
       toast.show(t('housekeeping.saved', { count: res.updated, unclean: res.marked_unclean }), 'success');
       if (res.unknown.length) toast.show(t('housekeeping.unknownRooms', { rooms: res.unknown.join(', ') }), 'danger');
-      setEdits({});
+      if (selection.current === startedFor) setEdits({});
       await mutate();
     } catch (e) {
       toast.show(translateApiError(e, t), 'danger');
@@ -127,12 +150,12 @@ export default function Housekeeping() {
           <BackLink />
           <ScreenHeader title={t('housekeeping.title')} subtitle={t('housekeeping.description')} />
 
-          {data && data.hotels.length > 1 ? (
+          {hotels.length > 1 ? (
             <SelectSheet
               label={t('fields.hotel')}
               placeholder={t('housekeeping.pickHotel')}
               value={activeHotel}
-              options={data.hotels.map((h) => ({ value: h.id, label: h.name }))}
+              options={hotels.map((h) => ({ value: h.id, label: h.name }))}
               onChange={(id) => {
                 setEdits({});
                 setHotelId(id);
@@ -141,12 +164,26 @@ export default function Housekeeping() {
           ) : null}
 
           <View style={styles.dayRow}>
-            <Button label="‹" variant="secondary" onPress={() => changeDay(shiftDay(day, -1))} />
-            <ThemedText type="smallBold" accessibilityLabel={t('housekeeping.day')}>{day}</ThemedText>
-            <Button label="›" variant="secondary" onPress={() => changeDay(shiftDay(day, 1))} />
+            <Button
+              label="‹"
+              variant="secondary"
+              accessibilityLabel={t('housekeeping.prevDay')}
+              disabled={day <= shiftDay(today, -READ_BACK)}
+              onPress={() => changeDay(shiftDay(day, -1))}
+            />
+            <ThemedText type="smallBold" accessibilityLabel={t('housekeeping.dayValue', { day })}>{day}</ThemedText>
+            <Button
+              label="›"
+              variant="secondary"
+              accessibilityLabel={t('housekeeping.nextDay')}
+              disabled={day >= shiftDay(today, AHEAD)}
+              onPress={() => changeDay(shiftDay(day, 1))}
+            />
           </View>
 
-          {isLoading ? (
+          {!editable && data ? <ThemedText themeColor="textSecondary">{t('housekeeping.readOnlyDay')}</ThemedText> : null}
+
+          {isLoading || (latest && !data) ? (
             <SkeletonList rows={6} />
           ) : error ? (
             <EmptyState title={translateApiError(error, t)} />
@@ -173,11 +210,14 @@ export default function Housekeeping() {
                   })}
                 </ThemedText>
               ) : null}
-              {parsed.errors.map((e) => (
-                <ThemedText key={e.line} themeColor="textSecondary">
-                  {t('housekeeping.lineError', { line: e.line, reason: e.reason })}
-                </ThemedText>
-              ))}
+              {parsed.errors.slice(0, 10).map((e, i) => {
+                const reason = t(`housekeeping.parse.${e.code}`, e.params);
+                return (
+                  <ThemedText key={`${e.line}-${i}`} themeColor="textSecondary">
+                    {e.line ? t('housekeeping.lineError', { line: e.line, reason }) : reason}
+                  </ThemedText>
+                );
+              })}
               <Button
                 label={t('housekeeping.importRooms', { count: parsed.rooms.length })}
                 onPress={() => void importRooms()}
@@ -201,6 +241,7 @@ export default function Housekeeping() {
                   </ThemedText>
                   <SelectSheet
                     label={t('housekeeping.setFloor', { floor: floor.name })}
+                    disabled={!editable}
                     value={null}
                     placeholder={t('housekeeping.notSet')}
                     options={occupancyOptions}
@@ -229,6 +270,7 @@ export default function Housekeeping() {
                       <SelectSheet
                         label={t('housekeeping.occupancyFor', { room: room.number })}
                         value={occupancyOf(room)}
+                        disabled={!editable}
                         placeholder={t('housekeeping.notSet')}
                         options={occupancyOptions}
                         onChange={(o) => setEdits((prev) => ({ ...prev, [room.room_id]: o }))}
@@ -240,7 +282,7 @@ export default function Housekeeping() {
             </>
           )}
         </ScrollView>
-        {changed > 0 ? (
+        {changed > 0 && editable ? (
           <View style={styles.footer}>
             <Button label={t('housekeeping.discard')} variant="ghost" onPress={() => setEdits({})} />
             <Button

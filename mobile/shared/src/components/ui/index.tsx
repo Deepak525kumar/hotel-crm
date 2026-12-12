@@ -61,8 +61,11 @@ export function Button({
   loading,
   style,
   accessibilityHint,
+  accessibilityLabel,
 }: {
   label: string;
+  /** For a glyph label ("‹") that a screen reader would read as punctuation. */
+  accessibilityLabel?: string;
   onPress: () => void;
   variant?: ButtonVariant;
   disabled?: boolean;
@@ -89,7 +92,7 @@ export function Button({
       // Without this a screen reader announces nothing but the label, and a
       // disabled button still reads as tappable.
       accessibilityState={{ disabled: !!isInactive, busy: !!loading }}
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
       style={({ pressed }) => [
         styles.button,
