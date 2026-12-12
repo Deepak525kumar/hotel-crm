@@ -225,7 +225,8 @@
     "schedule": "الجدول",
     "rooms": "الغرف",
     "more": "المزيد",
-    "reports": "التقارير"
+    "reports": "التقارير",
+    "housekeeping": "لوحة الغرف"
   },
   "roles": {
     "admin": "مدير النظام",
@@ -1317,5 +1318,60 @@
     "weekAtAGlance": "نظرة سريعة على هذا الأسبوع",
     "weekLoadFailed": "تعذّر تحميل جدول هذا الأسبوع.",
     "unfilledCount": "{{count}} غير مكتمل"
+  },
+  "housekeeping": {
+    "title": "لوحة الغرف",
+    "description": "حدّد إشغال كل يوم وشاهد الغرف التي يجري تنظيفها.",
+    "managersOnly": "لوحة الغرف مخصّصة للمديرين.",
+    "pickHotel": "اختر فندقًا",
+    "tabBoard": "اليوم",
+    "tabSetup": "إعداد الغرف",
+    "day": "اليوم",
+    "copyYesterday": "نسخ من اليوم السابق",
+    "discard": "تجاهل التغييرات",
+    "saveOccupancy": "حفظ الإشغال ({{count}})",
+    "saved": "تم حفظ {{count}} غرفة؛ {{unclean}} تحتاج الآن إلى تنظيف.",
+    "unknownRooms": "غير موجودة في قائمة الغرف: {{rooms}}.",
+    "nothingYesterday": "لم يُحفظ أي إشغال لليوم السابق.",
+    "noRoomsYet": "لم يتم إعداد غرف لهذا الفندق بعد",
+    "noRoomsYetHint": "أضف طوابق الفندق وغرفه من إعداد الغرف.",
+    "floorCounts": "{{dep}} مغادرة · {{stay}} إقامة مستمرة · {{arr}} وصول · {{unclean}} للتنظيف · {{insp}} للفحص",
+    "setFloor": "تعيين الكل في {{floor}}",
+    "notSet": "غير محدد",
+    "occupancyFor": "إشغال الغرفة {{room}}",
+    "statusFor": "حالة الغرفة {{room}}",
+    "changeStatus": "تغيير الحالة…",
+    "readiness": "{{ready}} من {{total}} فنادق لديها قائمة غرف.",
+    "addRooms": "إضافة غرف",
+    "pasteLabel": "الصق قائمة الغرف",
+    "pasteHint": "طابق واحد في كل سطر: \"1: 101-112, 114\"، أو غرفة واحدة في كل سطر: \"1;101\". تُحدَّث الغرف الموجودة ولا تتكرر.",
+    "preview": "{{rooms}} غرفة في {{floors}} طوابق",
+    "lineError": "السطر {{line}}: {{reason}}",
+    "importRooms": "استيراد {{count}} غرفة",
+    "fromHistory": "البدء من الغرف المسجّلة مسبقًا",
+    "historyEmpty": "لا توجد أرقام غرف مسجّلة غير موجودة في القائمة.",
+    "floorPlaceholder": "الطابق",
+    "imported": "أُضيفت {{created}}، حُدّثت {{updated}}، بدون تغيير {{unchanged}}.",
+    "deactivate": "انقر لإزالة هذه الغرفة من اللوحة",
+    "reactivate": "انقر لإعادة هذه الغرفة إلى اللوحة",
+    "toggleHint": "انقر على غرفة لإزالتها من اللوحة أو إعادتها. لا تُحذف الغرف أبدًا.",
+    "occupancy": {
+      "VACANT": "شاغرة",
+      "DEPARTURE": "مغادرة",
+      "STAYOVER": "إقامة مستمرة",
+      "ARRIVAL": "وصول",
+      "DEPARTURE_ARRIVAL": "مغادرة + وصول",
+      "OCCUPIED": "مشغولة"
+    },
+    "status": {
+      "UNCLEAN": "تحتاج تنظيفًا",
+      "IN_PROGRESS": "قيد التنظيف",
+      "INSPECTION": "بانتظار الفحص",
+      "CLEAN": "نظيفة",
+      "DND": "الرجاء عدم الإزعاج",
+      "OUT_OF_ORDER": "معطّلة",
+      "OUT_OF_SERVICE": "خارج الخدمة",
+      "NO_SERVICE": "بدون خدمة"
+    }
   }
 }

@@ -125,6 +125,7 @@ export const NAV: NavItem[] = [
   // last remaining place a manager/RM had no way to browse or open their
   // own group's workers by name/email, despite the API already serving it.
   { href: "/users", label: "Users", labelKey: "nav.users", icon: UsersIcon, roles: ["admin", "manager", "regional_manager"] },
+  { href: "/housekeeping", label: "Room board", labelKey: "nav.housekeeping", icon: DoorOpen, roles: ["admin", "manager", "regional_manager"] },
   // Same class of gap as /users above: /analytics has existed (with the
   // worker leaderboard and platform stats) with no nav entry pointing at it,
   // so it was reachable only by typing the URL. Roles match the backend gate

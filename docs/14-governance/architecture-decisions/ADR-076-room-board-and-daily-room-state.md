@@ -2,12 +2,9 @@
 
 ## Status
 
-`PROPOSED` — **awaiting human ratification.** Date: 2026-12-13.
-
-The decisions below were taken by the project owner on 2026-12-13 while
-approving `docs/implementation/ROOM_BOARD_PLAN.md`. Flipping this record to
-`ACCEPTED` is reserved human authority and is not done by the implementing
-session.
+`ACCEPTED` — ratified by the project owner on 2026-12-13 ("accept the adr"),
+after an explanation of every decision and of the hardening addendum below.
+Proposed the same day while approving `docs/implementation/ROOM_BOARD_PLAN.md`.
 
 Supersedes: the "no room-task layer" clause of `ADR-028`. Everything else in
 `ADR-028` (manager-entered `RoomsCompletedEntry` counts) stands. Depends on

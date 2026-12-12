@@ -225,7 +225,8 @@
     "schedule": "شیڈول",
     "rooms": "کمرے",
     "more": "مزید",
-    "reports": "رپورٹس"
+    "reports": "رپورٹس",
+    "housekeeping": "کمروں کا بورڈ"
   },
   "roles": {
     "admin": "ایڈمن",
@@ -1317,5 +1318,60 @@
     "weekAtAGlance": "اس ہفتے کا مختصر جائزہ",
     "weekLoadFailed": "اس ہفتے کا شیڈول لوڈ نہیں ہو سکا۔",
     "unfilledCount": "{{count}} غیر پُر"
+  },
+  "housekeeping": {
+    "title": "کمروں کا بورڈ",
+    "description": "ہر دن کی بکنگ کی حالت طے کریں اور دیکھیں کون سے کمرے صاف ہو رہے ہیں۔",
+    "managersOnly": "کمروں کا بورڈ مینیجرز کے لیے ہے۔",
+    "pickHotel": "ہوٹل منتخب کریں",
+    "tabBoard": "آج",
+    "tabSetup": "کمروں کی ترتیب",
+    "day": "دن",
+    "copyYesterday": "پچھلے دن سے نقل کریں",
+    "discard": "تبدیلیاں رد کریں",
+    "saveOccupancy": "حالت محفوظ کریں ({{count}})",
+    "saved": "{{count}} کمرے محفوظ ہوئے؛ {{unclean}} کو اب صفائی کی ضرورت ہے۔",
+    "unknownRooms": "کمروں کی فہرست میں نہیں: {{rooms}}۔",
+    "nothingYesterday": "پچھلے دن کے لیے کوئی حالت محفوظ نہیں کی گئی۔",
+    "noRoomsYet": "اس ہوٹل کے لیے ابھی کوئی کمرے ترتیب نہیں دیے گئے",
+    "noRoomsYetHint": "کمروں کی ترتیب میں ہوٹل کی منزلیں اور کمرے شامل کریں۔",
+    "floorCounts": "{{dep}} روانگی · {{stay}} قیام جاری · {{arr}} آمد · {{unclean}} صفائی باقی · {{insp}} جانچ باقی",
+    "setFloor": "{{floor}} پر سب کے لیے طے کریں",
+    "notSet": "طے نہیں",
+    "occupancyFor": "کمرہ {{room}} کی حالت",
+    "statusFor": "کمرہ {{room}} کا اسٹیٹس",
+    "changeStatus": "اسٹیٹس بدلیں…",
+    "readiness": "{{total}} میں سے {{ready}} ہوٹلوں کے پاس کمروں کی فہرست ہے۔",
+    "addRooms": "کمرے شامل کریں",
+    "pasteLabel": "کمروں کی فہرست چسپاں کریں",
+    "pasteHint": "ہر سطر میں ایک منزل: \"1: 101-112, 114\"، یا ہر سطر میں ایک کمرہ: \"1;101\"۔ موجودہ کمرے اپ ڈیٹ ہوتے ہیں، دوہرے نہیں بنتے۔",
+    "preview": "{{floors}} منزلوں پر {{rooms}} کمرے",
+    "lineError": "سطر {{line}}: {{reason}}",
+    "importRooms": "{{count}} کمرے درآمد کریں",
+    "fromHistory": "پہلے سے درج کمروں سے شروع کریں",
+    "historyEmpty": "کوئی ایسا درج کمرہ نمبر نہیں جو پہلے سے فہرست میں نہ ہو۔",
+    "floorPlaceholder": "منزل",
+    "imported": "{{created}} شامل، {{updated}} اپ ڈیٹ، {{unchanged}} بغیر تبدیلی۔",
+    "deactivate": "اس کمرے کو بورڈ سے ہٹانے کے لیے کلک کریں",
+    "reactivate": "اس کمرے کو بورڈ پر واپس لانے کے لیے کلک کریں",
+    "toggleHint": "کسی کمرے کو بورڈ سے ہٹانے یا واپس لانے کے لیے اس پر کلک کریں۔ کمرے کبھی حذف نہیں ہوتے۔",
+    "occupancy": {
+      "VACANT": "خالی",
+      "DEPARTURE": "روانگی",
+      "STAYOVER": "قیام جاری",
+      "ARRIVAL": "آمد",
+      "DEPARTURE_ARRIVAL": "روانگی + آمد",
+      "OCCUPIED": "مقیم"
+    },
+    "status": {
+      "UNCLEAN": "صفائی درکار",
+      "IN_PROGRESS": "صفائی جاری",
+      "INSPECTION": "جانچ کا انتظار",
+      "CLEAN": "صاف",
+      "DND": "براہ کرم پریشان نہ کریں",
+      "OUT_OF_ORDER": "خراب",
+      "OUT_OF_SERVICE": "سروس سے باہر",
+      "NO_SERVICE": "کوئی سروس نہیں"
+    }
   }
 }

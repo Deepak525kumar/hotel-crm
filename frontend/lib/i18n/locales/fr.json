@@ -224,7 +224,8 @@
     "schedule": "Planning",
     "rooms": "Chambres",
     "more": "Plus",
-    "reports": "Rapports"
+    "reports": "Rapports",
+    "housekeeping": "Tableau des chambres"
   },
   "roles": {
     "admin": "Administrateur",
@@ -1316,5 +1317,60 @@
     "weekAtAGlance": "La semaine en un coup d'œil",
     "weekLoadFailed": "Impossible de charger le planning de la semaine.",
     "unfilledCount": "{{count}} non pourvu(s)"
+  },
+  "housekeeping": {
+    "title": "Tableau des chambres",
+    "description": "Définissez l'occupation de chaque jour et voyez quelles chambres sont en cours de nettoyage.",
+    "managersOnly": "Le tableau des chambres est réservé aux responsables.",
+    "pickHotel": "Choisir un hôtel",
+    "tabBoard": "Aujourd'hui",
+    "tabSetup": "Configuration des chambres",
+    "day": "Jour",
+    "copyYesterday": "Copier la veille",
+    "discard": "Annuler les modifications",
+    "saveOccupancy": "Enregistrer l'occupation ({{count}})",
+    "saved": "{{count}} chambres enregistrées ; {{unclean}} sont maintenant à nettoyer.",
+    "unknownRooms": "Absentes de la liste des chambres : {{rooms}}.",
+    "nothingYesterday": "Aucune occupation n'a été enregistrée pour la veille.",
+    "noRoomsYet": "Aucune chambre configurée pour cet hôtel",
+    "noRoomsYetHint": "Ajoutez les étages et les chambres dans Configuration des chambres.",
+    "floorCounts": "{{dep}} départs · {{stay}} recouches · {{arr}} arrivées · {{unclean}} à nettoyer · {{insp}} à contrôler",
+    "setFloor": "Tout définir pour {{floor}}",
+    "notSet": "Non défini",
+    "occupancyFor": "Occupation de la chambre {{room}}",
+    "statusFor": "Statut de la chambre {{room}}",
+    "changeStatus": "Changer le statut…",
+    "readiness": "{{ready}} hôtels sur {{total}} ont une liste de chambres.",
+    "addRooms": "Ajouter des chambres",
+    "pasteLabel": "Coller la liste des chambres",
+    "pasteHint": "Un étage par ligne : « 1er : 101-112, 114 », ou une chambre par ligne : « 1er;101 ». Les chambres existantes sont mises à jour, jamais dupliquées.",
+    "preview": "{{rooms}} chambres sur {{floors}} étages",
+    "lineError": "Ligne {{line}} : {{reason}}",
+    "importRooms": "Importer {{count}} chambres",
+    "fromHistory": "Partir des chambres déjà saisies",
+    "historyEmpty": "Aucun numéro de chambre saisi qui ne soit pas déjà dans la liste.",
+    "floorPlaceholder": "Étage",
+    "imported": "{{created}} ajoutées, {{updated}} mises à jour, {{unchanged}} inchangées.",
+    "deactivate": "Cliquer pour retirer cette chambre du tableau",
+    "reactivate": "Cliquer pour remettre cette chambre sur le tableau",
+    "toggleHint": "Cliquez sur une chambre pour la retirer du tableau ou l'y remettre. Les chambres ne sont jamais supprimées.",
+    "occupancy": {
+      "VACANT": "Libre",
+      "DEPARTURE": "Départ",
+      "STAYOVER": "Recouche",
+      "ARRIVAL": "Arrivée",
+      "DEPARTURE_ARRIVAL": "Départ + arrivée",
+      "OCCUPIED": "Occupée"
+    },
+    "status": {
+      "UNCLEAN": "À nettoyer",
+      "IN_PROGRESS": "En nettoyage",
+      "INSPECTION": "En attente de contrôle",
+      "CLEAN": "Propre",
+      "DND": "Ne pas déranger",
+      "OUT_OF_ORDER": "Hors service",
+      "OUT_OF_SERVICE": "Indisponible",
+      "NO_SERVICE": "Pas de service"
+    }
   }
 }

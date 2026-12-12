@@ -105,6 +105,14 @@ import type {
   SetBlocklistInput,
   SubjectRightsBundle,
   GeneratedReport,
+  Board,
+  ImportRoomsResult,
+  RoomCleaningStatus,
+  RoomKind,
+  RoomOccupancy,
+  RoomSetup,
+  RoomSetupReadiness,
+  SetOccupancyResult,
 } from "@/lib/types";
 
 /** Error thrown by {@link apiFetch} for any non-2xx response. */
@@ -1567,3 +1575,25 @@ export const reportsApi = {
     }),
 };
 
+
+/**
+ * Room board (ADR-076): backend `/housekeeping/*`. Managers set up rooms and
+ * save daily occupancy here; workers and checkers use the mobile apps.
+ * Every call is scoped server-side -- an out-of-scope hotel is a 403.
+ */
+export const housekeepingApi = {
+  board: (query: { hotel_id?: string; day?: string; status?: RoomCleaningStatus } = {}) =>
+    apiFetch<Board>(`/housekeeping/board${toQuery(query)}`),
+  setOccupancy: (input: { hotel_id: string; day?: string; rooms: Array<{ room: string; occupancy: RoomOccupancy }> }) =>
+    apiFetch<SetOccupancyResult>("/housekeeping/occupancy", { method: "PUT", body: input }),
+  setStatus: (roomId: string, input: { status: RoomCleaningStatus; day?: string; note?: string }) =>
+    apiFetch<{ room_day_id: string; cleaning_status: RoomCleaningStatus }>(`/housekeeping/rooms/${encodeURIComponent(roomId)}/status`, { method: "PATCH", body: input }),
+  readiness: () => apiFetch<RoomSetupReadiness>("/housekeeping/setup/readiness"),
+  setup: (hotelId: string) => apiFetch<RoomSetup>(`/housekeeping/setup${toQuery({ hotel_id: hotelId })}`),
+  seedFromHistory: (hotelId: string) =>
+    apiFetch<{ hotel_id: string; rooms: string[] }>(`/housekeeping/setup/seed-from-history${toQuery({ hotel_id: hotelId })}`),
+  importRooms: (hotelId: string, rooms: Array<{ floor: string; number: string; kind?: RoomKind }>) =>
+    apiFetch<ImportRoomsResult>("/housekeeping/setup/rooms", { method: "POST", body: { hotel_id: hotelId, rooms } }),
+  updateRoom: (roomId: string, patch: { number?: string; floor?: string; kind?: RoomKind; active?: boolean }) =>
+    apiFetch<{ id: string; number: string; kind: RoomKind; active: boolean; floor_id: string }>(`/housekeeping/setup/rooms/${encodeURIComponent(roomId)}`, { method: "PATCH", body: patch }),
+};

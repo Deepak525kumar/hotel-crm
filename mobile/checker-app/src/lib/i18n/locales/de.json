@@ -224,7 +224,8 @@
     "schedule": "Dienstplan",
     "rooms": "Zimmer",
     "more": "Mehr",
-    "reports": "Berichte"
+    "reports": "Berichte",
+    "housekeeping": "Zimmerübersicht"
   },
   "roles": {
     "admin": "Administrator",
@@ -1316,5 +1317,60 @@
     "weekAtAGlance": "Diese Woche im Überblick",
     "weekLoadFailed": "Der Wochenplan konnte nicht geladen werden.",
     "unfilledCount": "{{count}} unbesetzt"
+  },
+  "housekeeping": {
+    "title": "Zimmerübersicht",
+    "description": "Belegung für jeden Tag festlegen und sehen, welche Zimmer gerade gereinigt werden.",
+    "managersOnly": "Die Zimmerübersicht ist für Manager.",
+    "pickHotel": "Hotel auswählen",
+    "tabBoard": "Heute",
+    "tabSetup": "Zimmer einrichten",
+    "day": "Tag",
+    "copyYesterday": "Vom Vortag übernehmen",
+    "discard": "Änderungen verwerfen",
+    "saveOccupancy": "Belegung speichern ({{count}})",
+    "saved": "{{count}} Zimmer gespeichert; {{unclean}} müssen jetzt gereinigt werden.",
+    "unknownRooms": "Nicht in der Zimmerliste: {{rooms}}.",
+    "nothingYesterday": "Für den Vortag wurde keine Belegung gespeichert.",
+    "noRoomsYet": "Für dieses Hotel sind noch keine Zimmer eingerichtet",
+    "noRoomsYetHint": "Etagen und Zimmer unter „Zimmer einrichten“ hinzufügen.",
+    "floorCounts": "{{dep}} Abreisen · {{stay}} Bleiber · {{arr}} Anreisen · {{unclean}} zu reinigen · {{insp}} zu prüfen",
+    "setFloor": "Alle auf {{floor}} setzen",
+    "notSet": "Nicht festgelegt",
+    "occupancyFor": "Belegung für Zimmer {{room}}",
+    "statusFor": "Status für Zimmer {{room}}",
+    "changeStatus": "Status ändern…",
+    "readiness": "{{ready}} von {{total}} Hotels haben eine Zimmerliste.",
+    "addRooms": "Zimmer hinzufügen",
+    "pasteLabel": "Zimmerliste einfügen",
+    "pasteHint": "Eine Etage pro Zeile: „1. OG: 101-112, 114“, oder ein Zimmer pro Zeile: „1. OG;101“. Vorhandene Zimmer werden aktualisiert, nie doppelt angelegt.",
+    "preview": "{{rooms}} Zimmer auf {{floors}} Etagen",
+    "lineError": "Zeile {{line}}: {{reason}}",
+    "importRooms": "{{count}} Zimmer importieren",
+    "fromHistory": "Mit bereits erfassten Zimmern beginnen",
+    "historyEmpty": "Keine erfassten Zimmernummern, die nicht schon in der Liste sind.",
+    "floorPlaceholder": "Etage",
+    "imported": "{{created}} hinzugefügt, {{updated}} aktualisiert, {{unchanged}} unverändert.",
+    "deactivate": "Klicken, um dieses Zimmer aus der Übersicht zu nehmen",
+    "reactivate": "Klicken, um dieses Zimmer wieder in die Übersicht aufzunehmen",
+    "toggleHint": "Ein Zimmer anklicken, um es aus der Übersicht zu nehmen oder wieder aufzunehmen. Zimmer werden nie gelöscht.",
+    "occupancy": {
+      "VACANT": "Frei",
+      "DEPARTURE": "Abreise",
+      "STAYOVER": "Bleiber",
+      "ARRIVAL": "Anreise",
+      "DEPARTURE_ARRIVAL": "Abreise + Anreise",
+      "OCCUPIED": "Belegt"
+    },
+    "status": {
+      "UNCLEAN": "Zu reinigen",
+      "IN_PROGRESS": "Wird gereinigt",
+      "INSPECTION": "Wartet auf Prüfung",
+      "CLEAN": "Sauber",
+      "DND": "Bitte nicht stören",
+      "OUT_OF_ORDER": "Außer Betrieb",
+      "OUT_OF_SERVICE": "Nicht verfügbar",
+      "NO_SERVICE": "Kein Service"
+    }
   }
 }

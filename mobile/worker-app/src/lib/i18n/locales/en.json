@@ -224,7 +224,8 @@
     "schedule": "Schedule",
     "rooms": "Rooms",
     "more": "More",
-    "reports": "Reports"
+    "reports": "Reports",
+    "housekeeping": "Room board"
   },
   "roles": {
     "admin": "Admin",
@@ -1316,5 +1317,60 @@
     "weekAtAGlance": "This week at a glance",
     "weekLoadFailed": "Couldn't load this week's schedule.",
     "unfilledCount": "{{count}} unfilled"
+  },
+  "housekeeping": {
+    "title": "Room board",
+    "description": "Set each day's occupancy and see which rooms are being cleaned.",
+    "managersOnly": "The room board is for managers.",
+    "pickHotel": "Choose a hotel",
+    "tabBoard": "Today",
+    "tabSetup": "Room setup",
+    "day": "Day",
+    "copyYesterday": "Copy from previous day",
+    "discard": "Discard changes",
+    "saveOccupancy": "Save occupancy ({{count}})",
+    "saved": "Saved {{count}} rooms; {{unclean}} now need cleaning.",
+    "unknownRooms": "Not on the room list: {{rooms}}.",
+    "nothingYesterday": "No occupancy was saved for the previous day.",
+    "noRoomsYet": "No rooms set up for this hotel yet",
+    "noRoomsYetHint": "Add the hotel's floors and rooms under Room setup.",
+    "floorCounts": "{{dep}} departures · {{stay}} stayovers · {{arr}} arrivals · {{unclean}} to clean · {{insp}} to check",
+    "setFloor": "Set all on {{floor}}",
+    "notSet": "Not set",
+    "occupancyFor": "Occupancy for room {{room}}",
+    "statusFor": "Status for room {{room}}",
+    "changeStatus": "Change status…",
+    "readiness": "{{ready}} of {{total}} hotels have a room list.",
+    "addRooms": "Add rooms",
+    "pasteLabel": "Paste the room list",
+    "pasteHint": "One floor per line: \"1. OG: 101-112, 114\", or one room per line: \"1. OG;101\". Existing rooms are updated, never duplicated.",
+    "preview": "{{rooms}} rooms on {{floors}} floors",
+    "lineError": "Line {{line}}: {{reason}}",
+    "importRooms": "Import {{count}} rooms",
+    "fromHistory": "Start from rooms already logged",
+    "historyEmpty": "No logged room numbers that are not already on the list.",
+    "floorPlaceholder": "Floor",
+    "imported": "{{created}} added, {{updated}} updated, {{unchanged}} unchanged.",
+    "deactivate": "Click to take this room off the board",
+    "reactivate": "Click to put this room back on the board",
+    "toggleHint": "Click a room to take it off the board or put it back. Rooms are never deleted.",
+    "occupancy": {
+      "VACANT": "Vacant",
+      "DEPARTURE": "Departure",
+      "STAYOVER": "Stayover",
+      "ARRIVAL": "Arrival",
+      "DEPARTURE_ARRIVAL": "Departure + arrival",
+      "OCCUPIED": "Occupied"
+    },
+    "status": {
+      "UNCLEAN": "Needs cleaning",
+      "IN_PROGRESS": "Being cleaned",
+      "INSPECTION": "Waiting for check",
+      "CLEAN": "Clean",
+      "DND": "Do not disturb",
+      "OUT_OF_ORDER": "Out of order",
+      "OUT_OF_SERVICE": "Out of service",
+      "NO_SERVICE": "No service"
+    }
   }
 }

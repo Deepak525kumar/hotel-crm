@@ -149,7 +149,7 @@ Keep `RoomLog`, `QualityVerification`, rework and their consumers. The new flow 
 
 **Permissions** (checked against the real `ROLE_PERMISSIONS`): **no new tokens** (decided while building, 2026-12-13). Reads use `rooms:read` (all 5 roles, scoped in the service); manager writes use a role gate plus `rooms:write`; Start/Finish are **worker-only**, as only workers log rooms today. Every manager gate lists `manager` **and** `regional_manager`.
 
-**Superseding ADR:** [ADR-076 Room board and daily room state](../14-governance/architecture-decisions/ADR-076-room-board-and-daily-room-state.md) (PROPOSED, awaiting ratification), replacing ADR-028's "no room-task layer". Update the quality MODULE_SPEC, register a new housekeeping module spec, and update the Specification Issues Register.
+**Superseding ADR:** [ADR-076 Room board and daily room state](../14-governance/architecture-decisions/ADR-076-room-board-and-daily-room-state.md) (ACCEPTED 2026-12-13), replacing ADR-028's "no room-task layer". Update the quality MODULE_SPEC, register a new housekeeping module spec, and update the Specification Issues Register.
 
 ## UI, tied to the data and backend above
 
