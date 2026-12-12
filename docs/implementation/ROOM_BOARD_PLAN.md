@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED 2026-12-13** by the owner. Step 0 (rollback) in progress; nothing of the room board built yet. |
+| Status | **APPROVED 2026-12-13** by the owner. Steps 0–1 done and hardened; step 2 code shipped (see Progress). |
 | Where we are | See "Progress" at the end. Update it as each step lands. |
 | Governs | Worker + checker room-board flow, rollback infrastructure, and the Orla tool changes listed below. |
 
@@ -247,7 +247,7 @@ The old and new tools are never registered together, so Orla never has two ways 
 | 0. Rollback (releases, rollback.sh, RDS snapshot, env backups, migration guard, runbook, drill) | done (kill switch moves to step 1) | 2026-12-13 | docs/ops/ROLLBACK.md drill record; run log 2026-12-13-rollback-drill |
 | 1. ADR + schema + housekeeping module | backend done; module spec still owed | 2026-12-13 | ADR-076; migration 20261212205238_room_board; run log 2026-12-13-room-board-backend |
 | Hardening of steps 0–1 (owner: harden each step before the next) | done | 2026-12-13 | run log 2026-12-13-hardening-steps-0-1; ADR-076 addendum |
-| 2. Manager web + app setup/board | not started | | |
+| 2. Manager web + app setup/board | code done and web live; hardening review and entering room lists for every hotel still owed | 2026-12-13 | commits c998d58a, 6e8a357a; run log 2026-12-13-room-board-manager-surfaces |
 | 3. Orla manager tools | not started | | |
 | 4. Worker app | not started | | |
 | 5. Checker app | not started | | |
