@@ -145,10 +145,32 @@ export class ShiftSummaryService {
     actor_id: string
   ): Promise<DailyShiftSummaryView> {
     const prisma = getPrisma();
+    // Only what the manager actually typed is stored. Both clients fill their
+    // form from the DERIVED view (board rooms, shift headcount) and post every
+    // field back, so writing the payload whole replaced the typed counts with
+    // derived ones on a notes-only save -- and once the board day was cleared
+    // the copied numbers reappeared labelled "manual" (review F-1, 2026-12-13).
+    // So: the headcount is never written on update (always derived), and the
+    // room counts are left alone while the board has occupancy for that day.
+    const boardHasDay =
+      (await prisma.roomDay.count({
+        where: { hotel_id, day: date, occupancy: { in: Object.values(RoomOccupancy) }, room: { active: true } },
+      })) > 0;
+    const { total_people_working, total_rooms, stay_over_rooms, checkout_rooms, notes } = payload;
+    const rooms = boardHasDay ? {} : { total_rooms, stay_over_rooms, checkout_rooms };
     await prisma.dailyShiftSummary.upsert({
       where: { hotel_id_date: { hotel_id, date } },
-      update: { ...payload, updated_by_id: actor_id },
-      create: { hotel_id, date, ...payload, created_by_id: actor_id },
+      update: { ...rooms, ...(notes !== undefined ? { notes } : {}), updated_by_id: actor_id },
+      create: {
+        hotel_id,
+        date,
+        total_rooms: boardHasDay ? 0 : total_rooms,
+        stay_over_rooms: boardHasDay ? 0 : stay_over_rooms,
+        checkout_rooms: boardHasDay ? 0 : checkout_rooms,
+        total_people_working,
+        notes: notes ?? null,
+        created_by_id: actor_id,
+      },
     });
     const [view] = await this.getSummariesByDateRange(hotel_id, date, date);
     return view!;

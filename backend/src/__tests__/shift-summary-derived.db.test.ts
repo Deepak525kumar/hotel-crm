@@ -66,16 +66,23 @@ describe('daily shift summary from the room board (real database)', () => {
     });
   });
 
-  it('keeps notes, but typed room counts never override a board day', async () => {
-    const s = await svc.upsertSummary(boardHotel, day, { total_rooms: 90, stay_over_rooms: 10, checkout_rooms: 80, total_people_working: 9, notes: 'Lift out' }, mgrId);
+  it('a save posting the derived numbers back keeps notes and never overwrites the typed counts (review F-1)', async () => {
+    // Fixture: a row typed before this hotel went onto the board.
+    await p.dailyShiftSummary.create({ data: { hotel_id: boardHotel, date: day, total_rooms: 40, stay_over_rooms: 15, checkout_rooms: 25, total_people_working: 8, created_by_id: mgrId } });
+    // Both clients fill the form from the derived view and post every field back.
+    const s = await svc.upsertSummary(boardHotel, day, { total_rooms: 3, stay_over_rooms: 1, checkout_rooms: 2, total_people_working: 2, notes: 'Lift out' }, mgrId);
     expect(s).toMatchObject({ total_rooms: 3, total_people_working: 2, notes: 'Lift out', rooms_source: 'room_board' });
-    // The typed numbers are still stored, so they return if the board is not used.
-    expect(await p.dailyShiftSummary.findFirst({ where: { hotel_id: boardHotel } })).toMatchObject({ total_rooms: 90 });
+    expect(await p.dailyShiftSummary.findFirst({ where: { hotel_id: boardHotel } })).toMatchObject({
+      total_rooms: 40, stay_over_rooms: 15, checkout_rooms: 25, total_people_working: 8, notes: 'Lift out',
+    });
   });
 
   it('a hotel not on the board keeps its typed rooms, with people read from the shifts', async () => {
     await svc.upsertSummary(manualHotel, day, { total_rooms: 40, stay_over_rooms: 15, checkout_rooms: 25, total_people_working: 7, notes: null }, mgrId);
     const [s] = await svc.getSummariesByDateRange(manualHotel, day, day);
     expect(s).toMatchObject({ rooms_source: 'manual', total_rooms: 40, checkout_rooms: 25, total_people_working: 1 });
+    // A later save posts the derived headcount (1) back; the typed 7 stays stored.
+    await svc.upsertSummary(manualHotel, day, { total_rooms: 41, stay_over_rooms: 15, checkout_rooms: 26, total_people_working: 1, notes: null }, mgrId);
+    expect(await p.dailyShiftSummary.findFirst({ where: { hotel_id: manualHotel } })).toMatchObject({ total_rooms: 41, total_people_working: 7 });
   });
 });

@@ -60,8 +60,11 @@ export function ChatLauncher() {
   // returns no hotels for one). A failed check is silent and retried next launch.
   const role = useAuthStore((s) => s.user?.role ?? null);
   const greet = useChatbotStore((s) => s.greet);
+  // Not over onboarding, consent or the wrong-app screen: wait until the
+  // manager reaches a normal screen (review F-2, 2026-12-13).
+  const blocked = hiddenOn(segments);
   useEffect(() => {
-    if (available !== true || !userId || (role !== 'manager' && role !== 'regional_manager')) return;
+    if (blocked || available !== true || !userId || (role !== 'manager' && role !== 'regional_manager')) return;
     const key = `orla-room-prompt:${userId}:${todayInBerlin()}`;
     let alive = true;
     void (async () => {
@@ -81,7 +84,7 @@ export function ChatLauncher() {
     return () => {
       alive = false;
     };
-  }, [available, userId, role, t, greet, router]);
+  }, [blocked, available, userId, role, t, greet, router]);
 
   if (available !== true || !userId || hiddenOn(segments)) return null;
 

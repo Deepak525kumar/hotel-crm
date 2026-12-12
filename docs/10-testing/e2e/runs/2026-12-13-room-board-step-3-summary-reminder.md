@@ -48,3 +48,9 @@
 - Backend: `rollback.sh` to the previous release. No migration in this change.
 - Web: promote the previous Vercel deployment.
 - The derived summary leaves the stored rows untouched, so rolling back restores the typed numbers exactly.
+
+## Hardening pass (independent reviews, same day)
+- Security review: PASS. No Critical, High or Medium findings. Two Low notes (hotel names reach the model as user text; `visibleHotelIds` does not filter on is_active) were accepted with no change: writes still need confirmation and authorization comes from req.auth.
+- **F-1 (Medium), fixed:** saving the summary overwrote the typed counts with derived ones. Both clients fill the form from the derived view and post every field back, so a notes-only save copied board rooms and the shift headcount into the stored row. Once the board day was cleared, the copied numbers came back labelled "manual". `upsertSummary` now never updates the headcount, and leaves the room counts alone while the board has occupancy that day. The real-DB test was rewritten for this scenario; it fails on the old code (2 failing) and passes on the fix.
+- **F-2 (Low), fixed:** the manager-app daily prompt could push Orla over onboarding, consent or the wrong-app screen. It now waits for a normal screen.
+- Gates: backend 5095, manager-app 257; typecheck and lint 0 errors.
