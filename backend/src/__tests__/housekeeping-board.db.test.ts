@@ -249,3 +249,25 @@ describe('room board (real database)', () => {
     expect(await p.roomStatusEvent.count({ where: { room_day: { hotel_id: otherHotelId } } })).toBe(1500);
   });
 });
+
+describe('daily reminder: hotels with no occupancy today (real database)', () => {
+  it('lists a hotel with rooms and nothing set today, and drops it once anything is set', async () => {
+    // Its own hotel: the 1500-room case above already set today on the others.
+    const h = await p.hotel.create({ data: { name: `${tag} Nord`, city: 'Berlin', address: 'Teststr. 3' } });
+    const m: Actor = { userId: mgr.userId, role: 'regional_manager', scope: { type: 'hotel', hotel_id: h.id } };
+    try {
+      expect((await hk.todayPrompt(m)).hotels).toEqual([]); // no room list yet: nothing to remind about
+      await hk.importRooms(m, h.id, [{ floor: 'EG', number: '1' }, { floor: 'EG', number: '2' }]);
+      expect((await hk.todayPrompt(m)).hotels).toEqual([{ id: h.id, name: h.name, yesterday_set: false }]);
+      await hk.setOccupancy(m, { hotel_id: h.id, rooms: [{ room: '1', occupancy: 'VACANT' }] });
+      expect((await hk.todayPrompt(m)).hotels).toEqual([]);
+    } finally {
+      await p.hotel.delete({ where: { id: h.id } });
+    }
+  });
+
+  it('never reminds an admin, and refuses a worker', async () => {
+    expect((await hk.todayPrompt({ userId: mgr.userId, role: 'admin' })).hotels).toEqual([]);
+    await expect(hk.todayPrompt(w1)).rejects.toThrow();
+  });
+});

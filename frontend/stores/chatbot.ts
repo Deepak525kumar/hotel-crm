@@ -73,6 +73,11 @@ interface ChatbotState {
   backToChat: () => void;
   /** Leave the current conversation and start clean on the next message. */
   newChat: () => void;
+  /**
+   * Shows a LOCAL Orla message with tap-buttons (the daily room reminder).
+   * Never sent to the server or the model; at most one per chat.
+   */
+  greet: (text: string, suggestions: string[]) => void;
   /** "Start new chat" under a full chat: a fresh screen that carries on. */
   continueInNewChat: () => void;
 }
@@ -226,6 +231,12 @@ export const useChatbotStore = create<ChatbotState>((set, get) => ({
 
   // A DELIBERATE fresh start: nothing carries over.
   newChat: () => set({ ...CLEAN, continueFrom: null }),
+  greet: (text, suggestions) =>
+    set((s) =>
+      s.messages.some((m) => m.id.startsWith("greet-"))
+        ? s
+        : { messages: [...s.messages, { id: `greet-${Date.now()}`, role: "assistant", text, suggestions }] },
+    ),
   // Keeps `continueFrom`, so the first message of the new chat starts a
   // conversation that carries on from the full one.
   continueInNewChat: () => set(CLEAN),

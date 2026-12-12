@@ -699,7 +699,11 @@ export interface CalendarEntry {
  * never constructs a Date from it, for the reason `lib/today.ts` records.
  */
 export interface DailyShiftSummary {
-  id: string;
+  /** Since 2026-12-13 the counts are derived (backend shift-summary/service.ts): rooms from the room board when it has that day, people from the shifts. */
+  rooms_source?: 'room_board' | 'manual' | 'none';
+  people_source?: 'shifts';
+  /** null for a day nobody typed anything about (counts are all derived). */
+  id: string | null;
   hotel_id: string;
   date: string;
   total_rooms: number;
@@ -707,10 +711,10 @@ export interface DailyShiftSummary {
   checkout_rooms: number;
   total_people_working: number;
   notes?: string | null;
-  created_by_id: string;
+  created_by_id: string | null;
   updated_by_id?: string | null;
-  created_at: string;
-  updated_at: string;
+  created_at: string | null;
+  updated_at: string | null;
 }
 
 /** GET /calendar/availability — today-only, one row per worker. */

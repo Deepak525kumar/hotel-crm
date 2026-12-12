@@ -699,7 +699,9 @@
     "viewmonth": "Month",
     "viewweek": "Week",
     "viewday": "Day",
-    "moveShift": "Move to another day"
+    "moveShift": "Move to another day",
+    "summaryFromBoard": "Rooms come from the room board; people working from the day's shifts.",
+    "summaryPeopleFromShifts": "People working are counted from the day's shifts."
   },
   "hotels": {
     "inThisGroup": "Hotels in this group",
@@ -1389,6 +1391,12 @@
       "twoFloors": "room {{room}} is on both {{first}} and {{second}}",
       "tooMany": "more than {{max}} rooms; import in parts",
       "tooLong": "the pasted text is too long (over {{max}} characters)"
+    },
+    "prompt": {
+      "body": "Good morning! Today's room status is not saved yet for {{hotels}}. Tell me the departures and stayovers, for example \"departures 101-110, stayovers 2. OG\", or tap a button.",
+      "copy": "Same occupancy as yesterday at {{hotel}}",
+      "set": "Set today's rooms at {{hotel}}",
+      "more": "{{names}} and {{count}} more"
     }
   }
 }

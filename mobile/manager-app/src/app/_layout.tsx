@@ -19,6 +19,7 @@ import '@hotel-crm/mobile-shared/src/lib/i18n';
 import { AuthGuard } from '@/components/AuthGuard';
 import { ConsentGate } from '@/components/consent/ConsentGate';
 import { UpdateChecker } from '@/components/UpdateChecker';
+import { ChatLauncher } from '@/components/ChatLauncher';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -103,6 +104,8 @@ export default function RootLayout() {
           <ConsentGate>
             <ToastProvider>
               <Stack screenOptions={{ headerShown: false }} />
+              {/* Orla on every screen (owner, 2026-12-13); it hides itself where it must. */}
+              <ChatLauncher />
             </ToastProvider>
           </ConsentGate>
         </AuthGuard>

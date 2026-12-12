@@ -8,7 +8,6 @@ import { useTranslation } from 'react-i18next';
 
 import { POLL_INTERVAL_MS } from '@/constants/polling';
 import { ThemedText } from '@/components/themed-text';
-import { ChatLauncher } from '@/components/ChatLauncher';
 import { ThemedView } from '@/components/themed-view';
 import { Badge, Button, Card, EmptyState, ScreenHeader, SectionHeader, StatTile } from '@/components/ui';
 import { NotificationBell } from '@/components/NotificationBell';
@@ -225,7 +224,6 @@ export default function HomeScreen() {
       {/* Outside SafeAreaView so it floats over the scrolling content rather
           than scrolling with it. Renders nothing when the backend does not
           serve the chatbot, which is production today. */}
-      <ChatLauncher />
     </ThemedView>
   );
 }

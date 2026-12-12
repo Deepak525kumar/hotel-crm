@@ -116,6 +116,9 @@ interface SummaryRow {
   checkout_rooms: number;
   total_people_working: number;
   notes: string | null;
+  /** Since 2026-12-13 the service derives these (shift-summary/service.ts). */
+  id?: string | null;
+  rooms_source?: 'room_board' | 'manual' | 'none';
 }
 
 /**
@@ -175,7 +178,12 @@ function describeCounts(row: SummaryRow): string {
     `${row.checkout_rooms} checkout`,
     `${row.total_people_working} working`,
   ];
-  return parts.join(', ');
+  // Where the numbers came from, because they are no longer all typed: a
+  // manager reading "38 rooms" must know whether the board or a person said so.
+  const from = row.rooms_source === 'room_board' ? ' (rooms from the room board, people from the shifts)'
+    : row.rooms_source === 'none' ? ' (no rooms recorded; people from the shifts)'
+    : ' (people from the shifts)';
+  return parts.join(', ') + from;
 }
 
 /**
@@ -239,7 +247,7 @@ export const daySummary = registerTool<DaySummaryArgs>({
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
 
     const day = result.day ?? '';
-    if (!result.summary) {
+    if (!result.summary || (result.summary.rooms_source === 'none' && !result.summary.notes && result.summary.total_people_working === 0)) {
       return {
         summary: `No daily summary has been recorded for ${result.hotel} ${dayPhrase(day)} yet.`,
         data: { hotel: result.hotel, day, recorded: false },
@@ -326,12 +334,24 @@ export const setDaySummary = registerTool<SetDaySummaryArgs>({
       actor.userId
     )) as SummaryRow;
 
-    return { hotel: hotel.name, day, summary: saved, created: existing === null };
+    // What the manager said that the summary will NOT show, said back rather
+    // than reported as saved: room counts on a board day come from the board,
+    // and the headcount always comes from the shifts (owner, 2026-12-13).
+    const gaveRooms = args.total_rooms !== undefined || args.stay_over_rooms !== undefined || args.checkout_rooms !== undefined;
+    const overridden = [
+      ...(gaveRooms && saved.rooms_source === 'room_board'
+        ? ['the room counts come from the room board -- change them there or with housekeeping.set_occupancy']
+        : []),
+      ...(args.people_working !== undefined && args.people_working !== saved.total_people_working
+        ? ['people working is counted from who is on a shift that day']
+        : []),
+    ];
+    return { hotel: hotel.name, day, summary: saved, created: !existing?.id, overridden };
   },
 
   compress: (raw: unknown) => {
     const result = raw as
-      | { hotel?: string; day?: string; summary?: SummaryRow; created?: boolean }
+      | { hotel?: string; day?: string; summary?: SummaryRow; created?: boolean; overridden?: string[] }
       | null;
     if (!result) return { summary: 'Nothing was recorded.', data: null };
     const refusal = asRefusal(result);
@@ -348,7 +368,8 @@ export const setDaySummary = registerTool<SetDaySummaryArgs>({
       summary:
         `${result.hotel} ${dayPhrase(day)} now reads ${describeCounts(row)}.` +
         mismatchNote(row) +
-        (row.notes ? ` Notes: ${row.notes}` : ''),
+        (row.notes ? ` Notes: ${row.notes}` : '') +
+        (result.overridden?.length ? ` Note: ${result.overridden.join('; ')}.` : ''),
       data: {
         hotel: result.hotel,
         day,

@@ -913,7 +913,11 @@ export const geoCheckinsApi = {
  */
 
 export interface DailyShiftSummary {
-  id: string;
+  /** Since 2026-12-13 the counts are derived (backend shift-summary/service.ts): rooms from the room board when it has that day, people from the shifts. */
+  rooms_source?: "room_board" | "manual" | "none";
+  people_source?: "shifts";
+  /** null for a day nobody typed anything about (counts are all derived). */
+  id: string | null;
   hotel_id: string;
   date: string;
   total_rooms: number;
@@ -921,15 +925,15 @@ export interface DailyShiftSummary {
   checkout_rooms: number;
   total_people_working: number;
   notes: string | null;
-  created_by_id: string;
+  created_by_id: string | null;
   updated_by_id: string | null;
-  created_at: string;
-  updated_at: string;
+  created_at: string | null;
+  updated_at: string | null;
 }
 
 export type DailyShiftSummaryPayload = Omit<
   DailyShiftSummary,
-  "id" | "hotel_id" | "date" | "created_by_id" | "updated_by_id" | "created_at" | "updated_at"
+  "id" | "hotel_id" | "date" | "created_by_id" | "updated_by_id" | "created_at" | "updated_at" | "rooms_source" | "people_source"
 >;
 export const calendarApi = {
   getAvailability: (workerId: string) =>
@@ -1589,6 +1593,8 @@ export const housekeepingApi = {
   setStatus: (roomId: string, input: { status: RoomCleaningStatus; day?: string; note?: string }) =>
     apiFetch<{ room_day_id: string; cleaning_status: RoomCleaningStatus }>(`/housekeeping/rooms/${encodeURIComponent(roomId)}/status`, { method: "PATCH", body: input }),
   readiness: () => apiFetch<RoomSetupReadiness>("/housekeeping/setup/readiness"),
+  todayPrompt: () =>
+    apiFetch<{ day: string; hotels: Array<{ id: string; name: string; yesterday_set: boolean }> }>("/housekeeping/today-prompt"),
   setup: (hotelId: string) => apiFetch<RoomSetup>(`/housekeeping/setup${toQuery({ hotel_id: hotelId })}`),
   seedFromHistory: (hotelId: string) =>
     apiFetch<{ hotel_id: string; rooms: string[] }>(`/housekeeping/setup/seed-from-history${toQuery({ hotel_id: hotelId })}`),

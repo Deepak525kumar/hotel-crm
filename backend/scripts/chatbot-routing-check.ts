@@ -416,6 +416,13 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
   ['manager', 'who cleaned 214 today?', 'board_summary (one room)', (t, a) => t === 'housekeeping.board_summary' && a?.room === '214'],
   ['manager', 'wie viele Zimmer muss man heute noch putzen', 'board_summary (de)', picks('housekeeping.board_summary')],
   ['manager', 'how many rooms has each cleaner done today', 'per-worker counts stay team_today', picks('rooms.team_today')],
+  // The daily reminder's own buttons (2026-12-13): a tap sends exactly these.
+  ['manager', 'Same occupancy as yesterday at Hotel Alder', 'reminder button: copy', picks('housekeeping.copy_occupancy')],
+  ['manager', 'Belegung wie gestern im Hotel Alder', 'reminder button: copy (de)', picks('housekeeping.copy_occupancy')],
+  ['manager', "Set today's rooms at Hotel Alder", 'reminder button: set (asks for rooms, never another tool)',
+    (t) => t === 'housekeeping.set_occupancy' || t === null],
+  ['manager', 'how many rooms do we have today at Hotel Alder', 'day summary still answers the plan',
+    (t) => t === 'calendar.day_summary' || t === 'housekeeping.board_summary'],
   ['worker', 'done with room 305', 'worker never gets a manager room tool', (t) => !String(t).startsWith('housekeeping.')],
 ];
 

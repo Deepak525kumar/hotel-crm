@@ -699,7 +699,9 @@
     "viewmonth": "Mois",
     "viewweek": "Semaine",
     "viewday": "Jour",
-    "moveShift": "Déplacer vers un autre jour"
+    "moveShift": "Déplacer vers un autre jour",
+    "summaryFromBoard": "Les chambres viennent du tableau des chambres ; le personnel des services du jour.",
+    "summaryPeopleFromShifts": "Le personnel est compté à partir des services du jour."
   },
   "hotels": {
     "inThisGroup": "Hôtels de ce groupe",
@@ -1389,6 +1391,12 @@
       "twoFloors": "la chambre {{room}} est à la fois sur {{first}} et sur {{second}}",
       "tooMany": "plus de {{max}} chambres ; importez en plusieurs fois",
       "tooLong": "le texte collé est trop long (plus de {{max}} caractères)"
+    },
+    "prompt": {
+      "body": "Bonjour ! Le statut des chambres d'aujourd'hui n'est pas encore enregistré pour {{hotels}}. Donnez-moi les départs et les recouches, par exemple « départs 101-110, recouches 2e étage », ou touchez un bouton.",
+      "copy": "Même occupation qu'hier à {{hotel}}",
+      "set": "Définir les chambres du jour à {{hotel}}",
+      "more": "{{names}} et {{count}} autres"
     }
   }
 }

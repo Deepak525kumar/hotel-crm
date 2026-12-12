@@ -251,7 +251,7 @@ The old and new tools are never registered together, so Orla never has two ways 
 | 1. ADR + schema + housekeeping module | backend done; module spec still owed | 2026-12-13 | ADR-076; migration 20261212205238_room_board; run log 2026-12-13-room-board-backend |
 | Hardening of steps 0–1 (owner: harden each step before the next) | done | 2026-12-13 | run log 2026-12-13-hardening-steps-0-1; ADR-076 addendum |
 | 2. Manager web + app setup/board | code done, web live, hardened; owed: 375px/signed-in walkthrough, room lists for every hotel | 2026-12-13 | commits c998d58a, 6e8a357a; run logs 2026-12-13-room-board-manager-surfaces, 2026-12-13-hardening-step-2 |
-| 3. Orla manager tools | not started | | |
+| 3. Orla manager tools | done and live (owner approved all four); also: daily shift summary derived from the board, daily Orla reminder, Orla on every app screen | 2026-12-13 | run log 2026-12-13-room-board-step-3-summary-reminder |
 | 4. Worker app | not started | | |
 | 5. Checker app | not started | | |
 | 6. Cutover | not started | | |

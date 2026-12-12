@@ -699,7 +699,9 @@
     "viewmonth": "Monat",
     "viewweek": "Woche",
     "viewday": "Tag",
-    "moveShift": "Auf einen anderen Tag verschieben"
+    "moveShift": "Auf einen anderen Tag verschieben",
+    "summaryFromBoard": "Zimmer kommen aus der Zimmerübersicht, Mitarbeitende aus den Schichten des Tages.",
+    "summaryPeopleFromShifts": "Mitarbeitende werden aus den Schichten des Tages gezählt."
   },
   "hotels": {
     "inThisGroup": "Hotels in dieser Gruppe",
@@ -1389,6 +1391,12 @@
       "twoFloors": "Zimmer {{room}} steht auf {{first}} und auf {{second}}",
       "tooMany": "mehr als {{max}} Zimmer; bitte in Teilen importieren",
       "tooLong": "der eingefügte Text ist zu lang (über {{max}} Zeichen)"
+    },
+    "prompt": {
+      "body": "Guten Morgen! Der Zimmerstatus für heute ist für {{hotels}} noch nicht gespeichert. Nennen Sie mir die Abreisen und Bleiber, z. B. „Abreisen 101-110, Bleiber 2. OG“, oder tippen Sie auf eine Schaltfläche.",
+      "copy": "Belegung wie gestern im {{hotel}}",
+      "set": "Zimmer für heute im {{hotel}} festlegen",
+      "more": "{{names}} und {{count}} weitere"
     }
   }
 }

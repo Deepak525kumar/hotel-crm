@@ -49,7 +49,7 @@ export function ShiftSummarySheet({
 }: {
   visible: boolean;
   day: string;
-  initial?: Partial<Record<FieldKey, number>> & { notes?: string | null };
+  initial?: Partial<Record<FieldKey, number>> & { notes?: string | null; rooms_source?: string };
   busy: boolean;
   onClose: () => void;
   onSave: (input: Record<FieldKey, number> & { notes?: string }) => void;
@@ -61,6 +61,11 @@ export function ShiftSummarySheet({
   const [notes, setNotes] = useState(initial?.notes ?? '');
 
   const isWhole = (v: string) => /^\d+$/.test(v.trim());
+  // Derived numbers are shown, not typed (owner, 2026-12-13): rooms come from
+  // the room board when it has the day, people always from the shifts. A typed
+  // value there would be saved and then never shown.
+  const fromBoard = initial?.rooms_source === 'room_board';
+  const locked = (key: FieldKey) => key === 'total_people_working' || fromBoard;
   const ready = FIELDS.every((f) => isWhole(values[f.key] ?? ''));
 
   return (
@@ -91,6 +96,9 @@ export function ShiftSummarySheet({
       <ThemedText type="small" themeColor="textSecondary">
         {day}
       </ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        {fromBoard ? t('calendar.summaryFromBoard') : t('calendar.summaryPeopleFromShifts')}
+      </ThemedText>
 
       {FIELDS.map((field) => (
         <Input
@@ -99,6 +107,7 @@ export function ShiftSummarySheet({
           value={values[field.key] ?? ''}
           onChangeText={(next) => setValues((v) => ({ ...v, [field.key]: next }))}
           keyboardType="number-pad"
+          editable={!locked(field.key)}
           error={
             (values[field.key] ?? '').trim() && !isWhole(values[field.key])
               ? t('calendar.roomsWholeNumber')

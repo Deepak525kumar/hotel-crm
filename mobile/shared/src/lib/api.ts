@@ -1179,6 +1179,9 @@ export const api = {
       ),
     setup: (hotelId: string) =>
       request<RoomSetup>(`/housekeeping/setup?hotel_id=${encodeURIComponent(hotelId)}`),
+    /** Hotels in scope with a room list and nothing saved today (the daily reminder). */
+    todayPrompt: () =>
+      request<{ day: string; hotels: { id: string; name: string; yesterday_set: boolean }[] }>('/housekeeping/today-prompt'),
     importRooms: (hotelId: string, rooms: { floor: string; number: string; kind?: RoomKind }[]) =>
       request<ImportRoomsResult>('/housekeeping/setup/rooms', {
         method: 'POST',
@@ -1322,8 +1325,13 @@ export const api = {
      * A hotel's shift summaries. Scoped by checkHotelAccess() on the route, so
      * a manager asking about another hotel is refused rather than filtered.
      */
-    shiftSummaries: (hotelId: string) =>
-      request<DailyShiftSummary[]>(`/calendar/hotels/${hotelId}/shift-summaries`),
+    // start_date and end_date are REQUIRED by the route; without them every
+    // call was a 400 and the editor opened blank over the day's numbers
+    // (found 2026-12-13).
+    shiftSummaries: (hotelId: string, from: string, to: string = from) =>
+      request<DailyShiftSummary[]>(
+        `/calendar/hotels/${encodeURIComponent(hotelId)}/shift-summaries?start_date=${encodeURIComponent(from)}&end_date=${encodeURIComponent(to)}`
+      ),
 
     /**
      * Upsert one day's summary. PUT, not POST: the day is the identity, so

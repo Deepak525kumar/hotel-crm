@@ -9,7 +9,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { POLL_INTERVAL_MS } from '@/constants/polling';
-import { ChatLauncher } from '@/components/ChatLauncher';
 import { useRouter } from 'expo-router';
 import useSWR from 'swr';
 import { useTranslation } from 'react-i18next';
@@ -275,7 +274,6 @@ export default function HomeScreen() {
       {/* Outside SafeAreaView so it floats over the scrolling content rather
           than scrolling with it. Renders nothing when the backend does not
           serve the chatbot, which is production today. */}
-      <ChatLauncher />
     </ThemedView>
   );
 }

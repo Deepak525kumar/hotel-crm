@@ -312,6 +312,48 @@ export class HousekeepingService extends BaseService {
     return { ready: list.filter((h) => h.rooms > 0).length, total: list.length, hotels: list };
   }
 
+  /**
+   * Which of the caller's hotels still have no occupancy for today (owner,
+   * 2026-12-13: "when manager logs in everyday he should be prompted to
+   * update the status of rooms in the chatbot"). Read by the web and the
+   * manager app once per Berlin day to decide whether Orla opens with the
+   * reminder.
+   *
+   * Only hotels WITH a room list: a hotel not on the board has nothing to
+   * set, and nagging about it would teach the manager to dismiss the prompt.
+   * "Not set" means no room has any occupancy today; a manager who set half
+   * the rooms has started, and the board shows the rest.
+   *
+   * Admins get an empty list. They see every hotel and are not the people
+   * who save a hotel's day; a reminder listing thirty hotels would be noise.
+   */
+  async todayPrompt(actor: Actor) {
+    if (!MANAGER_ROLES.has(actor.role)) throw new ForbiddenError('Only managers set occupancy');
+    const day = toDayDate();
+    if (actor.role === 'admin') return { day: isoDay(day), hotels: [] };
+    const visible = await this.visibleHotelIds(actor);
+    const yesterday = new Date(day);
+    yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+    const hotels = await this.prisma.hotel.findMany({
+      where: {
+        ...(visible === null ? {} : { id: { in: visible } }),
+        is_active: true,
+        rooms: { some: { active: true } },
+        room_days: { none: { day, occupancy: { in: Object.values(RoomOccupancy) } } },
+      },
+      select: {
+        id: true,
+        name: true,
+        room_days: { where: { day: yesterday, occupancy: { in: Object.values(RoomOccupancy) } }, select: { id: true }, take: 1 },
+      },
+      orderBy: { name: 'asc' },
+    });
+    return {
+      day: isoDay(day),
+      hotels: hotels.map((h) => ({ id: h.id, name: h.name, yesterday_set: h.room_days.length > 0 })),
+    };
+  }
+
   // ---------------------------------------------------------------- board --
 
   async board(actor: Actor, query: { hotel_id?: string; day?: string; status?: RoomCleaningStatus }): Promise<BoardDto> {

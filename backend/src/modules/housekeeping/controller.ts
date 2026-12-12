@@ -28,6 +28,7 @@ function handle(fn: Handler, status = 200) {
 
 export const housekeepingController = {
   readiness: [handle((req) => housekeepingService.readiness(req.auth!))],
+  todayPrompt: [handle((req) => housekeepingService.todayPrompt(req.auth!))],
   getSetup: [
     validateQuery(HotelParamQuerySchema),
     handle((req) => housekeepingService.getSetup(req.auth!, String(req.query['hotel_id']))),

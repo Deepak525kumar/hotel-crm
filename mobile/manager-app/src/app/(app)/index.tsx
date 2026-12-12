@@ -28,7 +28,6 @@ import {
 } from '@hotel-crm/mobile-shared';
 
 import { ActionCard } from '@/components/ActionCard';
-import { ChatLauncher } from '@/components/ChatLauncher';
 import { DayShape } from '@/components/DayShape';
 import { HotelPicker } from '@/components/HotelPicker';
 import { ScopeNote } from '@/components/ScopeNote';
@@ -434,7 +433,6 @@ export default function Home() {
             />
           )}
         </ScrollView>
-        <ChatLauncher />
 
         {/* Confirmed, as the Payslips screen confirms it: marking fulfilled
             asserts the payslip was sent by other means -- a claim the

@@ -120,8 +120,8 @@ export default function Calendar() {
    * manager types over yesterday's count.
    */
   const summaries = useSWR(
-    summaryFor ? ['shift-summaries', summaryFor] : null,
-    () => api.calendar.shiftSummaries(String(summaryFor))
+    summaryFor ? ['shift-summaries', summaryFor, day] : null,
+    () => api.calendar.shiftSummaries(String(summaryFor), day)
   );
   const [openShift, setOpenShift] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -418,7 +418,10 @@ export default function Calendar() {
           <ShiftSummarySheet
             visible
             day={day}
-            initial={summaries.data?.find((row) => row.date === day)}
+            // The API sends a full ISO timestamp ("2026-12-13T00:00:00.000Z"),
+            // so comparing it to the day key never matched and the sheet always
+            // opened blank -- found 2026-12-13 while connecting the room board.
+            initial={summaries.data?.find((row) => String(row.date).slice(0, 10) === day)}
             busy={busy}
             onClose={() => setSummaryFor(null)}
             onSave={(input) => {

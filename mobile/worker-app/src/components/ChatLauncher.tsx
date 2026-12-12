@@ -1,11 +1,13 @@
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useSegments } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useChatbotStore } from '@/stores/chatbot-store';
+import { useAuthStore } from '@/stores/auth-store';
 
 /**
  * The floating assistant launcher.
@@ -22,24 +24,50 @@ import { useChatbotStore } from '@/stores/chatbot-store';
  * full screen it can have for free. This is the same capability in the shape
  * the platform actually affords.
  */
+/**
+ * On EVERY screen of the app (owner, 2026-12-13: "on all screens"), mounted
+ * once in the root layout instead of on the home tab alone -- except where
+ * it cannot help or would get in the way: signing in, the consent and
+ * onboarding gates (which must be finished first), the wrong-app notice, and
+ * Orla's own screen.
+ */
+const HIDDEN_ON = new Set(['(auth)', 'login', 'consent', 'onboarding', 'wrong-app', 'assistant']);
+export function hiddenOn(segments: readonly string[]): boolean {
+  return segments.length === 0 || segments.some((s) => HIDDEN_ON.has(s));
+}
+// React Navigation's default bottom tab bar height before the safe-area inset.
+const TAB_BAR_HEIGHT = 56;
+
 export function ChatLauncher() {
   const theme = useTheme();
   const { t } = useTranslation();
   const router = useRouter();
   const { available, probe } = useChatbotStore();
+  const userId = useAuthStore((s) => s.user?.id ?? null);
+  const segments = useSegments() as string[];
+  const insets = useSafeAreaInsets();
 
+  // Probed only once someone is signed in: the launcher now lives in the
+  // root layout, which mounts on the login screen, and a probe made there
+  // answers 401 and would hide Orla for the rest of the session.
   useEffect(() => {
-    void probe();
-  }, [probe]);
+    if (userId) void probe();
+  }, [probe, userId]);
 
-  if (available !== true) return null;
+  if (available !== true || !userId || hiddenOn(segments)) return null;
+
+  // On a tab screen the tab bar sits at the bottom of the window, and this
+  // button is positioned against the window (root layout), so it is lifted
+  // clear of the bar; elsewhere it keeps its old place.
+  const onTabs = segments[0] === '(app)';
+  const bottom = onTabs ? TAB_BAR_HEIGHT + insets.bottom + Spacing.three : Spacing.five + insets.bottom;
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={t('chatbot.title', 'Orla')}
       onPress={() => router.push('/assistant')}
-      style={[styles.fab, { backgroundColor: theme.primary }]}
+      style={[styles.fab, { backgroundColor: theme.primary, bottom }]}
     >
       {/* A MARK AND A NAME, not one or the other.
           
@@ -79,8 +107,6 @@ const styles = StyleSheet.create({
   fab: {
     position: 'absolute',
     right: Spacing.three,
-    // Clear of the home indicator and any bottom chrome.
-    bottom: Spacing.five,
     paddingHorizontal: Spacing.four,
     paddingVertical: Spacing.three,
     borderRadius: Radius.full,

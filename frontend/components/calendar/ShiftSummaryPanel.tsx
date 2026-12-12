@@ -60,6 +60,8 @@ export function ShiftSummaryPanel({ hotelId, dateStr, canWrite }: ShiftSummaryPa
     return () => { active = false; };
   }, [hotelId, dateStr]);
 
+  const fromBoard = summary?.rooms_source === "room_board";
+
   const handleSave = async () => {
     if (!hotelId || !dateStr) return;
     try {
@@ -91,6 +93,11 @@ export function ShiftSummaryPanel({ hotelId, dateStr, canWrite }: ShiftSummaryPa
           )}
         </div>
         
+        {summary && (
+          <p className="mb-2 text-xs text-gray-600 dark:text-gray-300">
+            {summary.rooms_source === "room_board" ? t("calendar.summaryFromBoard") : t("calendar.summaryPeopleFromShifts")}
+          </p>
+        )}
         {summary ? (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
             <div>
@@ -125,33 +132,38 @@ export function ShiftSummaryPanel({ hotelId, dateStr, canWrite }: ShiftSummaryPa
 
   return (
     <Card className="p-4 border-blue-200 bg-white dark:bg-gray-900 mb-4 shadow-sm ring-1 ring-blue-500">
-      <h3 className="text-sm font-semibold mb-3">{t("calendar.editDailySummary")}</h3>
+      <h3 className="text-sm font-semibold mb-1">{t("calendar.editDailySummary")}</h3>
+      {/* Derived numbers are shown, not offered for typing: a typed value
+          would be saved and then never displayed (owner, 2026-12-13). */}
+      <p className="mb-3 text-xs text-gray-600 dark:text-gray-300">
+        {fromBoard ? t("calendar.summaryFromBoard") : t("calendar.summaryPeopleFromShifts")}
+      </p>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4 text-sm">
         <div>
           <label className="block text-xs font-medium mb-1">{t("fields.totalRooms")}</label>
           <Input 
-            type="number" min={0} value={form.total_rooms} 
+            type="number" min={0} value={form.total_rooms} disabled={fromBoard}
             onChange={e => setForm({...form, total_rooms: isNaN(e.target.valueAsNumber) ? 0 : e.target.valueAsNumber})}
           />
         </div>
         <div>
           <label className="block text-xs font-medium mb-1">{t("assignments.stayOver")}</label>
           <Input 
-            type="number" min={0} value={form.stay_over_rooms} 
+            type="number" min={0} value={form.stay_over_rooms} disabled={fromBoard}
             onChange={e => setForm({...form, stay_over_rooms: isNaN(e.target.valueAsNumber) ? 0 : e.target.valueAsNumber})}
           />
         </div>
         <div>
           <label className="block text-xs font-medium mb-1">{t("assignments.checkout")}</label>
           <Input 
-            type="number" min={0} value={form.checkout_rooms} 
+            type="number" min={0} value={form.checkout_rooms} disabled={fromBoard}
             onChange={e => setForm({...form, checkout_rooms: isNaN(e.target.valueAsNumber) ? 0 : e.target.valueAsNumber})}
           />
         </div>
         <div>
           <label className="block text-xs font-medium mb-1">{t("fields.workers")}</label>
           <Input 
-            type="number" min={0} value={form.total_people_working} 
+            type="number" min={0} value={form.total_people_working} disabled
             onChange={e => setForm({...form, total_people_working: isNaN(e.target.valueAsNumber) ? 0 : e.target.valueAsNumber})}
           />
         </div>

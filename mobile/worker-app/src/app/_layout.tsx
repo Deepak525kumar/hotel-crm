@@ -13,6 +13,7 @@ import '@/lib/i18n';
 import { AuthGuard } from '@/components/AuthGuard';
 import { ConsentGate } from '@/components/consent/ConsentGate';
 import { UpdateChecker } from '@/components/UpdateChecker';
+import { ChatLauncher } from '@/components/ChatLauncher';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -93,6 +94,8 @@ export default function RootLayout() {
               <Stack.Screen name="hr" options={{ headerShown: false }} />
               <Stack.Screen name="settings" options={{ headerShown: false }} />
             </Stack>
+            {/* Orla on every screen (owner, 2026-12-13); it hides itself where it must. */}
+            <ChatLauncher />
           </ConsentGate>
         </AuthGuard>
       </UpdateChecker>

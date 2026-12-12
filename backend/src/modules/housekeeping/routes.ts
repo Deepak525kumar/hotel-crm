@@ -22,6 +22,8 @@ router.use(authMiddleware);
 
 // Setup (managers).
 router.get('/setup/readiness', requireRole(MANAGERS), requirePermission('rooms:read'), ...c.readiness);
+// The once-a-day reminder in Orla (managers): hotels with no occupancy today.
+router.get('/today-prompt', requireRole(MANAGERS), requirePermission('rooms:read'), ...c.todayPrompt);
 router.get('/setup', requireRole(MANAGERS), requirePermission('rooms:read'), ...c.getSetup);
 router.get('/setup/seed-from-history', requireRole(MANAGERS), requirePermission('rooms:read'), ...c.seedFromHistory);
 router.post('/setup/rooms', requireRole(MANAGERS), requirePermission('rooms:write'), ...c.importRooms);

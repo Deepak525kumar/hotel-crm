@@ -7,6 +7,7 @@ import { X, Maximize2 } from "lucide-react";
 import { OrlaMark } from "./OrlaMark";
 import Link from "next/link";
 import { useChatbotStore } from "@/stores/chatbot";
+import { useDailyRoomPrompt } from "@/hooks/useDailyRoomPrompt";
 import { ChatPanel } from "./ChatPanel";
 
 /**
@@ -30,6 +31,8 @@ export function ChatWidget() {
   useEffect(() => {
     void probe();
   }, [probe]);
+  // The once-a-day room reminder for managers (owner, 2026-12-13).
+  useDailyRoomPrompt(available);
 
   // Escape closes, and focus returns to the button that opened it —
   // otherwise focus is left on a removed node and keyboard users are
