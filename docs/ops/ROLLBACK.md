@@ -40,9 +40,10 @@ run() {  # run a command on the host as ubuntu, print the output
   aws ssm get-command-invocation --region eu-central-1 --command-id "$CID" --instance-id i-00a27148d4660cb45 \
     --query '[Status,StandardOutputContent,StandardErrorContent]' --output text
 }
-run './rollback.sh --list'      # * marks the live release
-run './rollback.sh'             # back one release
-run './rollback.sh 5d70ffdf'    # or to a named one
+RB=/home/ubuntu/releases/rollback.sh   # outside the checkout, so it survives any rollback
+run "$RB --list"               # * marks the live release
+run "$RB"                      # back one release
+run "$RB 5d70ffdf"             # or to a named one (also how you roll forward)
 ```
 
 Then check: `curl -s https://deepcleaninghub.de/api/v1/health/ready` and,
@@ -133,4 +134,5 @@ on 2026-12-11, the OIDC deploy role.
 
 | Date | What | Result |
 |---|---|---|
-| — | first drill pending: deploy, `rollback.sh`, roll forward | — |
+| 2026-12-13 | Production: deploy `3c541d29`, `rollback.sh 5d70ffdf` (13 s, ready 200, chatbot 401), roll forward to `3c541d29` (healthy, git followed both ways, `backend/dist` a real dir) | **Pass.** Found: rolling back to a commit without `rollback.sh` leaves no script to roll forward with; fixed by the copy in `/home/ubuntu/releases/`. |
+| 2026-12-13 | Incident during the first attempt: the symlinked `dist` (`acc8fc84`) gave ERR_MODULE_NOT_FOUND, API down ~3 min until restored by hand; the rollback health-check restore worked as designed | Fixed in `3c541d29` (copies, not symlinks) |

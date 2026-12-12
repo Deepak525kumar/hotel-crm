@@ -2,6 +2,8 @@
 # Roll the backend back to an earlier release (owner rule 2026-12-13: every
 # change must be reversible). Run on the EC2 host as ubuntu, or over SSM:
 #
+#   (use /home/ubuntu/releases/rollback.sh -- it survives rolling back to a
+#    commit without this file; deploy.sh refreshes it)
 #   ./rollback.sh            # to the release before the live one
 #   ./rollback.sh <sha>      # to a named release (see ./rollback.sh --list)
 #   ./rollback.sh --list
@@ -76,7 +78,7 @@ pm2 reload ecosystem.config.js --env production --update-env
 if curl --retry 10 --retry-delay 2 --retry-connrefused -fsS http://localhost:3001/api/v1/health/ready >/dev/null; then
     echo "$TARGET" > "$RELEASES/CURRENT"
     pm2 save >/dev/null
-    echo "Rolled back to $TARGET. Healthy."
+    echo "Now on $TARGET. Healthy."
 else
     echo "Health check FAILED on $TARGET -- restoring $CURRENT" >&2
     git checkout -q --detach "$CURRENT"

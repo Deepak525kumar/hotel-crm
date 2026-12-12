@@ -248,7 +248,7 @@ The old and new tools are never registered together, so Orla never has two ways 
 | Step | State | Date | Evidence |
 |---|---|---|---|
 | Plan approved | done | 2026-12-13 | this file |
-| 0. Rollback (releases, rollback.sh, RDS snapshot, env backups, migration guard, runbook, drill) | in progress | 2026-12-13 | |
+| 0. Rollback (releases, rollback.sh, RDS snapshot, env backups, migration guard, runbook, drill) | done (kill switch moves to step 1) | 2026-12-13 | docs/ops/ROLLBACK.md drill record; run log 2026-12-13-rollback-drill |
 | 1. ADR + schema + housekeeping module | not started | | |
 | 2. Manager web + app setup/board | not started | | |
 | 3. Orla manager tools | not started | | |

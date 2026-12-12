@@ -160,6 +160,10 @@ cp -a "$REL/dist" backend/dist.next
 mv backend/dist.next backend/dist
 rm -rf backend/dist.old
 echo "$NEW" > "$RELEASES/CURRENT"
+# A copy of rollback.sh outside the checkout: rolling back to a commit that
+# predates (or changed) rollback.sh would otherwise leave no way forward --
+# the 2026-12-13 drill hit exactly that ("./rollback.sh: No such file").
+cp rollback.sh "$RELEASES/rollback.sh"
 
 # Keep the 5 newest releases; never delete the live one.
 ls -1t "$RELEASES" | grep -E '^[0-9a-f]{40}$' | tail -n +6 | while read -r old; do
