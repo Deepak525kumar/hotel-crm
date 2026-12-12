@@ -29,6 +29,13 @@ import type {
   BroadcastEligibility,
   AcceptBroadcastResult,
   RoomLog,
+  Board,
+  RoomOccupancy,
+  RoomCleaningStatus,
+  RoomKind,
+  RoomSetup,
+  ImportRoomsResult,
+  SetOccupancyResult,
   WorkerDocument,
   DocumentCategory,
   DocumentCompleteness,
@@ -1152,6 +1159,31 @@ export const api = {
      */
     suggestions: (hotelId: string) =>
       request<{ rooms: string[] }>(`/rooms/suggestions?hotel_id=${encodeURIComponent(hotelId)}`),
+  },
+
+  /**
+   * Room board (ADR-076). The server scopes every call: a manager can only
+   * read or write hotels in their own scope, whatever id is sent.
+   */
+  housekeeping: {
+    board: (query: { hotel_id?: string; day?: string } = {}) => {
+      const qs = new URLSearchParams(Object.entries(query).filter(([, v]) => v) as [string, string][]).toString();
+      return request<Board>(`/housekeeping/board${qs ? `?${qs}` : ''}`);
+    },
+    setOccupancy: (input: { hotel_id: string; day?: string; rooms: { room: string; occupancy: RoomOccupancy }[] }) =>
+      request<SetOccupancyResult>('/housekeeping/occupancy', { method: 'PUT', body: JSON.stringify(input) }),
+    setStatus: (roomId: string, input: { status: RoomCleaningStatus; day?: string }) =>
+      request<{ room_day_id: string; cleaning_status: RoomCleaningStatus }>(
+        `/housekeeping/rooms/${encodeURIComponent(roomId)}/status`,
+        { method: 'PATCH', body: JSON.stringify(input) }
+      ),
+    setup: (hotelId: string) =>
+      request<RoomSetup>(`/housekeeping/setup?hotel_id=${encodeURIComponent(hotelId)}`),
+    importRooms: (hotelId: string, rooms: { floor: string; number: string; kind?: RoomKind }[]) =>
+      request<ImportRoomsResult>('/housekeeping/setup/rooms', {
+        method: 'POST',
+        body: JSON.stringify({ hotel_id: hotelId, rooms }),
+      }),
   },
 
   quality: {

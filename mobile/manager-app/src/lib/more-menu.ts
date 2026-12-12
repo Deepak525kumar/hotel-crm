@@ -70,6 +70,12 @@ export function buildMenu(context: {
           keywords: ['check in', 'check out', 'checked in', 'late', 'absent', 'no show', 'verify', 'timesheet'],
         },
         {
+          route: '/housekeeping',
+          label: t('nav.housekeeping'),
+          glyph: '▦',
+          keywords: ['rooms', 'room board', 'occupancy', 'departure', 'stayover', 'zimmer', 'belegung'],
+        },
+        {
           route: '/requests',
           label: t('nav.requests'),
           glyph: '✚',

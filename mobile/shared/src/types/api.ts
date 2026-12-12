@@ -1004,3 +1004,53 @@ export interface GeneratedReportDto {
   truncated: boolean;
 }
 
+// Room board (ADR-076). Mirrors frontend/lib/types.ts; keep the two in step.
+export type RoomOccupancy = 'VACANT' | 'DEPARTURE' | 'STAYOVER' | 'ARRIVAL' | 'DEPARTURE_ARRIVAL' | 'OCCUPIED';
+export type RoomCleaningStatus =
+  | 'UNCLEAN' | 'IN_PROGRESS' | 'INSPECTION' | 'CLEAN' | 'DND' | 'OUT_OF_ORDER' | 'OUT_OF_SERVICE' | 'NO_SERVICE';
+export type RoomKind = 'ROOM' | 'PUBLIC_AREA';
+
+export interface BoardRoom {
+  room_id: string;
+  room_day_id: string | null;
+  number: string;
+  kind: RoomKind;
+  /** null = nothing set for this day. Never render as vacant/clean. */
+  occupancy: RoomOccupancy | null;
+  cleaning_status: RoomCleaningStatus | null;
+  cleaned_by: { id: string; name: string } | null;
+  cleaning_started_at: string | null;
+  cleaning_finished_at: string | null;
+  room_log_id: string | null;
+  mine: boolean;
+  note: string | null;
+  from_typed_log: boolean;
+}
+
+export interface BoardFloor {
+  id: string;
+  name: string;
+  counts: { departures: number; stayovers: number; arrivals: number; unclean: number; inspection: number; not_set: number };
+  rooms: BoardRoom[];
+}
+
+export interface Board {
+  hotel: { id: string; name: string } | null;
+  day: string;
+  hotels: Array<{ id: string; name: string }>;
+  floors: BoardFloor[];
+}
+
+export interface RoomSetup {
+  hotel_id: string;
+  floors: Array<{ id: string; name: string; rooms: Array<{ id: string; number: string; kind: RoomKind; active: boolean }> }>;
+}
+
+export interface RoomSetupReadiness {
+  ready: number;
+  total: number;
+  hotels: Array<{ id: string; name: string; rooms: number }>;
+}
+
+export interface ImportRoomsResult { created: number; updated: number; unchanged: number; floors: number }
+export interface SetOccupancyResult { day: string; updated: number; marked_unclean: number; marked_clean: number; unknown: string[] }
