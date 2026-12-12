@@ -3,6 +3,7 @@ import { isoDate } from '../schema-primitives.js';
 import { assignmentService } from '../../../assignments/service.js';
 import { attendanceService } from '../../../attendance/service.js';
 import { roomService } from '../../../rooms/service.js';
+import { finishIfStartedOnBoard } from './housekeeping-worker.tools.js';
 import { toServiceActor } from '../actor.js';
 import { APPROVED_2026_09_09 } from '../approvals.js';
 import { registerTool, type CompactResult, SHIFT_STAFF } from '../registry.js';
@@ -432,6 +433,11 @@ export const logRoomCleaned = registerTool<LogRoomArgs>({
     if (resolved.status !== 'RESOLVED') {
       return refuseUnresolvedShift(resolved);
     }
+
+    // Room board (2026-12-13): a room this worker started on the board is
+    // finished through the board, which writes the same single room log.
+    const board = await finishIfStartedOnBoard(actor, args.room_number);
+    if (board) return 'finished' in board ? { logged: true, room: board.finished } : board;
 
     try {
       const log = await roomService.logRoom(

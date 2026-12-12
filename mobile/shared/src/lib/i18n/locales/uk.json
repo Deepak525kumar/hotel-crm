@@ -1398,5 +1398,37 @@
       "set": "Задати номери на сьогодні в {{hotel}}",
       "more": "{{names}} та ще {{count}}"
     }
+  },
+  "roomBoard": {
+    "title": "Номери",
+    "myRooms": "Мої номери",
+    "noMyRooms": "Ви зараз не прибираєте жодного номера. Торкніться номера, щоб почати.",
+    "toClean": "Прибрати",
+    "you": "Ви",
+    "statusUnknown": "Без статусу",
+    "occupancyUnknown": "Заселеність не вказано",
+    "tileLabel": "Номер {{room}}, {{status}}, {{occupancy}}",
+    "openHint": "Відкриває номер",
+    "roomTitle": "Номер {{room}}",
+    "floor": "Поверх",
+    "occupancy": "Заселеність",
+    "task": "Завдання",
+    "status": "Статус",
+    "taskFull": "Повне прибирання",
+    "taskLight": "Легке прибирання",
+    "taskNone": "Прибирання не заплановано",
+    "cleaningSince": "Прибирає {{name}} з {{time}}",
+    "cleaningSinceYou": "Ви прибираєте з {{time}}",
+    "cleanedAt": "Прибрано о {{time}}, виконавець: {{name}}",
+    "cleanedAtYou": "Ви завершили прибирання о {{time}}",
+    "start": "Почати",
+    "finish": "Завершити",
+    "cancelStart": "Скасувати початок",
+    "cancelStartHint": "Звільняє номер, щоб його міг прибрати хтось інший",
+    "dnd": "Не турбувати",
+    "finishTitle": "Завершити номер {{room}}?",
+    "finishBody": "Номер передається контролеру на перевірку.",
+    "actionFailed": "Не вдалося",
+    "notFound": "Цього номера немає на сьогоднішній дошці."
   }
 }

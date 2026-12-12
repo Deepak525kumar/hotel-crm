@@ -1398,5 +1398,37 @@
       "set": "Set today's rooms at {{hotel}}",
       "more": "{{names}} and {{count}} more"
     }
+  },
+  "roomBoard": {
+    "title": "Rooms",
+    "myRooms": "My rooms",
+    "noMyRooms": "You are not cleaning a room. Tap a room to start.",
+    "toClean": "To clean",
+    "you": "You",
+    "statusUnknown": "No status",
+    "occupancyUnknown": "Occupancy not set",
+    "tileLabel": "Room {{room}}, {{status}}, {{occupancy}}",
+    "openHint": "Opens the room",
+    "roomTitle": "Room {{room}}",
+    "floor": "Floor",
+    "occupancy": "Occupancy",
+    "task": "Task",
+    "status": "Status",
+    "taskFull": "Full clean",
+    "taskLight": "Light clean",
+    "taskNone": "No cleaning planned",
+    "cleaningSince": "Being cleaned by {{name}} since {{time}}",
+    "cleaningSinceYou": "You started cleaning at {{time}}",
+    "cleanedAt": "Cleaned by {{name}} at {{time}}",
+    "cleanedAtYou": "You finished cleaning at {{time}}",
+    "start": "Start",
+    "finish": "Finish",
+    "cancelStart": "Undo start",
+    "cancelStartHint": "Releases the room so someone else can clean it",
+    "dnd": "Do not disturb",
+    "finishTitle": "Finish room {{room}}?",
+    "finishBody": "The room goes to the checker for inspection.",
+    "actionFailed": "That did not work",
+    "notFound": "This room is not on today’s board."
   }
 }

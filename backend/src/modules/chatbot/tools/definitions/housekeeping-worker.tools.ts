@@ -1,0 +1,247 @@
+import { z } from 'zod';
+import { RoomCleaningStatus, RoomOccupancy, RoomStatusSource } from '@prisma/client';
+import { housekeepingService } from '../../../housekeeping/service.js';
+import type { BoardRoomDto } from '../../../housekeeping/types.js';
+import { toServiceActor, type ActorContext } from '../actor.js';
+import { registerTool, type ChatRole, type CompactResult } from '../registry.js';
+import { asRefusal, refuse } from '../tool-errors.js';
+import { resolveRoomSpec } from '../room-spec.js';
+import { APPROVED_2026_12_13_ROOM_BOARD_WORKER } from '../approvals.js';
+
+/**
+ * ROOM BOARD -- THE CLEANER'S TOOLS (ADR-076, ROOM_BOARD_PLAN step 4).
+ *
+ * A housekeeper mid-corridor says "start 214" or "214 fertig" instead of
+ * unlocking the phone into the board. Same service calls as the worker app's
+ * Start / Finish buttons, so the rules are identical: only on their own
+ * checked-in shift, only an unclean room nobody else has claimed, finish only
+ * a room they started.
+ *
+ * THE MODEL NEVER CHOOSES THE HOTEL OR THE ROOM ID. The hotel is the one the
+ * worker's own live shift is at (board() derives it from req.auth), and the
+ * room number they said is matched against that hotel's real room list here.
+ *
+ * Worker only: `startRoom`/`finishRoom` refuse any other role, and managers
+ * hold rooms:write too -- without `audience` the model would offer these to
+ * them (the 2026-12-09 lesson recorded on rooms.log_cleaned).
+ */
+
+const WORKER_ONLY: ReadonlyArray<ChatRole> = ['worker'];
+const ROOM_NUMBER = z.string().trim().min(1).max(20);
+
+const NEEDS_CLEAN = new Set<RoomOccupancy>([RoomOccupancy.DEPARTURE, RoomOccupancy.DEPARTURE_ARRIVAL, RoomOccupancy.STAYOVER]);
+
+type MyBoard = { hotel: string; rooms: Array<BoardRoomDto & { floor: string }> };
+
+/** The board of the hotel the worker's live shift is at, or a refusal. */
+async function myBoard(actor: ActorContext): Promise<MyBoard | ReturnType<typeof refuse>> {
+  let board;
+  try {
+    board = await housekeepingService.board(toServiceActor(actor), {});
+  } catch (error) {
+    return refuse('OUT_OF_SCOPE', error instanceof Error ? error.message : 'You are not on a shift with a room board right now.');
+  }
+  if (!board.hotel) return refuse('NOT_FOUND', 'You have no shift with a room board right now. Check in to your shift first.');
+  if (board.floors.length === 0) {
+    return refuse('NOT_FOUND', `${board.hotel.name} has no room list yet, so there is no room board. Log rooms as before.`);
+  }
+  return { hotel: board.hotel.name, rooms: board.floors.flatMap((f) => f.rooms.map((r) => ({ ...r, floor: f.name }))) };
+}
+
+function isBoard(x: MyBoard | ReturnType<typeof refuse>): x is MyBoard {
+  return (x as MyBoard).rooms !== undefined;
+}
+
+/** One room by the number the worker said, on their shift's hotel. */
+async function oneRoom(actor: ActorContext, said: string) {
+  const board = await myBoard(actor);
+  if (!isBoard(board)) return board;
+  const { rooms, unknown } = resolveRoomSpec(said, board.rooms.map((r) => ({ id: r.room_id, number: r.number, floor: r.floor })));
+  if (unknown.length || rooms.length === 0) return refuse('NOT_FOUND', `There is no room ${said} at ${board.hotel}.`);
+  if (rooms.length > 1) return refuse('NEEDS_INPUT', 'One room at a time -- which room?');
+  return { hotel: board.hotel, room: board.rooms.find((r) => r.room_id === rooms[0]!.id)! };
+}
+
+/**
+ * For rooms.log_cleaned: a cleaner who started a room on the board and then
+ * says "done with 214" must get the board's Finish, not a bare room log -- a
+ * log alone leaves the room "being cleaned" on every board and out of the
+ * checker's queue. Returns null when the room is not one this worker has in
+ * progress on a board, so the old typed flow carries on unchanged.
+ */
+export async function finishIfStartedOnBoard(actor: ActorContext, said: string): Promise<{ finished: string } | ReturnType<typeof refuse> | null> {
+  if (actor.role !== 'worker') return null;
+  const found = await oneRoom(actor, said);
+  if (!('room' in found)) return null;
+  if (!found.room.mine || found.room.cleaning_status !== RoomCleaningStatus.IN_PROGRESS) return null;
+  try {
+    await housekeepingService.finishRoom(toServiceActor(actor), found.room.room_id, undefined, RoomStatusSource.ORLA);
+    return { finished: found.room.number };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+function failure(error: unknown) {
+  // The service's own wording ("Room 214 is being cleaned by Ada Beispiel",
+  // "Check in to your shift ...") is what the worker needs to hear.
+  return refuse('UNAVAILABLE', error instanceof Error ? error.message : 'That did not work.');
+}
+
+/* ------------------------------------------------------------------ *
+ * housekeeping.my_rooms_today  (worker, read)
+ * ------------------------------------------------------------------ */
+
+const MyRoomsArgs = z.object({}).strict();
+type MyRoomsArgs = z.infer<typeof MyRoomsArgs>;
+const MAX_NEXT = 10;
+
+export const myRoomsTodayTool = registerTool<MyRoomsArgs>({
+  name: 'housekeeping.my_rooms_today',
+  description:
+    'Lists, from the room board of the hotel where the cleaner is on shift, the rooms they are cleaning now, the rooms ' +
+    'they have finished today, and which rooms still need cleaning (departures first). Use for "which rooms ' +
+    'are left?", "what should I clean next?", "welche Zimmer sind noch frei?". No arguments.',
+  tier: 'READ_ONLY',
+  confirm: false,
+  finalAnswer: true,
+  audience: WORKER_ONLY,
+
+  interfaceRef: 'IF-HK-Board (housekeeping/service.ts board(), on-site scope)',
+  approvalRef: APPROVED_2026_12_13_ROOM_BOARD_WORKER,
+
+  args: MyRoomsArgs,
+  permission: 'rooms:read',
+  scopeCheck: 'self',
+
+  invoke: async (_args, actor) => {
+    const board = await myBoard(actor);
+    if (!isBoard(board)) return board;
+    const mine = board.rooms.filter((r) => r.mine);
+    const cleaning = mine.filter((r) => r.cleaning_status === RoomCleaningStatus.IN_PROGRESS).map((r) => r.number);
+    const finished = mine.filter((r) => r.cleaning_status !== RoomCleaningStatus.IN_PROGRESS).map((r) => r.number);
+    const open = board.rooms.filter(
+      (r) => r.cleaning_status === RoomCleaningStatus.UNCLEAN && !r.cleaned_by && r.occupancy !== null && NEEDS_CLEAN.has(r.occupancy)
+    );
+    // Departures (full clean) before stayovers, as on the app's board.
+    open.sort((a, b) => Number(a.occupancy === RoomOccupancy.STAYOVER) - Number(b.occupancy === RoomOccupancy.STAYOVER));
+    return {
+      hotel: board.hotel,
+      cleaning,
+      finished,
+      open_count: open.length,
+      next: open.slice(0, MAX_NEXT).map((r) => ({ number: r.number, stayover: r.occupancy === RoomOccupancy.STAYOVER })),
+    };
+  },
+
+  compress: (raw: unknown): CompactResult => {
+    const refusal = asRefusal(raw);
+    if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
+    const r = raw as { hotel: string; cleaning: string[]; finished: string[]; open_count: number; next: Array<{ number: string; stayover: boolean }> };
+    const parts: string[] = [];
+    if (r.cleaning.length) parts.push(`You are cleaning ${r.cleaning.join(', ')}.`);
+    if (r.finished.length) parts.push(`Finished today: ${r.finished.join(', ')}.`);
+    if (r.open_count === 0) parts.push(`No rooms are waiting to be cleaned at ${r.hotel}.`);
+    else {
+      const list = r.next.map((n) => (n.stayover ? `${n.number} (stayover)` : n.number)).join(', ');
+      const more = r.open_count > r.next.length ? ` and ${r.open_count - r.next.length} more` : '';
+      parts.push(`Still to clean at ${r.hotel}: ${list}${more}.`);
+    }
+    return { summary: parts.join(' '), data: { cleaning: r.cleaning, finished: r.finished, open_count: r.open_count } };
+  },
+  maxResultTokens: 300,
+});
+
+/* ------------------------------------------------------------------ *
+ * housekeeping.start_room / finish_room  (worker, write)
+ * ------------------------------------------------------------------ */
+
+const RoomArgs = z.object({ room_number: ROOM_NUMBER }).strict();
+type RoomArgs = z.infer<typeof RoomArgs>;
+
+export const startRoomTool = registerTool<RoomArgs>({
+  name: 'housekeeping.start_room',
+  description:
+    'Marks one room on the room board as being cleaned by this cleaner (starts and claims it). Use for "start 214", ' +
+    '"I am starting room 12", "fange mit 214 an". One room per call.',
+  // Unconfirmed: a cleaner starts dozens of rooms a shift, and the start is
+  // undone by cancelling it (app button), which releases the claim untouched.
+  tier: 'LOW_RISK_WRITE',
+  confirm: false,
+  audience: WORKER_ONLY,
+
+  interfaceRef: 'IF-HK-StartRoom (housekeeping/service.ts startRoom())',
+  approvalRef: APPROVED_2026_12_13_ROOM_BOARD_WORKER,
+
+  args: RoomArgs,
+  permission: 'rooms:write',
+  scopeCheck: 'self',
+
+  invoke: async (args, actor) => {
+    const found = await oneRoom(actor, args.room_number);
+    if (!('room' in found)) return found;
+    try {
+      await housekeepingService.startRoom(toServiceActor(actor), found.room.room_id, undefined, RoomStatusSource.ORLA);
+      return { started: found.room.number };
+    } catch (error) {
+      return failure(error);
+    }
+  },
+
+  compress: (raw: unknown): CompactResult => {
+    const refusal = asRefusal(raw);
+    if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
+    const r = raw as { started: string };
+    return { summary: `Room ${r.started} is yours -- started.`, data: { room: r.started } };
+  },
+  maxResultTokens: 60,
+});
+
+export const finishRoomTool = registerTool<RoomArgs>({
+  name: 'housekeeping.finish_room',
+  description:
+    'Marks a room the cleaner started on the room board as finished; it then waits for a check. Use for ' +
+    '"finish room 214", "Zimmer 214 abschließen". One room per call.',
+  // Confirmed: finishing writes the room log the checker and the pay-relevant
+  // counts read, and moves the room to inspection.
+  tier: 'LOW_RISK_WRITE',
+  confirm: true,
+  audience: WORKER_ONLY,
+
+  interfaceRef: 'IF-HK-FinishRoom (housekeeping/service.ts finishRoom())',
+  approvalRef: APPROVED_2026_12_13_ROOM_BOARD_WORKER,
+
+  args: RoomArgs,
+  permission: 'rooms:write',
+  scopeCheck: 'self',
+
+  invoke: async (args, actor) => {
+    const found = await oneRoom(actor, args.room_number);
+    if (!('room' in found) || !found.room.mine || found.room.cleaning_status !== RoomCleaningStatus.IN_PROGRESS) {
+      // Not a room this cleaner started on a board (hotel not on the board
+      // yet, or the room was never started): the model routes "done with 214"
+      // here as well as to rooms.log_cleaned, so give it that tool's answer
+      // rather than a refusal. Dynamic import: daily-operations imports this
+      // file for the reverse direction.
+      const { logRoomCleaned } = await import('./daily-operations.tools.js');
+      const logged = (await logRoomCleaned.invoke(args, actor)) as { room?: string } | null;
+      return logged && 'room' in logged && logged.room ? { finished: logged.room, typed: true } : logged;
+    }
+    try {
+      await housekeepingService.finishRoom(toServiceActor(actor), found.room.room_id, undefined, RoomStatusSource.ORLA);
+      return { finished: found.room.number };
+    } catch (error) {
+      return failure(error);
+    }
+  },
+
+  compress: (raw: unknown): CompactResult => {
+    const refusal = asRefusal(raw);
+    if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
+    const r = raw as { finished?: string; typed?: boolean } | null;
+    if (!r?.finished) return { summary: 'Nothing was recorded.', data: null };
+    if (r.typed) return { summary: `Room ${r.finished} logged.`, data: { room: r.finished } };
+    return { summary: `Room ${r.finished} finished -- it now waits for a check.`, data: { room: r.finished } };
+  },
+  maxResultTokens: 60,
+});

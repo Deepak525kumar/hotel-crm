@@ -43,6 +43,8 @@ const mockJobRequest = {
 
 const mockPrisma = {
   roomLog: mockRoomLog,
+  // Room board claim check in logRoom (2026-12-13): no colleague holds the room.
+  roomDay: { findFirst: jest.fn(async () => null) },
   workerAssignment: mockWorkerAssignment,
   hotel: mockHotel,
   // resolveScheduledStart/End read the shift's clock through here.

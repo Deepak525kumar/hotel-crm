@@ -1,0 +1,106 @@
+import { allowedActions, findRoom, impliedTask, orderBoard } from '@/lib/room-board-order';
+import type { BoardRoom } from '@/types/api';
+
+function room(number: string, over: Partial<BoardRoom> = {}): BoardRoom {
+  return {
+    room_id: `r-${number}`,
+    room_day_id: null,
+    number,
+    kind: 'ROOM',
+    occupancy: null,
+    cleaning_status: null,
+    from_typed_log: false,
+    cleaned_by: null,
+    cleaning_started_at: null,
+    cleaning_finished_at: null,
+    room_log_id: null,
+    mine: false,
+    note: null,
+    ...over,
+  };
+}
+const counts = { departures: 0, stayovers: 0, arrivals: 0, unclean: 0, inspection: 0, not_set: 0 };
+
+describe('orderBoard', () => {
+  const board = {
+    floors: [
+      {
+        id: 'f1', name: '1. OG', counts,
+        rooms: [
+          room('101', { occupancy: 'STAYOVER', cleaning_status: 'UNCLEAN' }),
+          room('102', { occupancy: 'DEPARTURE', cleaning_status: 'UNCLEAN' }),
+          room('103', { cleaning_status: 'CLEAN' }),
+          room('104', { occupancy: 'DEPARTURE', cleaning_status: 'IN_PROGRESS', mine: true, cleaned_by: { id: 'w1', name: 'Mila Brandt' } }),
+        ],
+      },
+      {
+        id: 'f2', name: '2. OG', counts,
+        rooms: [
+          room('201', { occupancy: 'DEPARTURE_ARRIVAL', cleaning_status: 'UNCLEAN' }),
+          room('202', { cleaning_status: 'IN_PROGRESS', cleaned_by: { id: 'w2', name: 'Jonas Keller' } }),
+          room('203', { occupancy: 'OCCUPIED', cleaning_status: 'UNCLEAN' }),
+          room('204', { cleaning_status: 'INSPECTION', mine: true }),
+        ],
+      },
+      { id: 'f3', name: '3. OG', counts, rooms: [room('301', { cleaning_status: 'UNCLEAN', occupancy: 'STAYOVER' })] },
+    ],
+  };
+  const o = orderBoard(board);
+
+  it('puts the rooms I am cleaning first', () => {
+    expect(o.mine.map((r) => r.number)).toEqual(['104']);
+  });
+
+  it('orders rooms to clean departures first, then stayovers, then others, stable within a rank', () => {
+    expect(o.toClean.map((r) => r.number)).toEqual(['102', '201', '101', '301', '203']);
+    expect(o.toClean[0]!.floor).toBe('1. OG');
+  });
+
+  it('keeps the rest grouped by floor and drops floors left empty', () => {
+    expect(o.floors.map((f) => [f.name, f.rooms.map((r) => r.number)])).toEqual([
+      ['1. OG', ['103']],
+      ['2. OG', ['202', '204']],
+    ]);
+  });
+
+  it('places every room exactly once', () => {
+    const n = o.mine.length + o.toClean.length + o.floors.reduce((s, f) => s + f.rooms.length, 0);
+    expect(n).toBe(9);
+  });
+
+  it('handles an empty board', () => {
+    expect(orderBoard({ floors: [] })).toEqual({ mine: [], toClean: [], floors: [] });
+  });
+
+  it('finds a room by id with its floor', () => {
+    expect(findRoom(board, 'r-202')).toMatchObject({ floor: '2. OG', room: { number: '202' } });
+    expect(findRoom(board, 'nope')).toBeNull();
+    expect(findRoom(undefined, 'r-202')).toBeNull();
+  });
+});
+
+describe('impliedTask', () => {
+  it('maps occupancy to the implied clean', () => {
+    expect(impliedTask('DEPARTURE')).toBe('full');
+    expect(impliedTask('DEPARTURE_ARRIVAL')).toBe('full');
+    expect(impliedTask('STAYOVER')).toBe('light');
+    expect(impliedTask('VACANT')).toBeNull();
+    expect(impliedTask(null)).toBeNull();
+  });
+});
+
+describe('allowedActions', () => {
+  it('offers Start and DND only on an unclaimed room that needs cleaning', () => {
+    expect(allowedActions(room('1', { cleaning_status: 'UNCLEAN' }))).toEqual({ start: true, cancel: false, finish: false, dnd: true });
+  });
+  it('offers Cancel and Finish only on my room in progress', () => {
+    expect(allowedActions(room('1', { cleaning_status: 'IN_PROGRESS', mine: true, cleaned_by: { id: 'w', name: 'Mila Brandt' } })))
+      .toEqual({ start: false, cancel: true, finish: true, dnd: false });
+  });
+  it('offers nothing on someone else’s room, a finished room or an unknown one', () => {
+    const none = { start: false, cancel: false, finish: false, dnd: false };
+    expect(allowedActions(room('1', { cleaning_status: 'IN_PROGRESS', cleaned_by: { id: 'w2', name: 'Jonas Keller' } }))).toEqual(none);
+    expect(allowedActions(room('1', { cleaning_status: 'INSPECTION', mine: true }))).toEqual(none);
+    expect(allowedActions(room('1'))).toEqual(none);
+  });
+});

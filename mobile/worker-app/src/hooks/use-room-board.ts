@@ -1,0 +1,49 @@
+import useSWR from 'swr';
+
+import { POLL_INTERVAL_MS } from '@/constants/polling';
+import { api } from '@/lib/api';
+import { useAuthStore } from '@/stores/auth-store';
+
+/** SWR keys shared by the Rooms tab and the room detail, so one fetch feeds both. */
+export const FEATURES_KEY = '/features';
+export const BOARD_KEY = '/housekeeping/board';
+
+/**
+ * The room board for the signed-in housekeeper, behind the ROOM_BOARD kill
+ * switch (GET /features). The board is only requested once the switch is
+ * known to be on: with it off every poll would be a wasted round trip on
+ * mobile data (worker-app CLAUDE.md, Network).
+ *
+ * `showBoard` is false -- and the caller shows the old typed room log --
+ * when the switch is off, when it cannot be read, or when the server gives
+ * this worker no hotel/floors today. The last case is also the check-in gate:
+ * the server only opens a hotel's board to a worker checked in to a shift
+ * there (housekeeping/service.ts onSiteShifts), and the typed screen already
+ * explains how to check in.
+ */
+export function useRoomBoard() {
+  const user = useAuthStore((s) => s.user);
+  const { data: features, error: featuresError } = useSWR(user ? FEATURES_KEY : null, () => api.features(), {
+    // A kill switch, not live data: read on mount, not polled.
+    revalidateIfStale: false,
+  });
+  const enabled = features?.room_board === true;
+  const board = useSWR(enabled ? BOARD_KEY : null, () => api.housekeeping.board(), {
+    refreshInterval: POLL_INTERVAL_MS,
+  });
+  const data = board.data;
+  const showBoard = enabled && !!data?.hotel && data.floors.some((f) => f.rooms.length > 0);
+  // Settled = we know which screen to show. Until then the caller shows a
+  // spinner rather than flashing the typed screen and swapping it out.
+  const featuresSettled = features !== undefined || featuresError !== undefined;
+  const settled = featuresSettled && (!enabled || data !== undefined || board.error !== undefined);
+  return {
+    enabled,
+    settled,
+    showBoard,
+    board: data,
+    isLoading: board.isLoading,
+    error: board.error as unknown,
+    refresh: () => board.mutate(),
+  };
+}

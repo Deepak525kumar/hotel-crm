@@ -1,4 +1,4 @@
-import { AssignmentStatus, Prisma, VerificationStatus } from '@prisma/client';
+import { AssignmentStatus, Prisma, RoomCleaningStatus, VerificationStatus } from '@prisma/client';
 import { BaseService } from '../../lib/base-service.js';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors.js';
 import { isHotelInScope, isScopedManagerRole } from '../../lib/scope.js';
@@ -242,6 +242,29 @@ export class RoomService extends BaseService {
 
     const trimmed = roomNumber.trim();
     const key = roomKey(trimmed);
+
+    // Room board (2026-12-13): a room a colleague has started on the board is
+    // theirs. Without this, typing it here (old app screen, or Orla's
+    // rooms.log_cleaned) wrote a room log crediting the wrong cleaner while
+    // the board still showed the claimant at work -- found by the step-4
+    // cleaner-tools test. The claimant's own Finish comes through here too,
+    // so their own claim passes.
+    const claimed = await this.prisma.roomDay.findFirst({
+      where: {
+        hotel_id: assignment.hotel_id,
+        day: assignment.day,
+        cleaning_status: RoomCleaningStatus.IN_PROGRESS,
+        cleaned_by_id: { not: actor.userId },
+        room: { room_key: key },
+      },
+      select: { room: { select: { number: true } }, cleaned_by: { select: { first_name: true, last_name: true } } },
+    });
+    if (claimed) {
+      const name = [claimed.cleaned_by?.first_name, claimed.cleaned_by?.last_name].filter(Boolean).join(' ');
+      throw new ConflictError(
+        name ? `Room ${claimed.room.number} is being cleaned by ${name}` : `Room ${claimed.room.number} is being cleaned by someone else`
+      );
+    }
 
     try {
       const created = await this.prisma.roomLog.create({

@@ -1399,5 +1399,37 @@
       "set": "{{hotel}} میں آج کے کمرے طے کریں",
       "more": "{{names}} اور {{count}} مزید"
     }
+  },
+  "roomBoard": {
+    "title": "کمرے",
+    "myRooms": "میرے کمرے",
+    "noMyRooms": "آپ ابھی کوئی کمرہ صاف نہیں کر رہے۔ شروع کرنے کے لیے کسی کمرے پر ٹیپ کریں۔",
+    "toClean": "صاف کرنا ہے",
+    "you": "آپ",
+    "statusUnknown": "کوئی حالت نہیں",
+    "occupancyUnknown": "قبضہ طے نہیں",
+    "tileLabel": "کمرہ {{room}}، {{status}}، {{occupancy}}",
+    "openHint": "کمرہ کھولتا ہے",
+    "roomTitle": "کمرہ {{room}}",
+    "floor": "منزل",
+    "occupancy": "قبضہ",
+    "task": "کام",
+    "status": "حالت",
+    "taskFull": "مکمل صفائی",
+    "taskLight": "ہلکی صفائی",
+    "taskNone": "کوئی صفائی طے نہیں",
+    "cleaningSince": "{{time}} سے {{name}} صاف کر رہے ہیں",
+    "cleaningSinceYou": "آپ نے {{time}} پر صفائی شروع کی",
+    "cleanedAt": "{{name}} نے {{time}} پر صاف کیا",
+    "cleanedAtYou": "آپ نے {{time}} پر صفائی مکمل کی",
+    "start": "شروع کریں",
+    "finish": "مکمل کریں",
+    "cancelStart": "شروع واپس لیں",
+    "cancelStartHint": "کمرہ آزاد کرتا ہے تاکہ کوئی اور اسے صاف کر سکے",
+    "dnd": "پریشان نہ کریں",
+    "finishTitle": "کمرہ {{room}} مکمل کریں؟",
+    "finishBody": "کمرہ معائنے کے لیے چیکر کے پاس جاتا ہے۔",
+    "actionFailed": "یہ کام نہیں ہوا",
+    "notFound": "یہ کمرہ آج کے بورڈ پر نہیں ہے۔"
   }
 }

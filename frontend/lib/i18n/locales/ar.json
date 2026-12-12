@@ -1399,5 +1399,37 @@
       "set": "تحديد غرف اليوم في {{hotel}}",
       "more": "{{names}} و{{count}} أخرى"
     }
+  },
+  "roomBoard": {
+    "title": "الغرف",
+    "myRooms": "غرفي",
+    "noMyRooms": "أنت لا تنظف أي غرفة الآن. اضغط على غرفة للبدء.",
+    "toClean": "للتنظيف",
+    "you": "أنت",
+    "statusUnknown": "بلا حالة",
+    "occupancyUnknown": "الإشغال غير محدد",
+    "tileLabel": "الغرفة {{room}}، {{status}}، {{occupancy}}",
+    "openHint": "يفتح الغرفة",
+    "roomTitle": "الغرفة {{room}}",
+    "floor": "الطابق",
+    "occupancy": "الإشغال",
+    "task": "المهمة",
+    "status": "الحالة",
+    "taskFull": "تنظيف كامل",
+    "taskLight": "تنظيف خفيف",
+    "taskNone": "لا يوجد تنظيف مخطط",
+    "cleaningSince": "يتم تنظيفها بواسطة {{name}} منذ {{time}}",
+    "cleaningSinceYou": "بدأت التنظيف الساعة {{time}}",
+    "cleanedAt": "نظّفها {{name}} الساعة {{time}}",
+    "cleanedAtYou": "أنهيت التنظيف الساعة {{time}}",
+    "start": "ابدأ",
+    "finish": "إنهاء",
+    "cancelStart": "التراجع عن البدء",
+    "cancelStartHint": "يحرر الغرفة ليتمكن شخص آخر من تنظيفها",
+    "dnd": "عدم الإزعاج",
+    "finishTitle": "إنهاء الغرفة {{room}}؟",
+    "finishBody": "تنتقل الغرفة إلى المراقب للفحص.",
+    "actionFailed": "لم ينجح ذلك",
+    "notFound": "هذه الغرفة ليست على لوحة اليوم."
   }
 }

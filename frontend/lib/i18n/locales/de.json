@@ -1398,5 +1398,37 @@
       "set": "Zimmer für heute im {{hotel}} festlegen",
       "more": "{{names}} und {{count}} weitere"
     }
+  },
+  "roomBoard": {
+    "title": "Zimmer",
+    "myRooms": "Meine Zimmer",
+    "noMyRooms": "Du reinigst gerade kein Zimmer. Tippe auf ein Zimmer, um zu beginnen.",
+    "toClean": "Zu reinigen",
+    "you": "Du",
+    "statusUnknown": "Kein Status",
+    "occupancyUnknown": "Belegung nicht festgelegt",
+    "tileLabel": "Zimmer {{room}}, {{status}}, {{occupancy}}",
+    "openHint": "Öffnet das Zimmer",
+    "roomTitle": "Zimmer {{room}}",
+    "floor": "Etage",
+    "occupancy": "Belegung",
+    "task": "Aufgabe",
+    "status": "Status",
+    "taskFull": "Endreinigung",
+    "taskLight": "Zwischenreinigung",
+    "taskNone": "Keine Reinigung geplant",
+    "cleaningSince": "Wird seit {{time}} von {{name}} gereinigt",
+    "cleaningSinceYou": "Du reinigst seit {{time}}",
+    "cleanedAt": "Um {{time}} von {{name}} gereinigt",
+    "cleanedAtYou": "Du hast um {{time}} fertig gereinigt",
+    "start": "Starten",
+    "finish": "Fertig",
+    "cancelStart": "Start zurücknehmen",
+    "cancelStartHint": "Gibt das Zimmer frei, damit jemand anderes es reinigen kann",
+    "dnd": "Bitte nicht stören",
+    "finishTitle": "Zimmer {{room}} abschließen?",
+    "finishBody": "Das Zimmer geht zur Kontrolle an den Prüfer.",
+    "actionFailed": "Das hat nicht geklappt",
+    "notFound": "Dieses Zimmer steht heute nicht auf der Zimmerübersicht."
   }
 }

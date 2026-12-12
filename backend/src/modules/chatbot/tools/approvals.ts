@@ -245,3 +245,11 @@ export const APPROVED_2026_12_13_ROOM_BOARD_MANAGER =
   'rooms:write + staffing:write -- and housekeeping.board_summary (READ_ONLY, rooms:read + ' +
   'staffing:read); offered to admin, manager and regional manager only. No role gained a permission. ' +
   'A later change to scope, risk tier or permission requires re-approval.';
+
+export const APPROVED_2026_12_13_ROOM_BOARD_WORKER =
+  'APPROVED 2026-12-13 by the commissioning human under ADR-053 item 4 ("approve the three Orla worker ' +
+  'tools"). Covers, as registered on that date: housekeeping.my_rooms_today (READ_ONLY, rooms:read), ' +
+  'housekeeping.start_room (LOW_RISK_WRITE, unconfirmed -- undone by cancelling the start) and ' +
+  'housekeeping.finish_room (LOW_RISK_WRITE, confirmed -- writes the room log and sends the room to ' +
+  'inspection), rooms:write; offered to the worker role only, on their own checked-in shift. No role ' +
+  'gained a permission. A later change to scope, risk tier or permission requires re-approval.';

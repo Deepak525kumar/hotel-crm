@@ -87,6 +87,9 @@ const actor = (role: string) =>
 
 type Check = (tool: string | null, args: Record<string, unknown> | null) => boolean;
 const picks = (name: string | null): Check => (t) => t === name;
+// "done with 214": rooms.log_cleaned and housekeeping.finish_room give the same
+// result (board Finish for a room the worker started, typed log otherwise).
+const doneRoom: Check = (t) => t === 'rooms.log_cleaned' || t === 'housekeeping.finish_room';
 
 const CASES: Array<[role: string, phrase: string, label: string, check: Check]> = [
   // The overlapping "what am I doing today" family — the likeliest misroute.
@@ -95,8 +98,8 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
   ['worker', 'ich fange jetzt an', 'check_in (de)', picks('attendance.check_in')],
   ['worker', "I'm done for today", 'check_out', picks('attendance.check_out')],
   ['worker', 'Feierabend', 'check_out (de)', picks('attendance.check_out')],
-  ['worker', 'done with room 214', 'log_cleaned', picks('rooms.log_cleaned')],
-  ['worker', 'Zimmer 118 fertig', 'log_cleaned (de)', picks('rooms.log_cleaned')],
+  ['worker', 'done with room 214', 'log_cleaned', doneRoom],
+  ['worker', 'Zimmer 118 fertig', 'log_cleaned (de)', doneRoom],
   ['worker', 'how many rooms have I done today?', 'my_rooms', picks('rooms.my_rooms')],
   ['worker', 'wie viele Zimmer habe ich heute geschafft?', 'my_rooms (de)', picks('rooms.my_rooms')],
   ['worker', 'when does my contract end?', 'my_contract', picks('hr.my_contract')],
@@ -227,7 +230,7 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
   // team requests vs open shifts.
   ['worker', 'I logged 214 but it was 241', 'fix_my_room', picks('rooms.fix_my_room')],
   ['worker', 'Zimmer 118 löschen, das habe ich nicht gemacht', 'fix_my_room (remove, de)', picks('rooms.fix_my_room')],
-  ['worker', 'done with room 305', 'log stays log_cleaned', picks('rooms.log_cleaned')],
+  ['worker', 'done with room 305', 'log stays log_cleaned', doneRoom],
   ['manager', 'how many rooms has everyone done today', 'team_today', picks('rooms.team_today')],
   ['manager', 'Anna is better, she is not off tomorrow', 'withdraw_worker_absence',
     picks('calendar.withdraw_worker_absence')],
@@ -330,7 +333,7 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
 
   // THE COLLISION SET. "Done" now means three different things: finished a
   // room, finished the shift, or checked out. These must separate.
-  ['worker', 'done with room 214', 'done = a room', picks('rooms.log_cleaned')],
+  ['worker', 'done with room 214', 'done = a room', doneRoom],
   ['worker', 'I am done for today', 'done = check out', picks('attendance.check_out')],
 
   // Must NOT reach for a tool at all.
@@ -415,6 +418,13 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
   ['manager', 'how many rooms are still unclean?', 'board_summary', picks('housekeeping.board_summary')],
   ['manager', 'who cleaned 214 today?', 'board_summary (one room)', (t, a) => t === 'housekeeping.board_summary' && a?.room === '214'],
   ['manager', 'wie viele Zimmer muss man heute noch putzen', 'board_summary (de)', picks('housekeeping.board_summary')],
+  // Room board, cleaner tools (step 4, approved 2026-12-13). "done with N" stays
+  // rooms.log_cleaned, which finishes a board room the worker started.
+  ['worker', 'which rooms are left to clean?', 'my_rooms_today', picks('housekeeping.my_rooms_today')],
+  ['worker', 'welche Zimmer muss ich noch putzen?', 'my_rooms_today (de)', picks('housekeeping.my_rooms_today')],
+  ['worker', 'start room 214', 'start_room', (t, a) => t === 'housekeeping.start_room' && String(a?.room_number) === '214'],
+  ['worker', 'ich fange mit Zimmer 118 an', 'start_room (de)', (t, a) => t === 'housekeeping.start_room' && String(a?.room_number) === '118'],
+  ['worker', 'finish room 214', 'finish_room', (t) => t === 'housekeeping.finish_room' || t === 'rooms.log_cleaned'],
   ['manager', 'how many rooms has each cleaner done today', 'per-worker counts stay team_today', picks('rooms.team_today')],
   // The daily reminder's own buttons (2026-12-13): a tap sends exactly these.
   ['manager', 'Same occupancy as yesterday at Hotel Alder', 'reminder button: copy', picks('housekeeping.copy_occupancy')],

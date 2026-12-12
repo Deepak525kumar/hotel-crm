@@ -27,6 +27,7 @@ import './tools/definitions/plan.tools.js';
 import './tools/definitions/free-staff.tools.js';
 import './tools/definitions/everyday.tools.js';
 import './tools/definitions/housekeeping.tools.js';
+import './tools/definitions/housekeeping-worker.tools.js';
 
 /**
  * SPEC-CHATBOT-001 (ADR-013) — backend-chatbot's service.

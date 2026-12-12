@@ -37,6 +37,9 @@ import type {
   ChatbotConversationSummaryDto,
   ChatbotTranscriptDto,
   ChatbotTurnDto,
+  Board,
+  RoomActionResult,
+  PublicFeatures,
 } from '@/types/api';
 
 // KNOWN GAP -- the user-facing error strings in this module (rate limit,
@@ -654,6 +657,48 @@ export const api = {
      */
     suggestions: (hotelId: string) =>
       request<{ rooms: string[] }>(`/rooms/suggestions?hotel_id=${encodeURIComponent(hotelId)}`),
+  },
+
+  /**
+   * Public kill switches (GET /features, no auth). Only `room_board` today:
+   * whether the Rooms tab shows the board or the typed room log.
+   */
+  features: () => request<PublicFeatures>('/features'),
+
+  /**
+   * Room board (ADR-076, backend modules/housekeeping). `roomId` is the
+   * HotelRoom id (`BoardRoom.room_id`), never a RoomDay id. No call takes a
+   * worker id or a day for writes: the server derives both from the caller's
+   * checked-in shift, and refuses Start without one.
+   */
+  housekeeping: {
+    /**
+     * Without `day` the server uses the caller's live shift's day (a night
+     * shift keeps yesterday's board), else Berlin today. A worker not checked
+     * in gets `hotel: null` and no floors.
+     */
+    board: (params: { hotel_id?: string; day?: string } = {}) => {
+      const q = new URLSearchParams();
+      if (params.hotel_id) q.set('hotel_id', params.hotel_id);
+      if (params.day) q.set('day', params.day);
+      const qs = q.toString();
+      return request<Board>(`/housekeeping/board${qs ? `?${qs}` : ''}`);
+    },
+    /** Claims the room. A second cleaner gets 409 naming the holder. */
+    start: (roomId: string) =>
+      request<RoomActionResult>(`/housekeeping/rooms/${encodeURIComponent(roomId)}/start`, { method: 'POST' }),
+    /** Releases the caller's own claim (tapped the wrong room). */
+    cancel: (roomId: string) =>
+      request<RoomActionResult>(`/housekeeping/rooms/${encodeURIComponent(roomId)}/cancel`, { method: 'POST' }),
+    /** Room -> INSPECTION; the server writes the RoomLog. */
+    finish: (roomId: string) =>
+      request<RoomActionResult>(`/housekeeping/rooms/${encodeURIComponent(roomId)}/finish`, { method: 'POST' }),
+    /** Workers may only set DND (from an unclaimed UNCLEAN room). */
+    setStatus: (roomId: string, body: { status: 'DND' }) =>
+      request<RoomActionResult>(`/housekeeping/rooms/${encodeURIComponent(roomId)}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
   },
 
   quality: {

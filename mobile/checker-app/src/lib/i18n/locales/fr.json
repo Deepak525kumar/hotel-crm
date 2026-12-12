@@ -1398,5 +1398,37 @@
       "set": "Définir les chambres du jour à {{hotel}}",
       "more": "{{names}} et {{count}} autres"
     }
+  },
+  "roomBoard": {
+    "title": "Chambres",
+    "myRooms": "Mes chambres",
+    "noMyRooms": "Vous ne nettoyez aucune chambre. Touchez une chambre pour commencer.",
+    "toClean": "À nettoyer",
+    "you": "Vous",
+    "statusUnknown": "Aucun statut",
+    "occupancyUnknown": "Occupation non renseignée",
+    "tileLabel": "Chambre {{room}}, {{status}}, {{occupancy}}",
+    "openHint": "Ouvre la chambre",
+    "roomTitle": "Chambre {{room}}",
+    "floor": "Étage",
+    "occupancy": "Occupation",
+    "task": "Tâche",
+    "status": "Statut",
+    "taskFull": "Nettoyage complet",
+    "taskLight": "Nettoyage léger",
+    "taskNone": "Aucun nettoyage prévu",
+    "cleaningSince": "En cours de nettoyage par {{name}} depuis {{time}}",
+    "cleaningSinceYou": "Vous nettoyez depuis {{time}}",
+    "cleanedAt": "Nettoyée par {{name}} à {{time}}",
+    "cleanedAtYou": "Vous avez terminé le nettoyage à {{time}}",
+    "start": "Commencer",
+    "finish": "Terminer",
+    "cancelStart": "Annuler le début",
+    "cancelStartHint": "Libère la chambre pour qu’une autre personne puisse la nettoyer",
+    "dnd": "Ne pas déranger",
+    "finishTitle": "Terminer la chambre {{room}} ?",
+    "finishBody": "La chambre passe au contrôleur pour inspection.",
+    "actionFailed": "Cela n’a pas fonctionné",
+    "notFound": "Cette chambre ne figure pas sur le tableau du jour."
   }
 }

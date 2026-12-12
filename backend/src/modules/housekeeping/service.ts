@@ -600,7 +600,7 @@ export class HousekeepingService extends BaseService {
    * UNCLEAN -> IN_PROGRESS only if nobody holds it, so two cleaners tapping
    * the same room cannot both win; the loser is told who has it.
    */
-  async startRoom(actor: Actor, roomId: string, ip?: string) {
+  async startRoom(actor: Actor, roomId: string, ip?: string, source: RoomStatusSource = RoomStatusSource.APP) {
     if (actor.role !== 'worker') throw new ForbiddenError('Only cleaners start rooms');
     const room = await this.roomOf(roomId);
     const shift = (await this.onSiteShifts(actor, room.hotel_id))[0];
@@ -634,7 +634,7 @@ export class HousekeepingService extends BaseService {
       if (claimed.count === 0) return null;
       const row = await tx.roomDay.findUniqueOrThrow({ where: { room_id_day: { room_id: room.id, day } } });
       await tx.roomStatusEvent.create({
-        data: { room_day_id: row.id, from_status: RoomCleaningStatus.UNCLEAN, to_status: RoomCleaningStatus.IN_PROGRESS, actor_id: actor.userId },
+        data: { room_day_id: row.id, from_status: RoomCleaningStatus.UNCLEAN, to_status: RoomCleaningStatus.IN_PROGRESS, actor_id: actor.userId, source },
       });
       return row.id;
     });
@@ -651,7 +651,7 @@ export class HousekeepingService extends BaseService {
       }
       throw new ConflictError(`Room ${room.number} does not need cleaning right now`);
     }
-    await this.logAudit(actor.userId, actor.role, 'MODIFY', 'ROOM_DAY', claimedId, { action: 'start_room', room: room.number, day: isoDay(day) }, ip);
+    await this.logAudit(actor.userId, actor.role, 'MODIFY', 'ROOM_DAY', claimedId, { action: 'start_room', room: room.number, day: isoDay(day), source }, ip);
     return { room_day_id: claimedId, day: isoDay(day), cleaning_status: RoomCleaningStatus.IN_PROGRESS };
   }
 
@@ -694,7 +694,7 @@ export class HousekeepingService extends BaseService {
    * still stands -- the work was done -- and the cleaner is told, never sent
    * a success.
    */
-  async finishRoom(actor: Actor, roomId: string, ip?: string) {
+  async finishRoom(actor: Actor, roomId: string, ip?: string, source: RoomStatusSource = RoomStatusSource.APP) {
     if (actor.role !== 'worker') throw new ForbiddenError('Only cleaners finish rooms');
     const room = await this.roomOf(roomId);
     const claim = await this.ownClaim(actor, room.id);
@@ -744,7 +744,7 @@ export class HousekeepingService extends BaseService {
       });
       if (r.count === 1) {
         await tx.roomStatusEvent.create({
-          data: { room_day_id: claim.id, from_status: RoomCleaningStatus.IN_PROGRESS, to_status: RoomCleaningStatus.INSPECTION, actor_id: actor.userId },
+          data: { room_day_id: claim.id, from_status: RoomCleaningStatus.IN_PROGRESS, to_status: RoomCleaningStatus.INSPECTION, actor_id: actor.userId, source },
         });
       }
       return r.count;
@@ -752,7 +752,7 @@ export class HousekeepingService extends BaseService {
     if (moved === 0) {
       throw new ConflictError(`Room ${room.number} was changed by a manager while you were cleaning. Your work is logged; ask your manager about this room.`);
     }
-    await this.logAudit(actor.userId, actor.role, 'MODIFY', 'ROOM_DAY', claim.id, { action: 'finish_room', room: room.number, room_log_id: logId }, ip);
+    await this.logAudit(actor.userId, actor.role, 'MODIFY', 'ROOM_DAY', claim.id, { action: 'finish_room', room: room.number, room_log_id: logId, source }, ip);
     return { room_day_id: claim.id, cleaning_status: RoomCleaningStatus.INSPECTION, room_log_id: logId };
   }
 

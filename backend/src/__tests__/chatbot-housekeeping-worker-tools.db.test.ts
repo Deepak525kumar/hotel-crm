@@ -1,0 +1,131 @@
+import { describe, it, expect, beforeAll, afterAll, jest } from '@jest/globals';
+
+/**
+ * Orla's room-board CLEANER tools against a REAL Postgres (step 4,
+ * ROOM_BOARD_PLAN; owner approval 2026-12-13). Called the way the
+ * orchestrator calls them, with the worker's real ROLE_PERMISSIONS, and every
+ * write read back from the rows -- including the ORLA source on the audit
+ * event and the RoomLog that Finish must write exactly once.
+ * Fictional data only, tagged and deleted afterwards.
+ */
+
+jest.mock('../lib/logger.js', () => ({
+  logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
+}));
+
+import type { Request } from 'express';
+import { getPrisma } from '../lib/db.js';
+import { HousekeepingService } from '../modules/housekeeping/service.js';
+import { todayInCalendarTimezone } from '../lib/utils.js';
+import { ROLE_PERMISSIONS } from '../config/constants.js';
+import { actorFromRequest, type ActorContext } from '../modules/chatbot/tools/actor.js';
+import {
+  finishRoomTool,
+  myRoomsTodayTool,
+  startRoomTool,
+} from '../modules/chatbot/tools/definitions/housekeeping-worker.tools.js';
+import { logRoomCleaned } from '../modules/chatbot/tools/definitions/daily-operations.tools.js';
+
+jest.setTimeout(60_000);
+
+const p = getPrisma();
+const hk = new HousekeepingService();
+const tag = `hkwrk${Date.now()}`;
+const TODAY = todayInCalendarTimezone();
+const day = new Date(`${TODAY}T00:00:00.000Z`);
+
+let hotelId = '';
+let ada: ActorContext;
+let ben: ActorContext;
+let off: ActorContext; // a worker with no checked-in shift
+
+const actor = (userId: string) =>
+  actorFromRequest({
+    auth: { userId, role: 'worker', permissions: ROLE_PERMISSIONS.WORKER ?? [], scope: { type: 'self' } },
+  } as unknown as Request);
+
+type Args = Parameters<typeof startRoomTool.invoke>[0];
+const run = async (tool: { invoke: (a: never, x: ActorContext) => unknown; compress: (r: unknown) => { summary: string } }, args: object, who: ActorContext) =>
+  tool.compress(await tool.invoke(args as never, who)).summary;
+
+beforeAll(async () => {
+  hotelId = (await p.hotel.create({ data: { name: `${tag} Lindenhof`, city: 'Berlin', address: 'Teststr. 1' } })).id;
+  const mk = (n: string, role: string) =>
+    p.user.create({ data: { email: `${tag}-${n}@example.invalid`, password_hash: 'x', first_name: n, last_name: 'Beispiel', role: role as never } });
+  const m = await mk('Mona', 'MANAGER');
+  const [a, b, o] = await Promise.all([mk('Ada', 'WORKER'), mk('Ben', 'WORKER'), mk('Olli', 'WORKER')]);
+  for (const w of [a!, b!]) {
+    await p.workerAssignment.create({
+      data: { worker_id: w.id, hotel_id: hotelId, assigned_by_id: m.id, day, status: 'IN_PROGRESS', started_at: new Date() },
+    });
+  }
+  ada = actor(a!.id);
+  ben = actor(b!.id);
+  off = actor(o!.id);
+  const mgr = { userId: m.id, role: 'manager', scope: { type: 'hotel', hotel_id: hotelId } } as never;
+  await hk.importRooms(mgr, hotelId, ['101', '102', '103', '104'].map((n) => ({ floor: '1. OG', number: n })));
+  await hk.setOccupancy(mgr, { hotel_id: hotelId, day: TODAY, rooms: [
+    { room: '101', occupancy: 'STAYOVER' }, { room: '102', occupancy: 'DEPARTURE' },
+    { room: '103', occupancy: 'DEPARTURE' }, { room: '104', occupancy: 'VACANT' },
+  ] });
+});
+
+afterAll(async () => {
+  await p.roomLog.deleteMany({ where: { hotel_id: hotelId } });
+  await p.workerAssignment.deleteMany({ where: { hotel_id: hotelId } });
+  await p.hotel.deleteMany({ where: { name: { startsWith: tag } } });
+  await p.user.deleteMany({ where: { email: { startsWith: tag } } });
+});
+
+describe('housekeeping cleaner tools (real database)', () => {
+  it('are offered to workers only, with permissions the worker really holds', () => {
+    for (const t of [myRoomsTodayTool, startRoomTool, finishRoomTool]) {
+      expect(t.audience).toEqual(['worker']);
+      for (const perm of [t.permission].flat()) expect(ROLE_PERMISSIONS.WORKER).toContain(perm);
+    }
+    expect(finishRoomTool.confirm).toBe(true);
+  });
+
+  it('lists rooms to clean, departures before stayovers, vacant rooms left out', async () => {
+    const s = await run(myRoomsTodayTool, {}, ada);
+    expect(s).toContain('Still to clean');
+    expect(s.indexOf('102')).toBeLessThan(s.indexOf('101 (stayover)'));
+    expect(s).not.toContain('104');
+  });
+
+  it('start claims the room, recorded as ORLA; a colleague is refused by name', async () => {
+    expect(await run(startRoomTool, { room_number: '102' } satisfies Args, ada)).toContain('102 is yours');
+    const row = await p.roomDay.findFirstOrThrow({ where: { hotel_id: hotelId, day, room: { number: '102' } }, include: { events: true } });
+    expect(row.cleaning_status).toBe('IN_PROGRESS');
+    expect(row.events.at(-1)).toMatchObject({ to_status: 'IN_PROGRESS', source: 'ORLA' });
+    expect(await run(startRoomTool, { room_number: '102' }, ben)).toContain('Ada Beispiel');
+  });
+
+  it('refuses a room that is not on the list, and a worker not on shift', async () => {
+    expect(await run(startRoomTool, { room_number: '999' }, ada)).toContain('no room 999');
+    expect(await run(startRoomTool, { room_number: '103' }, off)).not.toContain('is yours');
+    expect((await p.roomDay.findFirstOrThrow({ where: { hotel_id: hotelId, day, room: { number: '103' } } })).cleaning_status).toBe('UNCLEAN');
+  });
+
+  it('finish writes exactly one room log and moves the room to inspection', async () => {
+    // Ben never started 102: finish falls back to the typed log, which refuses
+    // a room already being cleaned by someone else -- nothing is written.
+    expect(await run(finishRoomTool, { room_number: '102' }, ben)).not.toContain('waits for a check');
+    expect(await p.roomLog.count({ where: { hotel_id: hotelId, room_number: '102' } })).toBe(0);
+    expect(await run(finishRoomTool, { room_number: '102' }, ada)).toContain('waits for a check');
+    const row = await p.roomDay.findFirstOrThrow({ where: { hotel_id: hotelId, day, room: { number: '102' } }, include: { events: true } });
+    expect(row.cleaning_status).toBe('INSPECTION');
+    expect(row.events.at(-1)).toMatchObject({ to_status: 'INSPECTION', source: 'ORLA' });
+    expect(await p.roomLog.count({ where: { hotel_id: hotelId, room_number: '102' } })).toBe(1);
+    expect(await run(myRoomsTodayTool, {}, ada)).toContain('Finished today: 102');
+  });
+
+  it('"done with 103" through rooms.log_cleaned finishes a room started on the board (one log, inspection)', async () => {
+    await run(startRoomTool, { room_number: '103' }, ada);
+    expect(await run(logRoomCleaned, { room_number: '103' }, ada)).toContain('103');
+    const row = await p.roomDay.findFirstOrThrow({ where: { hotel_id: hotelId, day, room: { number: '103' } } });
+    expect(row.cleaning_status).toBe('INSPECTION');
+    expect(row.room_log_id).not.toBeNull();
+    expect(await p.roomLog.count({ where: { hotel_id: hotelId, room_number: '103' } })).toBe(1);
+  });
+});
