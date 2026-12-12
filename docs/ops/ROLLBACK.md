@@ -23,9 +23,9 @@ mobile through the stores (no OTA yet).
 ## Backend code
 
 Each deploy goes into `/home/ubuntu/releases/<sha>/dist`; `backend/dist` is
-a symlink to the live one; the last 5 releases are kept
+a real-directory copy of the live one (never a symlink: Node resolves imports from the real path, and a symlinked dist found no node_modules and took the API down on 2026-12-13); the last 5 releases are kept
 ([`deploy.sh`](../../deploy.sh)). [`rollback.sh`](../../rollback.sh) points it
-back and reloads pm2, restoring the previous link by itself if the health
+back and reloads pm2, restoring the previous build by itself if the health
 check fails. It never touches the database.
 
 From a laptop (AWS login required):

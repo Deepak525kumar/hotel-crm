@@ -10,8 +10,9 @@
 # lockfile, the Prisma schema and the running build all agree -- a deploy
 # once left git on the old commit with a new build, and nobody could tell
 # what was running), reinstalls dependencies only if the lockfile differs,
-# regenerates the Prisma client, repoints backend/dist and reloads pm2. If
-# the health check then fails, it puts the previous link back.
+# regenerates the Prisma client, copies that release into backend/dist
+# (a real directory: see deploy.sh on why not a symlink) and reloads pm2. If
+# the health check then fails, it puts the previous build back.
 #
 # What it does NOT do: touch the database. Migrations are expand-only
 # (docs/ops/ROLLBACK.md), so the older build runs against the newer schema.
@@ -29,7 +30,7 @@ if [ -z "${ROLLBACK_COPY:-}" ]; then
 fi
 cd /home/ubuntu/apps/hotel-crm
 RELEASES="${RELEASES:-/home/ubuntu/releases}"
-CURRENT=$(cat "$RELEASES/CURRENT" 2>/dev/null || readlink backend/dist | sed -E 's#.*/([0-9a-f]{40})/dist$#\1#')
+CURRENT=$(cat "$RELEASES/CURRENT")
 
 if [ "${1:-}" = "--list" ]; then
     for d in $(ls -1t "$RELEASES" | grep -E '^[0-9a-f]{40}$'); do
@@ -55,8 +56,13 @@ TARGET=$(ls -1 "$RELEASES" | grep -E "^${TARGET}[0-9a-f]*$" | head -1 || true)
 [ -n "$TARGET" ] && [ -d "$RELEASES/$TARGET/dist" ] || { echo "No such release. ./rollback.sh --list" >&2; exit 1; }
 [ "$TARGET" != "$CURRENT" ] || { echo "$TARGET is already live."; exit 0; }
 
+swap_in() {  # copy a release into backend/dist by rename, never half-copied
+    rm -rf backend/dist.next backend/dist.old
+    cp -a "$RELEASES/$1/dist" backend/dist.next
+    mv backend/dist backend/dist.old && mv backend/dist.next backend/dist
+    rm -rf backend/dist.old
+}
 echo "Rolling back: $CURRENT -> $TARGET"
-OLD_LINK=$(readlink backend/dist)
 git fetch -q origin || true
 git checkout -q --detach "$TARGET"
 if [ "$(git rev-parse "$TARGET":package-lock.json)" != "$(git rev-parse "$CURRENT":package-lock.json 2>/dev/null || echo none)" ]; then
@@ -65,17 +71,17 @@ if [ "$(git rev-parse "$TARGET":package-lock.json)" != "$(git rev-parse "$CURREN
 fi
 (cd backend && npx --no-install prisma generate >/dev/null)
 
-ln -sfn "$RELEASES/$TARGET/dist" backend/dist.next && mv -Tf backend/dist.next backend/dist
+swap_in "$TARGET"
 pm2 reload ecosystem.config.js --env production --update-env
 if curl --retry 10 --retry-delay 2 --retry-connrefused -fsS http://localhost:3001/api/v1/health/ready >/dev/null; then
     echo "$TARGET" > "$RELEASES/CURRENT"
     pm2 save >/dev/null
     echo "Rolled back to $TARGET. Healthy."
 else
-    echo "Health check FAILED on $TARGET -- restoring $OLD_LINK" >&2
+    echo "Health check FAILED on $TARGET -- restoring $CURRENT" >&2
     git checkout -q --detach "$CURRENT"
     (cd backend && npx --no-install prisma generate >/dev/null)
-    ln -sfn "$OLD_LINK" backend/dist.next && mv -Tf backend/dist.next backend/dist
+    swap_in "$CURRENT"
     pm2 reload ecosystem.config.js --env production --update-env
     exit 1
 fi

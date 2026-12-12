@@ -112,9 +112,13 @@ cd ..
 # This used to `rm -rf backend/dist` and move the new build over it, so the
 # previous build was gone the moment a deploy started and "roll back" meant
 # rebuilding an old commit by hand. Now each build lives in
-# $RELEASES/<sha>/dist and backend/dist is a SYMLINK to the live one; pm2's
-# script path (./backend/dist/server.js) is unchanged. rollback.sh repoints
-# the link at an earlier release and reloads pm2. The last 5 are kept.
+# $RELEASES/<sha>/dist and the live one is COPIED into backend/dist (13 MB);
+# pm2's script path (./backend/dist/server.js) is unchanged. rollback.sh
+# copies an earlier release back and reloads pm2. The last 5 are kept.
+#
+# NOT a symlink. That was tried first, on 2026-12-13, and took the API down
+# for ~3 minutes: Node resolves imports from a file's REAL path, so code under
+# /home/ubuntu/releases/... found no node_modules (ERR_MODULE_NOT_FOUND).
 #
 # The CI artifact is taken when present; otherwise it falls back to building
 # on the host. That fallback needs devDependencies (typescript) the
@@ -131,11 +135,9 @@ if [ -d "$STAGED_DIST" ]; then
 else
     echo "WARNING: no staged build at $STAGED_DIST -- building on the host (fallback)."
     npm ci --workspace backend
-    # tsc writes into backend/dist: it must be a real directory, never the
-    # symlink, or the build would overwrite the release it points at.
     rm -rf backend/dist
     npm run build --workspace backend
-    mv backend/dist "$REL/dist"
+    cp -a backend/dist "$REL/dist"
 fi
 # "previous" = the release that was LIVE, not git's previous HEAD: a deploy
 # that failed after the checkout (e.g. refused to migrate) has already moved
@@ -144,18 +146,19 @@ LIVE=$(cat "$RELEASES/CURRENT" 2>/dev/null || echo "$PREV")
 printf 'sha=%s\ndeployed_at=%s\nprevious=%s\nlock=%s\n' "$NEW" "$(date -u +%FT%TZ)" "$LIVE" \
     "$(git rev-parse "$NEW":package-lock.json)" > "$REL/RELEASE"
 
-# A pre-release-directories host still has a real backend/dist. Keep it as
-# a release too, so the very first rollback has somewhere to go.
-if [ -d backend/dist ] && [ ! -L backend/dist ]; then
-    if [ "$PREV" != "$NEW" ] && [ ! -e "$RELEASES/$PREV" ]; then
-        mkdir -p "$RELEASES/$PREV" && mv backend/dist "$RELEASES/$PREV/dist"
-        printf 'sha=%s\nlock=%s\nnote=adopted from the pre-release-directory layout\n' "$PREV" \
-            "$(git rev-parse "$PREV":package-lock.json)" > "$RELEASES/$PREV/RELEASE"
-    else
-        rm -rf backend/dist
-    fi
+# The first deploy under this scheme keeps the build it replaces as a
+# release too, so the very first rollback has somewhere to go.
+if [ -d backend/dist ] && [ "$PREV" != "$NEW" ] && [ ! -e "$RELEASES/$PREV" ] && [ ! -e "$RELEASES/CURRENT" ]; then
+    mkdir -p "$RELEASES/$PREV" && cp -a backend/dist "$RELEASES/$PREV/dist"
+    printf 'sha=%s\nlock=%s\nnote=adopted from the pre-release-directory layout\n' "$PREV" \
+        "$(git rev-parse "$PREV":package-lock.json)" > "$RELEASES/$PREV/RELEASE"
 fi
-ln -sfn "$REL/dist" backend/dist.next && mv -Tf backend/dist.next backend/dist
+# Swap in by rename, so pm2 never sees a half-copied directory.
+rm -rf backend/dist.next backend/dist.old
+cp -a "$REL/dist" backend/dist.next
+[ -e backend/dist ] && mv backend/dist backend/dist.old
+mv backend/dist.next backend/dist
+rm -rf backend/dist.old
 echo "$NEW" > "$RELEASES/CURRENT"
 
 # Keep the 5 newest releases; never delete the live one.
