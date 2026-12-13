@@ -840,6 +840,32 @@ export class QualityService extends BaseService {
     const verification = reworkAssignment.rework_verification;
     if (!verification) throw new NotFoundError('Originating verification not found');
 
+    // On site only (owner report, 2026-12-14: "the worker is able to complete
+    // the rework without checking into any shift"). Rework moved into the
+    // room screen that day, which made it reachable from home; nothing here
+    // had ever required presence -- the old route happened to pass through
+    // the shift screen, which proved nothing either. The worker must be
+    // checked in (and not yet out) to a shift at the rework's hotel, today
+    // or -- for a night shift -- yesterday: the same rule the room board
+    // uses to let someone start a room (housekeeping/service.ts onSiteShifts).
+    // Checked before the upload, so a refusal stores no photos.
+    const today = new Date(`${todayInCalendarTimezone()}T00:00:00.000Z`);
+    const yesterday = new Date(today);
+    yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+    const onSite = await this.prisma.workerAssignment.findFirst({
+      where: {
+        worker_id: actor.userId,
+        hotel_id: reworkAssignment.hotel_id,
+        day: { gte: yesterday, lte: today },
+        status: AssignmentStatus.IN_PROGRESS,
+        started_at: { not: null },
+      },
+      select: { id: true },
+    });
+    if (!onSite) {
+      throw new ForbiddenError('Check in to your shift at this hotel before finishing the rework');
+    }
+
     const photoKeys = await this.uploadPhotos(photos, assignmentId, 'rework');
 
     return this.prisma.$transaction(async (tx) => {

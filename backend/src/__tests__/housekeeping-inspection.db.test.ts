@@ -189,6 +189,12 @@ describe('checker inspections on the room board (real database)', () => {
       (await hk.board(who, {})).floors.flatMap((f) => f.rooms).find((r) => r.number === '102');
     expect((await roomOn(mira))?.rework_assignment_id).toBe(reworkId);
     expect((await roomOn(jonas))?.rework_assignment_id).toBeNull();
+    // Owner report 2026-12-14: rework could be finished without being on
+    // shift. Checked out -> refused, and the round stays open.
+    await p.workerAssignment.update({ where: { id: miraShiftId }, data: { status: 'COMPLETED' } });
+    await expect(qs.completeRework(reworkId, [photo], mira)).rejects.toThrow(/Check in to your shift/);
+    expect((await p.reworkRound.findFirstOrThrow({ where: { assignment_id: reworkId } })).completed_at).toBeNull();
+    await p.workerAssignment.update({ where: { id: miraShiftId }, data: { status: 'IN_PROGRESS' } });
     await qs.completeRework(reworkId, [photo], mira);
     expect((await roomOn(mira))?.rework_assignment_id).toBeNull();
     row = (await rowOf('102'))!;

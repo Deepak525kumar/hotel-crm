@@ -295,6 +295,8 @@ describe('completeRework — the room passes when the worker submits their fix',
 
   beforeEach(() => {
     mockWorkerAssignment.findUnique.mockResolvedValue(REWORK_ASSIGNMENT);
+    // completeRework's on-site check (2026-12-14): a checked-in shift at the hotel.
+    mockWorkerAssignment.findFirst.mockResolvedValue({ id: 'onSite1' });
     mockQualityVerification.findUnique.mockResolvedValue(VERIFICATION);
     mockReworkRound.findFirst.mockResolvedValue({
       id: 'round1',
