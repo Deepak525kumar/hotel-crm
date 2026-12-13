@@ -260,3 +260,16 @@ export const APPROVED_2026_12_13_ROOM_BOARD_CHECKER =
   'quality:write -- held by CHECKER and ADMIN; `audience` is what limits it to checkers), offered to the checker role only, for the hotel of ' +
   'their own checked-in shift. No role gained a permission. A later change to scope, risk tier or ' +
   'permission requires re-approval.';
+
+/**
+ * The tool audit of 2026-12-14. The owner approved, in order, the merges,
+ * description fixes, extensions and new tools proposed from it ("yes go
+ * ahead in that order"). The one new tool it adds is named here.
+ */
+export const APPROVED_2026_12_14_TOOL_AUDIT =
+  'APPROVED 2026-12-14 by the commissioning human under ADR-053 item 4 ("yes go ahead in that order", ' +
+  'after the tool-audit report). Covers, as registered on that date: hr.mark_payslip_sent ' +
+  '(HIGH_RISK_WRITE, confirmed, hr:write -- held by admin, manager and regional manager; offered to those ' +
+  'roles only): marks a team member\'s open payslip requests as sent through ' +
+  'hrService.fulfilPayslipRequest, which re-checks group scope per request and notifies the worker. ' +
+  'No role gained a permission. A later change to scope, risk tier or permission requires re-approval.';

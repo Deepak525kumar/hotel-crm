@@ -486,6 +486,36 @@ copy tool always copies from the day before and takes no source date, because da
 a source day the person never said. The worker and checker tools, and the retirements, still wait for the
 cutover. Check the plan's Progress table for the current step.
 
+## 6h. Tool audit: merges, plain replies, one new tool (2026-12-14)
+
+The owner reported three problems after a demo. Orla forgot earlier turns. It did not offer to cancel
+"all shifts on 14 Dec". Its replies were too long and too technical. The fixes:
+- **Memory:** the local `backend/.env` had no `CHATBOT_TRANSCRIPT_KEY`, so no turn was stored. This
+  was config, not code. Check that key first when "Orla forgets".
+- **`cancel_shift` extended** to one person, several people, or everyone on a day (a `prepare` picks
+  the shifts, at most 30). No `cancel_day` tool was added (new CLAUDE.md working agreement).
+- **Plain dates:** `orchestrator/plain-dates.ts` rewrites ISO dates in the reply and the confirmation
+  to "Mon 14 Dec" in the person's language. The transcript keeps ISO, so references still resolve.
+  Confirmation footers are one short sentence.
+- **Merges** (`mergedInto` on the registration; such a tool is retired, never offered, and the
+  executor denies it naming its replacement):
+  `place_worker` and `fill_with_free_staff` → `assignments.place_many` (now also takes day, count,
+  all, staff_type, skill); `reports.query_team` → `reports.work_summary` (it reported 0 rooms to
+  managers); `housekeeping.copy_occupancy` → `housekeeping.set_occupancy` (`copy_previous_day`,
+  `except`). `rooms.log_cleaned` is `retiredByRoomBoard`.
+- **Extended:** `housekeeping.start_room` takes `stop`; `hr.my_contract` lets a manager read a team
+  member's contract (`hr:read` + reviewer scope); `mark_my_absence` / `withdraw_my_absence` are
+  shift-staff only (managers lose them through Orla).
+- **New tool:** `hr.mark_payslip_sent` (`hr-team.tools.ts`, `APPROVED_2026_12_14_TOOL_AUDIT`). It
+  fulfils open payslip requests through `hrService.fulfilPayslipRequest`. No `updateEmployee`-style
+  extension could do this, which is why it is a new tool.
+- **Not built, and why:** "checker verifies a check-in" (the owner removed checker verification on
+  2026-08-27); a team leaderboard tool (OQ-ANALYTICS-01 is still open); "reopen a request" (no
+  transition out of CANCELLED, and drafts are banned); a targeted job request (already covered by `place_many`).
+- When the board is on, checkers have no Orla room log (`finish_room` is worker-only).
+
+Rollback: revert the commits 1fe91bc3..HEAD for this audit. No schema change and no env change in production.
+
 ## 7. Next steps, in order
 
 1. **Close the remaining G2 blockers** (§4). `OD-CHAT-013` is CLOSED (owner assigned 2026-09-04) and

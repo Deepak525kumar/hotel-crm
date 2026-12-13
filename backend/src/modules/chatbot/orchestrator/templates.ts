@@ -151,6 +151,7 @@ const ARG_LABELS: Record<string, string> = {
   skill: 'Skill',
   picked: 'Picked (free that day)',
   cancel_these: 'Shifts to cancel',
+  periods: 'Payslip periods',
   worker_names: 'Staff members',
   changes: 'Rooms',
   except: 'Except',
@@ -198,6 +199,7 @@ const TOOL_ACTIONS: Record<string, string> = {
   'housekeeping.copy_occupancy': "Copy the previous day's occupancy",
   'housekeeping.set_room_status': 'Change the status of rooms',
   'housekeeping.finish_room': 'Finish this room (it then waits for a check)',
+  'hr.mark_payslip_sent': 'Mark a payslip as sent',
 };
 
 /**

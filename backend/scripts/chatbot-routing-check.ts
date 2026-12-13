@@ -425,6 +425,12 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
     (t, a) => t === 'assignments.place_many' && a?.all === true && a?.staff_type === 'both'],
   ['manager', 'assign 1 checker on monday', 'one checker picked', (t, a) => t === 'assignments.place_many' && a?.staff_type === 'checker'],
   ['manager', 'Anna am Montag einplanen', 'place one (de)', picks('assignments.place_many')],
+  // Tool audit 2026-12-14: extensions and the one new tool.
+  ['manager', 'I sent Anna her payslip', 'mark payslip sent', (t, a) => t === 'hr.mark_payslip_sent' && /anna/i.test(String(a?.worker_name))],
+  ['manager', 'who is waiting for a payslip?', 'payslips waiting', picks('hr.mark_payslip_sent')],
+  ['manager', "when does Anna's contract end?", 'team contract', (t, a) => t === 'hr.my_contract' && /anna/i.test(String(a?.worker_name))],
+  ['worker', 'when does my contract end?', 'own contract', (t, a) => t === 'hr.my_contract' && !a?.worker_name],
+  ['worker', 'I started 214 by mistake', 'stop a room', (t, a) => isRoomBoardEnabled() ? t === 'housekeeping.start_room' && a?.stop === true : t !== 'housekeeping.finish_room'],
   // Room board, manager tools (2026-12-13, ROOM_BOARD_PLAN step 3). Collision
   // probes: occupancy vs status vs copy; board read vs each worker's counts.
   ['manager', 'departures today 101-110 and 214, stayovers on the 2. OG', 'set_occupancy',
