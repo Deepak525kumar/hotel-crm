@@ -419,6 +419,34 @@ export class HousekeepingService extends BaseService {
     ]);
     const typedByKey = new Map(typedLogs.map((l) => [l.room_key, l]));
 
+    // The caller's own open rework, by the room log the check was made on.
+    // Only the caller's: a worker must not open someone else's rework, and a
+    // manager's board does not need it. One query for the whole board.
+    const logIds = [
+      ...floors.flatMap((f) => f.rooms.map((r) => r.days[0]?.room_log_id).filter((id): id is string => !!id)),
+      ...typedLogs.map((l) => l.id),
+    ];
+    const reworkByLog = new Map<string, string>();
+    if (logIds.length > 0) {
+      const open = await this.prisma.workerAssignment.findMany({
+        where: {
+          worker_id: actor.userId,
+          status: { notIn: [AssignmentStatus.CANCELLED, AssignmentStatus.REASSIGNED] },
+          rework_verification: {
+            rework_required: true,
+            rework_completed_at: null,
+            room_log: { id: { in: logIds } },
+          },
+        },
+        orderBy: { day: 'desc' },
+        select: { id: true, rework_verification: { select: { room_log: { select: { id: true } } } } },
+      });
+      for (const a of open) {
+        const logId = a.rework_verification?.room_log?.id;
+        if (logId && !reworkByLog.has(logId)) reworkByLog.set(logId, a.id);
+      }
+    }
+
     return {
       hotel,
       day: isoDay(day),
@@ -449,6 +477,7 @@ export class HousekeepingService extends BaseService {
               mine: cleaner?.id === actor.userId,
               note: d?.note ?? null,
               from_typed_log: viaTyped,
+              rework_assignment_id: reworkByLog.get((viaTyped ? typed!.id : d?.room_log_id) ?? '') ?? null,
             };
           });
           const filtered = query.status ? rooms.filter((r) => r.cleaning_status === query.status) : rooms;

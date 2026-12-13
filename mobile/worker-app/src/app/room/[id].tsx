@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 
 import { BackLink } from '@/components/BackLink';
 import { occupancyText, statusText } from '@/components/RoomBoard';
+import { ReworkPanel } from '@/components/ReworkPanel';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button, Card } from '@/components/ui';
@@ -15,7 +16,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { translateApiError } from '@/lib/api-error-i18n';
 import { calendarTimeOf } from '@/lib/calendar-dates';
-import { allowedActions, findRoom, impliedTask } from '@/lib/room-board-order';
+import { allowedActions, cleaningMinutes, findRoom, impliedTask } from '@/lib/room-board-order';
 
 type Action = 'start' | 'cancel' | 'finish' | 'dnd';
 
@@ -142,6 +143,9 @@ export default function RoomDetailScreen() {
                 {who}
               </ThemedText>
             ) : null}
+            {cleaningMinutes(room) !== null ? (
+              <ThemedText type="smallBold">⏱ {t('roomBoard.tookMinutes', { minutes: cleaningMinutes(room) })}</ThemedText>
+            ) : null}
             {room.note ? (
               <ThemedText type="small" themeColor="textSecondary">
                 {room.note}
@@ -149,11 +153,18 @@ export default function RoomDetailScreen() {
             ) : null}
           </Card>
 
-          {allowed.sentBack ? (
-            // Sent back by a checker: redone through the rework task, which
-            // carries the checker's notes and the photo requirement. Rework
-            // tasks are listed with the shifts (rework_of_assignment_id); the
-            // board row carries no rework id to link to directly.
+          {allowed.sentBack && room.rework_assignment_id ? (
+            // Owner 2026-12-14: the rework is done right here, not through
+            // Schedule -> shift -> rework.
+            <ReworkPanel
+              id={room.rework_assignment_id}
+              onDone={() => {
+                Alert.alert(t('common.submitted'), t('quality.reworkDone', { when: '' }));
+                void rb.refresh();
+              }}
+            />
+          ) : allowed.sentBack ? (
+            // An older server sends no rework id: the old route still works.
             <Card>
               <ThemedText type="small">
                 {t('roomBoard.sentBack', 'A checker sent this room back. Redo it through your rework task.')}

@@ -657,6 +657,8 @@ export interface BoardRoom {
   room_log_id: string | null;
   mine: boolean;
   note: string | null;
+  /** The worker's own open rework task for this room; absent on older servers. */
+  rework_assignment_id?: string | null;
 }
 
 export interface BoardFloor {

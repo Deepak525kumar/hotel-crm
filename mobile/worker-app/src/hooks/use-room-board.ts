@@ -67,3 +67,18 @@ export function useRoomBoard() {
     refresh: () => board.mutate(),
   };
 }
+
+/**
+ * True when the ROOM_BOARD switch is on. Shares the switch read with
+ * useRoomBoard (same SWR key), so it costs no extra request.
+ *
+ * Used to hide rework tasks from Schedule and Home (owner, 2026-12-14): with
+ * the board on, rework is done from the room screen and the push, so listing
+ * it as a shift only sent workers the long way round. With the switch off it
+ * stays listed -- there it is the only way in besides the push.
+ */
+export function useRoomBoardEnabled(): boolean {
+  const user = useAuthStore((s) => s.user);
+  const { data } = useSWR(user ? FEATURES_KEY : null, () => api.features(), { revalidateIfStale: false });
+  return data?.room_board === true;
+}

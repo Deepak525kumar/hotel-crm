@@ -122,3 +122,17 @@ describe('room sent back by a checker (mine && UNCLEAN)', () => {
     expect(allowedActions(room('306', { cleaning_status: 'UNCLEAN' }))).toMatchObject({ start: true, sentBack: false });
   });
 });
+
+describe('cleaningMinutes (owner 2026-12-14: show the time taken)', () => {
+  const { cleaningMinutes } = jest.requireActual('@/lib/room-board-order') as typeof import('@/lib/room-board-order');
+  it('is whole minutes from start to finish', () => {
+    expect(cleaningMinutes({ cleaning_started_at: '2026-12-14T09:05:00Z', cleaning_finished_at: '2026-12-14T09:29:20Z' })).toBe(24);
+  });
+  it('is never below one minute', () => {
+    expect(cleaningMinutes({ cleaning_started_at: '2026-12-14T09:05:00Z', cleaning_finished_at: '2026-12-14T09:05:10Z' })).toBe(1);
+  });
+  it('is null without both ends (a typed room has no start)', () => {
+    expect(cleaningMinutes({ cleaning_started_at: null, cleaning_finished_at: '2026-12-14T09:05:00Z' })).toBeNull();
+    expect(cleaningMinutes({ cleaning_started_at: '2026-12-14T09:05:00Z', cleaning_finished_at: null })).toBeNull();
+  });
+});

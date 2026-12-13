@@ -1435,7 +1435,9 @@
     "sentBack": "A checker sent this room back. Redo it through your rework task.",
     "openRework": "Open my rework tasks",
     "checkInFirst": "Check in to your shift to see the rooms.",
-    "goHome": "Go to my shift"
+    "goHome": "Go to my shift",
+    "minutesShort": "{{minutes}} min",
+    "tookMinutes": "Took {{minutes}} min"
   },
   "roomCheck": {
     "title": "Rooms to check",

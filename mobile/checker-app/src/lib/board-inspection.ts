@@ -138,3 +138,11 @@ export function findRoomDay(board: Pick<Board, 'floors'> | undefined, roomDayId:
   }
   return null;
 }
+
+/** Whole minutes from Start to Finish; twin of worker-app's room-board-order.ts. */
+export function cleaningMinutes(room: { cleaning_started_at: string | null; cleaning_finished_at: string | null }): number | null {
+  if (!room.cleaning_started_at || !room.cleaning_finished_at) return null;
+  const ms = Date.parse(room.cleaning_finished_at) - Date.parse(room.cleaning_started_at);
+  if (!Number.isFinite(ms) || ms < 0) return null;
+  return Math.max(1, Math.round(ms / 60000));
+}

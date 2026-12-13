@@ -1435,7 +1435,9 @@
     "sentBack": "Un contrôleur a renvoyé cette chambre. Refaites-la via votre tâche de reprise.",
     "openRework": "Ouvrir mes tâches de reprise",
     "checkInFirst": "Pointez votre arrivée pour voir les chambres.",
-    "goHome": "Aller à mon service"
+    "goHome": "Aller à mon service",
+    "minutesShort": "{{minutes}} min",
+    "tookMinutes": "Durée : {{minutes}} min"
   },
   "roomCheck": {
     "title": "Chambres à contrôler",

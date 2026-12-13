@@ -10,7 +10,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Card, SectionHeader } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { orderBoard } from '@/lib/room-board-order';
+import { cleaningMinutes, orderBoard } from '@/lib/room-board-order';
 import { statusTone, type TileTone } from '@/lib/room-board-style';
 import type { Board, BoardRoom } from '@/types/api';
 
@@ -62,6 +62,7 @@ export function RoomBoard({ board, onRefresh }: { board: Board; onRefresh: () =>
     const fill = fills[statusTone(r.cleaning_status)];
     const status = statusText(r, t);
     const occupancy = occupancyText(r, t);
+    const minutes = cleaningMinutes(r);
     return (
       <Pressable
         key={r.room_id}
@@ -90,6 +91,11 @@ export function RoomBoard({ board, onRefresh }: { board: Board; onRefresh: () =>
         ) : r.cleaned_by && r.cleaning_status === 'IN_PROGRESS' ? (
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
             {r.cleaned_by.name}
+          </ThemedText>
+        ) : null}
+        {minutes !== null ? (
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+            ⏱ {t('roomBoard.minutesShort', { minutes })}
           </ThemedText>
         ) : null}
       </Pressable>

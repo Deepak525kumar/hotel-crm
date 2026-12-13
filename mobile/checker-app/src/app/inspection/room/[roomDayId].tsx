@@ -5,17 +5,17 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import { BackLink } from '@/components/BackLink';
-import { InspectionPhotos } from '@/components/InspectionPhotos';
+import { PhotoPickerRow } from '@/components/PhotoPickerRow';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button, Card, SectionHeader } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
+import { Radius, Spacing } from '@/constants/theme';
 import { useInspectionBoard } from '@/hooks/use-inspection-board';
 import { usePhotoPicker } from '@/hooks/usePhotoPicker';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { translateApiError } from '@/lib/api-error-i18n';
-import { boardInspectionProblem, findRoomDay, scoreVerdict, tickScore, type Ticks } from '@/lib/board-inspection';
+import { boardInspectionProblem, cleaningMinutes, findRoomDay, scoreVerdict, tickScore, type Ticks } from '@/lib/board-inspection';
 import { calendarTimeOf } from '@/lib/calendar-dates';
 import { INSPECTION_CHECKLIST_ITEMS, checklistItemLabelKey } from '@/lib/inspection-checklist';
 import type { InspectionOutcome } from '@/lib/inspection-outcome';
@@ -149,6 +149,7 @@ export default function RoomCheckScreen() {
             {time
               ? t('roomBoard.cleanedAt', { defaultValue: 'Cleaned by {{name}} at {{time}}', name: who, time })
               : who}
+            {cleaningMinutes(room) !== null ? ` · ⏱ ${t('roomBoard.minutesShort', { minutes: cleaningMinutes(room) })}` : ''}
           </ThemedText>
 
           <SectionHeader title={t('quality.checklistTitle')} />
@@ -184,14 +185,20 @@ export default function RoomCheckScreen() {
               );
             })}
           </Card>
-          <ThemedText type="smallBold" accessibilityLiveRegion="polite">
-            {t('roomCheck.liveScore', { defaultValue: 'Score {{score}} of 100', score })}
-            {' · '}
-            {t(`quality.outcome${verdict}`)}
-          </ThemedText>
+          <View
+            style={[styles.scoreBar, { backgroundColor: verdict === 'PASSED' ? theme.successSubtle : theme.warningSubtle }]}
+            accessibilityLiveRegion="polite"
+          >
+            <ThemedText type="subtitle">{score}</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {t('roomCheck.liveScore', { defaultValue: 'Score {{score}} of 100', score })} · {t(`quality.outcome${verdict}`)}
+            </ThemedText>
+          </View>
 
           <SectionHeader title={t('quality.photoEvidence')} />
-          <InspectionPhotos picker={picker} />
+          <Card>
+            <PhotoPickerRow picker={picker} />
+          </Card>
 
           <SectionHeader title={t('roomCheck.notesLabel', 'Comment (needed to send back)')} />
           <Card>
@@ -261,4 +268,5 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
   submit: { marginTop: Spacing.two },
+  scoreBar: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, borderRadius: Radius.md, padding: Spacing.three },
 });

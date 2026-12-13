@@ -92,6 +92,11 @@ export interface BoardRoomDto {
   room_log_id: string | null;
   mine: boolean;
   note: string | null;
+  // The caller's own open rework task for this room, when a checker sent it
+  // back to them. Lets the worker app show the rework inside the room screen
+  // instead of routing room -> Schedule -> shift -> rework (owner,
+  // 2026-12-14). Null for everyone else, and once the rework is submitted.
+  rework_assignment_id: string | null;
 }
 
 export interface BoardDto {

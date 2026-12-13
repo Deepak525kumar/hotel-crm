@@ -93,3 +93,17 @@ export function findRoom(board: Pick<Board, 'floors'> | undefined, roomId: strin
   }
   return null;
 }
+
+/**
+ * Whole minutes from Start to Finish, or null when either end is missing (a
+ * room typed in the old flow has no start). Owner, 2026-12-14: "record and
+ * show the time taken by the worker to complete the room". The server
+ * already records both ends on the room's day row, so this needs no new
+ * field. Never below 1: a room finished within the minute still took time.
+ */
+export function cleaningMinutes(room: { cleaning_started_at: string | null; cleaning_finished_at: string | null }): number | null {
+  if (!room.cleaning_started_at || !room.cleaning_finished_at) return null;
+  const ms = Date.parse(room.cleaning_finished_at) - Date.parse(room.cleaning_started_at);
+  if (!Number.isFinite(ms) || ms < 0) return null;
+  return Math.max(1, Math.round(ms / 60000));
+}

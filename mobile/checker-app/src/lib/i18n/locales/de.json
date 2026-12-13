@@ -1435,7 +1435,9 @@
     "sentBack": "Eine Kontrolle hat dieses Zimmer zurückgeschickt. Bitte über deine Nacharbeitsaufgabe erneut reinigen.",
     "openRework": "Meine Nacharbeiten öffnen",
     "checkInFirst": "Checke in deine Schicht ein, um die Zimmer zu sehen.",
-    "goHome": "Zu meiner Schicht"
+    "goHome": "Zu meiner Schicht",
+    "minutesShort": "{{minutes}} Min.",
+    "tookMinutes": "Dauer: {{minutes}} Min."
   },
   "roomCheck": {
     "title": "Zu kontrollierende Zimmer",

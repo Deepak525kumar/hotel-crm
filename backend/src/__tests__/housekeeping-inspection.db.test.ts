@@ -183,7 +183,14 @@ describe('checker inspections on the room board (real database)', () => {
 
     const reworkId = res.rework_assignment!.id;
     expect((await p.workerAssignment.findUniqueOrThrow({ where: { id: reworkId } })).worker_id).toBe(mira.userId);
+    // Owner 2026-12-14: the room screen shows the rework itself, so the board
+    // names the cleaner's own open rework task -- and nobody else's.
+    const roomOn = async (who: typeof mira) =>
+      (await hk.board(who, {})).floors.flatMap((f) => f.rooms).find((r) => r.number === '102');
+    expect((await roomOn(mira))?.rework_assignment_id).toBe(reworkId);
+    expect((await roomOn(jonas))?.rework_assignment_id).toBeNull();
     await qs.completeRework(reworkId, [photo], mira);
+    expect((await roomOn(mira))?.rework_assignment_id).toBeNull();
     row = (await rowOf('102'))!;
     expect(row.cleaning_status).toBe('INSPECTION');
     expect(row.cleaning_finished_at).not.toBeNull();

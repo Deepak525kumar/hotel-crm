@@ -10,7 +10,7 @@ import { ThemedView } from '@/components/themed-view';
 import { SectionHeader } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { isBoardCheckable, orderInspectionBoard } from '@/lib/board-inspection';
+import { cleaningMinutes, isBoardCheckable, orderInspectionBoard } from '@/lib/board-inspection';
 import { calendarTimeOf } from '@/lib/calendar-dates';
 import type { Board, BoardRoom } from '@/types/api';
 
@@ -67,6 +67,7 @@ export function InspectionBoard({ board, onRefresh }: { board: Board; onRefresh:
         {time ? (
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
             {time}
+            {cleaningMinutes(r) !== null ? ` · ⏱ ${t('roomBoard.minutesShort', { minutes: cleaningMinutes(r) })}` : ''}
           </ThemedText>
         ) : null}
       </Pressable>

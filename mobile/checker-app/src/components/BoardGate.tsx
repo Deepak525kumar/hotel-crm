@@ -35,7 +35,7 @@ export function BoardGate({ mode, onRetry }: { mode: 'loading' | 'failed' | 'che
   return (
     <ThemedView style={styles.center}>
       <ThemedText style={styles.msg}>{t('roomBoard.checkInFirst')}</ThemedText>
-      <Button label={t('roomBoard.goHome')} onPress={() => router.replace('/')} />
+      <Button label={t('roomBoard.goHome')} onPress={() => router.navigate('/(app)/shifts')} />
     </ThemedView>
   );
 }
