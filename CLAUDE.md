@@ -123,6 +123,18 @@ These are standing instructions from the repository owner, not preferences:
   `backend/scripts/chatbot-routing-check.ts` twice and add the phrasing that
   failed as a case.
 
+- **Every change ships with tests for what it fixes or adds** (owner,
+  2026-12-14). Each bug found gets a test that fails without the fix: the
+  symptom as reported, at the layer where it happened (a DB test for a
+  server rule, a component test for a screen). Each new feature gets tests
+  for its rules and its refusals, not only the happy path. When a feature is
+  retired, delete the tests that cover **only** that feature in the same
+  commit, and keep any test that also guards something still in use. A test
+  kept alive for a removed feature is noise. A test removed with the feature
+  but still guarding something live is a hole. Example: "rework could be
+  finished without checking in" got a real-DB refusal test in
+  `housekeeping-inspection.db.test.ts` alongside the server guard.
+
 ## Things that are true and non-obvious
 
 - **Authorization is re-derived server-side, never accepted as input.** This
