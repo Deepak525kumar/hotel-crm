@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import useSWR from 'swr';
 
 import {
-  Badge,
+  BottomSheet,
   Button,
   Card,
   EmptyState,
   Input,
   MaxContentWidth,
+  Radius,
   ScreenHeader,
   SelectSheet,
   SkeletonList,
@@ -19,29 +20,20 @@ import {
   ThemedView,
   api,
   translateApiError,
+  useTheme,
   useToast,
-  type BadgeTone,
   type BoardRoom,
-  type RoomCleaningStatus,
   type RoomOccupancy,
 } from '@hotel-crm/mobile-shared';
 
 import { BackLink } from '@/components/BackLink';
+import { LAUNCHER_CLEARANCE } from '@/components/ChatLauncher';
+import { boardTotals, cleaningMinutes, tileTone, type TileTone } from '@/lib/manager-board';
 import { parseRoomList } from '@/lib/room-list';
 import { todayInBerlin } from '@/lib/today';
 
 const OCCUPANCIES: RoomOccupancy[] = ['DEPARTURE', 'STAYOVER', 'DEPARTURE_ARRIVAL', 'ARRIVAL', 'OCCUPIED', 'VACANT'];
 
-const STATUS_TONE: Record<RoomCleaningStatus, BadgeTone> = {
-  UNCLEAN: 'warning',
-  IN_PROGRESS: 'primary',
-  INSPECTION: 'primary',
-  CLEAN: 'success',
-  DND: 'neutral',
-  OUT_OF_ORDER: 'danger',
-  OUT_OF_SERVICE: 'danger',
-  NO_SERVICE: 'neutral',
-};
 
 // The server's windows (housekeeping service): board reads 400 days back and
 // 60 ahead; occupancy writes only 7 back. Stepping past them used to replace
@@ -77,6 +69,9 @@ export default function Housekeeping() {
   const [edits, setEdits] = useState<Record<string, RoomOccupancy>>({});
   const [saving, setSaving] = useState(false);
   const [paste, setPaste] = useState('');
+  const [openRoom, setOpenRoom] = useState<BoardRoom | null>(null);
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
 
   const { data: latest, error, isLoading, mutate } = useSWR(
     ['housekeeping/board', hotelId, day],
@@ -142,6 +137,63 @@ export default function Housekeeping() {
   };
 
   const occupancyOf = (r: BoardRoom) => edits[r.room_id] ?? r.occupancy;
+  const totals = boardTotals(data?.floors ?? []);
+  const fills: Record<TileTone, { bg: string; fg: string; border: string }> = {
+    danger: { bg: theme.dangerSubtle, fg: theme.danger, border: theme.danger },
+    warning: { bg: theme.warningSubtle, fg: theme.warning, border: theme.warning },
+    primary: { bg: theme.primarySubtle, fg: theme.primary, border: theme.primary },
+    success: { bg: theme.successSubtle, fg: theme.success, border: theme.success },
+    neutral: { bg: theme.backgroundSelected, fg: theme.textSecondary, border: theme.border },
+    unknown: { bg: theme.backgroundElement, fg: theme.textSecondary, border: theme.border },
+  };
+  const statusLabel = (r: BoardRoom) =>
+    r.cleaning_status ? t(`housekeeping.status.${r.cleaning_status}`) : t('housekeeping.notSet');
+  const occupancyLabel = (r: BoardRoom) => {
+    const o = occupancyOf(r);
+    return o ? t(`housekeeping.occupancy.${o}`) : t('housekeeping.notSet');
+  };
+
+  // Same tile as the worker and checker boards: number, status colour,
+  // occupancy, who cleaned it and how long it took. A dot marks an unsaved
+  // occupancy change. Tapping opens the room sheet.
+  const tile = (r: BoardRoom) => {
+    const fill = fills[tileTone(r.cleaning_status)];
+    const minutes = cleaningMinutes(r);
+    const changedHere = edits[r.room_id] !== undefined;
+    return (
+      <Pressable
+        key={r.room_id}
+        testID={`room-tile-${r.number}`}
+        onPress={() => setOpenRoom(r)}
+        accessibilityRole="button"
+        accessibilityLabel={`${r.number}, ${statusLabel(r)}, ${occupancyLabel(r)}`}
+        style={({ pressed }) => [styles.tile, { backgroundColor: fill.bg, borderColor: fill.border, opacity: pressed ? 0.7 : 1 }]}
+      >
+        <View style={styles.tileTop}>
+          <ThemedText type="smallBold" style={styles.tileNumber} numberOfLines={1}>
+            {r.number}
+          </ThemedText>
+          {changedHere ? <View style={[styles.changedDot, { backgroundColor: theme.primary }]} /> : null}
+        </View>
+        <ThemedText type="small" style={{ color: fill.fg }} numberOfLines={1}>
+          {statusLabel(r)}
+        </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+          {occupancyLabel(r)}
+        </ThemedText>
+        {r.cleaned_by ? (
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+            {r.cleaned_by.name}
+          </ThemedText>
+        ) : null}
+        {minutes !== null ? (
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+            ⏱ {t('roomBoard.minutesShort', { defaultValue: '{{minutes}} min', minutes })}
+          </ThemedText>
+        ) : null}
+      </Pressable>
+    );
+  };
 
   return (
     <ThemedView style={styles.root}>
@@ -227,18 +279,41 @@ export default function Housekeeping() {
             </Card>
           ) : (
             <>
+              {/* Whole-hotel summary, as chips in the board's own colours. */}
+              <View style={styles.chips}>
+                {(
+                  [
+                    ['danger', 'UNCLEAN', totals.unclean],
+                    ['warning', 'IN_PROGRESS', totals.inProgress],
+                    ['primary', 'INSPECTION', totals.inspection],
+                    ['success', 'CLEAN', totals.clean],
+                  ] as const
+                ).map(([tone, status, n]) => (
+                  <View key={status} style={[styles.chip, { backgroundColor: fills[tone].bg, borderColor: fills[tone].border }]}>
+                    <ThemedText type="smallBold" style={{ color: fills[tone].fg }}>
+                      {n}
+                    </ThemedText>
+                    <ThemedText type="small" style={{ color: fills[tone].fg }}>
+                      {t(`housekeeping.status.${status}`)}
+                    </ThemedText>
+                  </View>
+                ))}
+              </View>
+
               {data.floors.map((floor) => (
-                <Card key={floor.id} style={styles.floor}>
-                  <ThemedText type="smallBold">{floor.name}</ThemedText>
-                  <ThemedText themeColor="textSecondary">
-                    {t('housekeeping.floorCounts', {
-                      dep: floor.counts.departures,
-                      stay: floor.counts.stayovers,
-                      arr: floor.counts.arrivals,
-                      unclean: floor.counts.unclean,
-                      insp: floor.counts.inspection,
-                    })}
-                  </ThemedText>
+                <View key={floor.id} style={styles.floor}>
+                  <View style={styles.floorHead}>
+                    <ThemedText type="smallBold">{floor.name}</ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {t('housekeeping.floorCounts', {
+                        dep: floor.counts.departures,
+                        stay: floor.counts.stayovers,
+                        arr: floor.counts.arrivals,
+                        unclean: floor.counts.unclean,
+                        insp: floor.counts.inspection,
+                      })}
+                    </ThemedText>
+                  </View>
                   <SelectSheet
                     label={t('housekeeping.setFloor', { floor: floor.name })}
                     disabled={!editable}
@@ -249,41 +324,58 @@ export default function Housekeeping() {
                       setEdits((prev) => ({ ...prev, ...Object.fromEntries(floor.rooms.map((r) => [r.room_id, o])) }))
                     }
                   />
-                  {floor.rooms.map((room) => (
-                    <View key={room.room_id} style={styles.roomRow}>
-                      <View style={styles.roomHead}>
-                        <ThemedText type="smallBold">{room.number}</ThemedText>
-                        <Badge
-                          label={
-                            room.cleaning_status
-                              ? t(`housekeeping.status.${room.cleaning_status}`)
-                              : t('housekeeping.notSet')
-                          }
-                          tone={room.cleaning_status ? STATUS_TONE[room.cleaning_status] : 'neutral'}
-                        />
-                        {room.cleaned_by ? (
-                          <ThemedText themeColor="textSecondary" numberOfLines={1} style={styles.cleaner}>
-                            {room.cleaned_by.name}
-                          </ThemedText>
-                        ) : null}
-                      </View>
-                      <SelectSheet
-                        label={t('housekeeping.occupancyFor', { room: room.number })}
-                        value={occupancyOf(room)}
-                        disabled={!editable}
-                        placeholder={t('housekeeping.notSet')}
-                        options={occupancyOptions}
-                        onChange={(o) => setEdits((prev) => ({ ...prev, [room.room_id]: o }))}
-                      />
-                    </View>
-                  ))}
-                </Card>
+                  <View style={styles.grid}>{floor.rooms.map(tile)}</View>
+                </View>
               ))}
             </>
           )}
         </ScrollView>
+        <BottomSheet
+          visible={openRoom !== null}
+          onClose={() => setOpenRoom(null)}
+          title={openRoom ? t('roomBoard.roomTitle', { defaultValue: 'Room {{room}}', room: openRoom.number }) : undefined}
+        >
+          {openRoom ? (
+            <View style={styles.sheet}>
+              <ThemedText type="small" themeColor="textSecondary">
+                {statusLabel(openRoom)}
+                {openRoom.cleaned_by ? ` · ${openRoom.cleaned_by.name}` : ''}
+                {cleaningMinutes(openRoom) !== null
+                  ? ` · ⏱ ${t('roomBoard.minutesShort', { defaultValue: '{{minutes}} min', minutes: cleaningMinutes(openRoom) })}`
+                  : ''}
+              </ThemedText>
+              <ThemedText type="smallBold">{t('housekeeping.occupancyFor', { room: openRoom.number })}</ThemedText>
+              <View style={styles.options}>
+                {OCCUPANCIES.map((o) => {
+                  const on = occupancyOf(openRoom) === o;
+                  return (
+                    <Pressable
+                      key={o}
+                      disabled={!editable}
+                      onPress={() => {
+                        setEdits((prev) => ({ ...prev, [openRoom.room_id]: o }));
+                        setOpenRoom(null);
+                      }}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: on, disabled: !editable }}
+                      style={[
+                        styles.option,
+                        { borderColor: on ? theme.primary : theme.border, backgroundColor: on ? theme.primarySubtle : theme.backgroundElement },
+                        !editable && styles.disabled,
+                      ]}
+                    >
+                      <ThemedText type="small" style={on ? { color: theme.primary, fontWeight: '600' } : undefined}>
+                        {t(`housekeeping.occupancy.${o}`)}
+                      </ThemedText>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          ) : null}
+        </BottomSheet>
         {changed > 0 && editable ? (
-          <View style={styles.footer}>
+          <View style={[styles.footer, { paddingBottom: LAUNCHER_CLEARANCE + insets.bottom }]}>
             <Button label={t('housekeeping.discard')} variant="ghost" onPress={() => setEdits({})} />
             <Button
               label={t('housekeeping.saveOccupancy', { count: changed })}
@@ -306,13 +398,24 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     width: '100%',
     alignSelf: 'center',
-    paddingBottom: Spacing.six * 2,
+    // The last row of tiles must scroll clear of the Save bar and Orla.
+    paddingBottom: LAUNCHER_CLEARANCE + Spacing.six * 2,
   },
   dayRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
   floor: { gap: Spacing.two },
-  roomRow: { gap: Spacing.one },
-  roomHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  cleaner: { flexShrink: 1 },
+  floorHead: { gap: 2 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one, borderWidth: 1, borderRadius: Radius.full, paddingHorizontal: Spacing.three, paddingVertical: Spacing.one },
+  // Same geometry as the worker/checker tiles: a wrapping grid, >= 44pt.
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  tile: { width: 96, minHeight: 80, borderWidth: 2, borderRadius: Radius.md, padding: Spacing.two, gap: 2 },
+  tileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  tileNumber: { fontSize: 18 },
+  changedDot: { width: 8, height: 8, borderRadius: 4 },
+  sheet: { gap: Spacing.three },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  option: { borderWidth: 1.5, borderRadius: Radius.full, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
+  disabled: { opacity: 0.5 },
   paste: { minHeight: 120, textAlignVertical: 'top' },
   footer: {
     flexDirection: 'row',

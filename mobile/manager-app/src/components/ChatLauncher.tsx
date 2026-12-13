@@ -36,6 +36,15 @@ export function hiddenOn(segments: readonly string[]): boolean {
 // React Navigation's default bottom tab bar height before the safe-area inset.
 const TAB_BAR_HEIGHT = 56;
 
+/**
+ * Space a screen's own bottom bar must leave free for this button, off the
+ * tab screens: its offset (Spacing.five) + its pill height (~56) + a gap.
+ * Owner report 2026-12-14: Orla covered the Save/Discard bar on the room
+ * board. Screens with a fixed bottom bar add this as bottom padding (plus
+ * the safe-area inset) so their buttons sit above the pill.
+ */
+export const LAUNCHER_CLEARANCE = Spacing.five + 56 + Spacing.two;
+
 export function ChatLauncher() {
   const theme = useTheme();
   const { t } = useTranslation();
