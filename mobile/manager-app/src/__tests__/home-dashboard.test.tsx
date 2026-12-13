@@ -114,7 +114,10 @@ describe('Home bands', () => {
     await renderAs(userAs('MANAGER'));
     expect(await screen.findByText('Ana Petrova')).toBeTruthy();
     expect(screen.getByText('Ben Ode')).toBeTruthy();
-    // Single hotel tomorrow starts open: names only.
+    // Tomorrow starts closed (owner report 2026-12-14: the open cards filled
+    // Home); opening it shows names only.
+    expect(screen.queryByText('Cem Yilmaz')).toBeNull();
+    await fireEvent.press(screen.getAllByLabelText('Adlon').at(-1)!);
     expect(screen.getByText('Cem Yilmaz')).toBeTruthy();
   });
 

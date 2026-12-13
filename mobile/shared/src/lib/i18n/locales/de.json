@@ -93,7 +93,9 @@
     "filtersHint": "Öffnet die Filteroptionen für diese Liste",
     "reset": "Zurücksetzen",
     "share": "Teilen",
-    "lastNDays": "Letzte {{count}} Tage"
+    "lastNDays": "Letzte {{count}} Tage",
+    "showAllCount": "Alle anzeigen ({{count}})",
+    "showLess": "Weniger anzeigen"
   },
   "fields": {
     "name": "Name",

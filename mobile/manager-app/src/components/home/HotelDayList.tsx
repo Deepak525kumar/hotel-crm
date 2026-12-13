@@ -120,6 +120,17 @@ function PersonRow({
   );
 }
 
+/** Rows an open hotel card shows before "Show all". */
+export const PREVIEW_ROWS = 4;
+
+/** Attention first: absent, then overdue, then late, then everyone else. */
+function rank(p: DayPerson): number {
+  if (p.state === 'absent') return 0;
+  if (p.overdue) return 1;
+  if (p.late) return 2;
+  return 3;
+}
+
 function HotelSection({
   h,
   live,
@@ -135,6 +146,13 @@ function HotelSection({
   // Initial state only: a hotel that becomes a problem while open stays open,
   // and one the manager closed is not reopened under their thumb by a poll.
   const [open, setOpen] = useState(startOpen);
+  const [all, setAll] = useState(false);
+  // Owner report 2026-12-14: with a full roster the open cards listed every
+  // name and filled the whole Home screen, pushing everything below out of
+  // reach. People who need the manager (absent, not yet in, late) come
+  // first; the rest fold behind "Show all".
+  const sorted = live ? [...h.people].sort((a, b) => rank(a) - rank(b)) : h.people;
+  const shown = all ? sorted : sorted.slice(0, PREVIEW_ROWS);
   return (
     <Card>
       <Pressable
@@ -164,10 +182,17 @@ function HotelSection({
         </View>
       </Pressable>
       {open
-        ? h.people.map((p) => (
+        ? shown.map((p) => (
             <PersonRow key={p.assignmentId} p={p} hotelId={h.hotelId} live={live} actions={actions} />
           ))
         : null}
+      {open && sorted.length > PREVIEW_ROWS ? (
+        <Button
+          variant="ghost"
+          label={all ? t('common.showLess') : t('common.showAllCount', { count: sorted.length })}
+          onPress={() => setAll((v) => !v)}
+        />
+      ) : null}
     </Card>
   );
 }
@@ -195,7 +220,7 @@ export function HotelDayList({
           key={h.hotelId}
           h={h}
           live={live}
-          startOpen={(live && needsAttention(h)) || days.length === 1}
+          startOpen={live && (needsAttention(h) || days.length === 1)}
           actions={actions}
         />
       ))}

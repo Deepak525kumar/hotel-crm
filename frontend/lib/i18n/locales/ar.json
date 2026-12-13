@@ -94,7 +94,9 @@
     "filtersHint": "يفتح خيارات التصفية لهذه القائمة",
     "reset": "إعادة تعيين",
     "share": "مشاركة",
-    "lastNDays": "آخر {{count}} يومًا"
+    "lastNDays": "آخر {{count}} يومًا",
+    "showAllCount": "عرض الكل ({{count}})",
+    "showLess": "عرض أقل"
   },
   "fields": {
     "name": "الاسم",

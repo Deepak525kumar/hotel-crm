@@ -94,7 +94,9 @@
     "filtersHint": "اس فہرست کے فلٹر اختیارات کھولتا ہے",
     "reset": "ری سیٹ",
     "share": "شیئر کریں",
-    "lastNDays": "پچھلے {{count}} دن"
+    "lastNDays": "پچھلے {{count}} دن",
+    "showAllCount": "سب دکھائیں ({{count}})",
+    "showLess": "کم دکھائیں"
   },
   "fields": {
     "name": "نام",
