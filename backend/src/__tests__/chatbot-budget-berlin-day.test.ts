@@ -83,7 +83,7 @@ describe('the messages a capped or incomplete turn produces', () => {
   it('names what a write still needs, in the confirmation screen\'s own words', () => {
     const text = renderIncompleteRequest('assignments.cancel_shift', ['day', 'day']);
     expect(text).toBe(
-      'I understood that you want to cancel a shift, but I still need: day. Dates can be written like "16 September" or "tomorrow".'
+      'I understood that you want to cancel shifts, but I still need: day. Dates can be written like "16 September" or "tomorrow".'
     );
   });
 });

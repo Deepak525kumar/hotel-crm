@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { AssignmentStatus } from '@prisma/client';
+import { AssignmentStatus, UserRole } from '@prisma/client';
+import { getPrisma } from '../../../../lib/db.js';
 import { isoDate } from '../schema-primitives.js';
 import { assignmentService } from '../../../assignments/service.js';
 import { roomService } from '../../../rooms/service.js';
@@ -130,17 +131,59 @@ async function findShift(
 
 const isRefusal = (value: FoundShift | { refused: unknown }): value is { refused: unknown } =>
   'refused' in value;
-
 /* ------------------------------------------------------------------ *
  * assignments.cancel_shift
  * ------------------------------------------------------------------ */
 
-const CancelShiftArgs = z
+/**
+ * ONE TOOL FOR EVERY CANCELLATION -- one person, several, or everyone on a day.
+ *
+ * Extended 2026-12-14 after a demo conversation in which a manager asked, in
+ * turn, "cancel their shifts", "the ones assigned on 13 dec" and "delete all
+ * shifts on 14 dec". The tool took exactly one worker_name, so nothing in the
+ * registry fitted a request about three people or a whole day; the model
+ * answered in text, never reached a confirmation, and the manager was asked
+ * for "the worker's name and the date" four times.
+ *
+ * The owner chose to EXTEND this tool rather than add a second one beside it
+ * (2026-12-14): two tools that both "cancel shifts" is the overlap that makes
+ * the model pick the wrong one, or neither, and a person thinks of it as one
+ * action whose only variable is who is selected. See the tool-design rule in
+ * the repository CLAUDE.md, written the same day.
+ *
+ * WHO IS CANCELLED IS DECIDED IN CODE, in `prepare`, never by the model: the
+ * names on the confirmation are the shifts that get cancelled, because the
+ * confirmed call is read back from session_state (registry.ts, `prepare`).
+ * `invoke` then re-finds every one of them and repeats every check, since the
+ * rota can change while the confirmation sits on screen.
+ */
+
+/** A slip of the thumb must not be able to empty a whole group's day. */
+const MAX_CANCEL = 30;
+
+const CancelEntry = z
   .object({
     worker_name: z.string().trim().min(2).max(80),
+    hotel_name: z.string().trim().min(2).max(120),
+  })
+  .strict();
+
+const CancelShiftArgs = z
+  .object({
+    /** One person -- the original form, still the common one. */
+    worker_name: z.string().trim().min(2).max(80).optional(),
+    /** Several named people. Neither name field given means everyone that day. */
+    worker_names: z.array(z.string().trim().min(2).max(80)).min(1).max(MAX_CANCEL).optional(),
     day: isoDate,
     hotel_name: z.string().trim().min(2).max(120).optional(),
+    /** Narrows "everyone" to workers or checkers. */
+    staff_type: z.enum(['worker', 'checker']).optional(),
     reason: z.string().trim().min(1).max(500).optional(),
+    /**
+     * Filled by `prepare` from the rota, never taken from the model: whatever
+     * the model sends here is overwritten before the confirmation is shown.
+     */
+    cancel_these: z.array(CancelEntry).min(1).max(MAX_CANCEL).optional(),
   })
   .strict();
 
@@ -166,67 +209,258 @@ function whyNotCancellable(shift: FoundShift) {
   return refuse('ALREADY_DONE', `${shift.worker}'s shift on ${shift.day} is already cancelled.`);
 }
 
+const refusalMessage = (value: unknown): string =>
+  asRefusal(value)?.message ?? 'it could not be cancelled.';
+
+/** The names the person gave, or none when they meant everyone. */
+function namedPeople(args: CancelShiftArgs): string[] {
+  const names = [...(args.worker_names ?? []), ...(args.worker_name ? [args.worker_name] : [])];
+  return [...new Map(names.map((n) => [n.toLowerCase(), n])).values()];
+}
+
+/**
+ * Every live shift on one day in the caller's own scope, through the owning
+ * module's scoped list -- the same read the calendar makes.
+ */
+async function liveShiftsOn(
+  day: string,
+  actor: ActorContext,
+  hotelId: string | undefined,
+  staffType: 'worker' | 'checker' | undefined
+): Promise<Array<{ worker: string; hotel: string }>> {
+  const { data } = await assignmentService.list(
+    { ...(hotelId ? { hotel_id: hotelId } : {}), from: day, to: day, page: 1, per_page: 100 } as never,
+    toServiceActor(actor)
+  );
+  const rows = ((data ?? []) as Array<{
+    status: string;
+    worker_id: string;
+    worker_name?: string | null;
+    day?: string | null;
+    hotel?: { name?: string } | null;
+  }>).filter(
+    (row) =>
+      (row.status === AssignmentStatus.CONFIRMED || row.status === AssignmentStatus.IN_PROGRESS) &&
+      (!row.day || row.day.slice(0, 10) === day) &&
+      row.worker_name &&
+      row.hotel?.name
+  );
+
+  let kept = rows;
+  if (staffType) {
+    const roles = await getPrisma().user.findMany({
+      where: { id: { in: [...new Set(rows.map((r) => r.worker_id))] } },
+      select: { id: true, role: true },
+    });
+    const want = staffType === 'checker' ? UserRole.CHECKER : UserRole.WORKER;
+    const ok = new Set(roles.filter((u) => u.role === want).map((u) => u.id));
+    kept = rows.filter((r) => ok.has(r.worker_id));
+  }
+  return kept
+    .map((r) => ({ worker: r.worker_name as string, hotel: (r.hotel as { name: string }).name }))
+    .sort((a, b) => a.hotel.localeCompare(b.hotel) || a.worker.localeCompare(b.worker));
+}
+
+/**
+ * Decide the exact shifts to cancel, before anything is shown. Read-only.
+ * Returns the confirmed arguments, or a refusal that says why nothing fits.
+ */
+async function chooseShifts(
+  args: CancelShiftArgs,
+  actor: ActorContext
+): Promise<{ args: CancelShiftArgs } | { refused: unknown; options?: string[] }> {
+  if (args.day < todayIso()) {
+    return refuse(
+      'ALREADY_DONE',
+      `${args.day} has already passed, so shifts that day cannot be cancelled. ` +
+        'If someone did not come, record them as absent instead.'
+    );
+  }
+
+  const names = namedPeople(args);
+  let entries: Array<{ worker: string; hotel: string }>;
+  const notes: string[] = [];
+
+  if (names.length > 0) {
+    entries = [];
+    for (const name of names) {
+      const found = await findShift({ worker_name: name, day: args.day, hotel_name: args.hotel_name }, actor);
+      if (isRefusal(found)) {
+        notes.push(refusalMessage(found));
+        continue;
+      }
+      const blocked = whyNotCancellable(found);
+      if (blocked) {
+        notes.push(refusalMessage(blocked));
+        continue;
+      }
+      entries.push({ worker: found.worker, hotel: found.hotel });
+    }
+    // One name and it cannot be cancelled: the refusal itself is the answer,
+    // with its own code, exactly as before the extension.
+    if (entries.length === 0 && names.length === 1) {
+      const only = await findShift({ worker_name: names[0]!, day: args.day, hotel_name: args.hotel_name }, actor);
+      if (isRefusal(only)) return only as { refused: unknown };
+      return whyNotCancellable(only) ?? refuse('NOT_FOUND', notes[0] ?? 'Nothing to cancel.');
+    }
+  } else {
+    const hotel = args.hotel_name ? await resolveHotelReference(args.hotel_name, actor) : null;
+    if (hotel && hotel.status !== 'RESOLVED') return refuseUnresolvedHotel(hotel);
+    entries = await liveShiftsOn(
+      args.day,
+      actor,
+      hotel && hotel.status === 'RESOLVED' ? hotel.hotelId : undefined,
+      args.staff_type
+    );
+  }
+
+  if (entries.length === 0) {
+    const who = args.staff_type ? `${args.staff_type}s'` : '';
+    return refuse(
+      'NOT_FOUND',
+      [`There are no ${who} shifts to cancel on ${args.day}${args.hotel_name ? ` at ${args.hotel_name}` : ''}.`, ...notes].join(' ')
+    );
+  }
+  if (entries.length > MAX_CANCEL) {
+    return refuse(
+      'NEEDS_INPUT',
+      `That is ${entries.length} shifts on ${args.day}; I cancel at most ${MAX_CANCEL} at once. ` +
+        'Name a hotel, or workers or checkers, to narrow it down.'
+    );
+  }
+
+  // Only what the person approves is listed: the selection collapses into
+  // the exact shifts, so the screen never shows "everyone" as a promise.
+  return {
+    args: {
+      day: args.day,
+      ...(args.reason ? { reason: args.reason } : {}),
+      cancel_these: entries.map((e) => ({ worker_name: e.worker, hotel_name: e.hotel })),
+    },
+  };
+}
+
+interface CancelOutcome {
+  day: string;
+  cancelled: Array<{ worker: string; hotel: string }>;
+  skipped: Array<{ worker: string; why: string }>;
+}
+
 export const cancelShift = registerTool<CancelShiftArgs>({
   name: 'assignments.cancel_shift',
   description:
-    "Cancels one of the manager's OWN staff members' (worker or checker) shifts on one day, so they are no longer " +
-    'expected there. Use when asked to cancel a shift or take someone off the calendar plan: "cancel ' +
-    'shift for Parveen Kumar 16 September", "take Anna off tomorrow", "Schicht von Tomasz am ' +
-    'Freitag stornieren". Give the worker\'s name and the day as YYYY-MM-DD, and the reason if ' +
-    'one was given. Returns who, which day and which hotel. To record that someone is sick or ' +
-    'on holiday use calendar.mark_worker_absence, which frees the day as well; to put the shift ' +
-    'on another day use assignments.move_shift.',
+    'Cancels shifts that are on the calendar plan, so those staff are no longer expected. ONE tool for every ' +
+    'cancellation: one person, several people, or everyone on a day. Always shows the exact shifts and asks ' +
+    'for confirmation before anything changes. Use when asked to cancel, delete, remove or call off shifts, ' +
+    'or to take people off the plan. Examples: ' +
+    '"cancel shift for Parveen Kumar 16 September" -> worker_name="Parveen Kumar", day; ' +
+    '"take Anna and Tomasz off tomorrow" -> worker_names=["Anna","Tomasz"], day; ' +
+    '"delete all shifts on 14 Dec" -> day only (no names = everyone that day); ' +
+    '"cancel the checkers at East on Friday" -> day, hotel_name="East", staff_type="checker"; ' +
+    '"cancel their shifts" after a list of people -> worker_names with those people; ' +
+    '"Schicht von Tomasz am Freitag stornieren" -> worker_name="Tomasz", day. ' +
+    'Day is YYYY-MM-DD; give the reason if one was said. Not for sickness or holiday -- that is ' +
+    'calendar.mark_worker_absence; to move a shift to another day use assignments.move_shift.',
   tier: 'HIGH_RISK_WRITE',
   confirm: true,
 
   interfaceRef:
-    'IF-ASG-UpdateAssignmentStatus (assignments/service.ts update(), status CANCELLED) + IF-ASG-ListAssignments',
+    'IF-ASG-UpdateAssignmentStatus (assignments/service.ts update(), status CANCELLED, once per shift) + IF-ASG-ListAssignments',
   approvalRef:
     APPROVED_2026_09_15_FIELD_REPORT +
-    " Registration note: cancels one in-scope worker's live shift on a named day; refuses past days and finished shifts.",
+    " Registration note: cancels in-scope live shifts on a named day; refuses past days and finished shifts." +
+    ' Extended by owner approval 2026-12-14 (conversation) to one person, several people or everyone on a' +
+    ` day, at most ${MAX_CANCEL} shifts, the exact list chosen in code and confirmed before any change.`,
 
   args: CancelShiftArgs,
   permission: 'staffing:write',
   scopeCheck: 'none',
 
+  confirmFooter: 'Nothing has been changed yet. Yes cancels every shift listed above; No keeps them all.',
+  afterDecline: 'Nothing was cancelled. Tell me which shifts to cancel instead, if any.',
+
+  prepare: chooseShifts,
+
   precheck: async (args, actor) => {
-    const shift = await findShift(args, actor);
+    // `prepare` already decided the list; a single name keeps its own check
+    // so a confirmation is never raised for a shift that does not exist.
+    if (args.cancel_these || !args.worker_name || args.worker_names) return null;
+    const shift = await findShift({ worker_name: args.worker_name, day: args.day, hotel_name: args.hotel_name }, actor);
     return isRefusal(shift) ? shift : whyNotCancellable(shift);
   },
 
   invoke: async (args, actor) => {
-    const shift = await findShift(args, actor);
-    if (isRefusal(shift)) return shift;
-    const blocked = whyNotCancellable(shift);
-    if (blocked) return blocked;
+    let targets = args.cancel_these;
+    if (!targets) {
+      // Reached only by a direct call that skipped `prepare` (tests, scripts).
+      const prepared = await chooseShifts(args, actor);
+      if ('refused' in prepared) return prepared;
+      targets = prepared.args.cancel_these ?? [];
+    }
 
-    // The FIVE-argument form. The sixth, `internalBypass`, skips a
-    // worker-role authorization branch and is never passed from a tool.
-    await assignmentService.update(
-      shift.assignmentId,
-      {
-        status: AssignmentStatus.CANCELLED,
-        cancellation_reason: args.reason ?? 'Cancelled by a manager through Orla',
-      } as never,
-      actor.userId,
-      actor.role,
-      actor.scope ?? null
-    );
+    const outcome: CancelOutcome = { day: args.day, cancelled: [], skipped: [] };
+    for (const target of targets) {
+      // Found again and checked again: the rota may have changed while the
+      // confirmation was on screen.
+      const shift = await findShift({ worker_name: target.worker_name, day: args.day, hotel_name: target.hotel_name }, actor);
+      if (isRefusal(shift)) {
+        outcome.skipped.push({ worker: target.worker_name, why: refusalMessage(shift) });
+        continue;
+      }
+      const blocked = whyNotCancellable(shift);
+      if (blocked) {
+        outcome.skipped.push({ worker: shift.worker, why: refusalMessage(blocked) });
+        continue;
+      }
+      // The FIVE-argument form. The sixth, `internalBypass`, skips a
+      // worker-role authorization branch and is never passed from a tool.
+      await assignmentService.update(
+        shift.assignmentId,
+        {
+          status: AssignmentStatus.CANCELLED,
+          cancellation_reason: args.reason ?? 'Cancelled by a manager through Orla',
+        } as never,
+        actor.userId,
+        actor.role,
+        actor.scope ?? null
+      );
+      outcome.cancelled.push({ worker: shift.worker, hotel: shift.hotel });
+    }
 
-    return { worker: shift.worker, day: shift.day, hotel: shift.hotel };
+    // One shift asked for and it could not be done: answer with the refusal
+    // itself, so its code reaches the model as before the extension.
+    if (targets.length === 1 && outcome.cancelled.length === 0) {
+      return refuse('ALREADY_DONE', outcome.skipped[0]?.why ?? 'Nothing was cancelled.');
+    }
+    return outcome;
   },
 
   compress: (raw: unknown): CompactResult => {
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
-    const r = raw as { worker?: string; day?: string; hotel?: string } | null;
-    if (!r) return { summary: 'Nothing was cancelled.', data: null };
+    const r = raw as CancelOutcome | null;
+    if (!r || !Array.isArray(r.cancelled)) return { summary: 'Nothing was cancelled.', data: null };
+
+    const skippedText = r.skipped.length
+      ? ` Not cancelled: ${r.skipped.map((s) => `${s.worker} (${s.why})`).join('; ')}`
+      : '';
+    if (r.cancelled.length === 1 && r.skipped.length === 0) {
+      const only = r.cancelled[0]!;
+      return {
+        summary: `Cancelled ${only.worker}'s shift at ${only.hotel} on ${r.day}. They are no longer expected that day.`,
+        data: { worker: only.worker, day: r.day, hotel: only.hotel },
+      };
+    }
+    const names = r.cancelled.map((c) => `${c.worker} (${c.hotel})`).join(', ');
     return {
-      summary: `Cancelled ${r.worker}'s shift at ${r.hotel} on ${r.day}. They are no longer expected that day.`,
-      data: { worker: r.worker, day: r.day, hotel: r.hotel },
+      summary:
+        (r.cancelled.length
+          ? `Cancelled ${r.cancelled.length} shift${r.cancelled.length === 1 ? '' : 's'} on ${r.day}: ${names}.`
+          : `Nothing was cancelled on ${r.day}.`) + skippedText,
+      data: { day: r.day, cancelled: r.cancelled.length, skipped: r.skipped.length },
     };
   },
-  maxResultTokens: 100,
+  maxResultTokens: 900,
 });
 
 /* ------------------------------------------------------------------ *

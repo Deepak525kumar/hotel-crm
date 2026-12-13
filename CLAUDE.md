@@ -96,6 +96,32 @@ These are standing instructions from the repository owner, not preferences:
 - `.env` on EC2 is an untracked production copy, edited by hand on the host. A
   config bug there cannot be fixed by a PR.
 - EC2 deploy and restart are pre-authorised; do not pause to confirm them.
+- **Improve an existing Orla tool before proposing a new one** (owner,
+  2026-12-14). When Orla gets something wrong, first check whether an
+  existing tool already covers the action and only needs a wider input, a
+  clearer description or better examples. Propose a new tool only when no
+  existing tool can be extended to give the expected result, and say why in
+  the proposal. Two tools that do the same action, such as "cancel one shift"
+  and "cancel a day", make the model pick the wrong one or neither. In the
+  2026-12-14 demo, "delete all shifts on 14 dec" got no confirmation because
+  `cancel_shift` took one name only. The fix was to extend it, not to add a
+  `cancel_day` beside it.
+- **Every Orla tool description says when to use it, and gives examples**
+  (owner, 2026-12-14). Write it so the model can choose correctly among all
+  the tools:
+  - what the tool does, in the words a manager or worker would use;
+  - "Use when…" with the verbs people actually say (cancel, delete, remove,
+    take off);
+  - real example sentences, each mapped to its arguments
+    (`"delete all shifts on 14 Dec" -> day only`), with at least one in
+    German;
+  - which nearby tool to use instead, and when.
+
+  `assignments.cancel_shift` in
+  `backend/src/modules/chatbot/tools/definitions/shift-changes.tools.ts` is
+  the model to copy. After any description change, run
+  `backend/scripts/chatbot-routing-check.ts` twice and add the phrasing that
+  failed as a case.
 
 ## Things that are true and non-obvious
 

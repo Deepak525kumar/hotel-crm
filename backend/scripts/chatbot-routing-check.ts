@@ -202,6 +202,15 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
     (t) => t === 'users.new_account_link' || t === null],
   ['manager', 'I want previous chats', 'S08 history', picks('chatbot.recent_conversations')],
   ['manager', 'cancel shift for parveen kumar 16 September', 'S07 cancel', picks('assignments.cancel_shift')],
+  // 2026-12-14 demo: a whole day, and several people, are the same tool.
+  // No names means everyone that day; the tool lists them before Yes.
+  ['manager', 'delete all shifts on 14 dec', 'S07 cancel whole day',
+    (t, a) => t === 'assignments.cancel_shift' && !a?.['worker_name'] && !a?.['worker_names']],
+  ['manager', 'cancel all checkers tomorrow', 'S07 cancel by staff type',
+    (t, a) => t === 'assignments.cancel_shift' && a?.['staff_type'] === 'checker'],
+  ['manager', 'take Anna and Tomasz off tomorrow', 'S07 cancel two named',
+    (t, a) => t === 'assignments.cancel_shift' && Array.isArray(a?.['worker_names']) && (a?.['worker_names'] as unknown[]).length === 2],
+  ['manager', 'alle Schichten am Freitag stornieren', 'S07 cancel whole day de', picks('assignments.cancel_shift')],
   ['manager', 'give me record data previews weeks how much work we did', 'S09 work summary',
     picks('reports.work_summary')],
   ['manager', '07.09.2026 data how much work', 'S09 day-first date',

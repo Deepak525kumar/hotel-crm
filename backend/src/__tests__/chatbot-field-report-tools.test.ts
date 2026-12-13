@@ -34,6 +34,8 @@ jest.mock('../modules/rooms/service.js', () => ({
 }));
 jest.mock('../modules/attendance/service.js', () => ({ attendanceService: { list: mockAttendanceList } }));
 jest.mock('../modules/chatbot/memory/transcript.js', () => ({ listRecentConversations: mockRecent }));
+const mockUserFindMany = jest.fn() as jest.MockedFunction<(...a: any[]) => any>;
+jest.mock('../lib/db.js', () => ({ getPrisma: () => ({ user: { findMany: mockUserFindMany } }) }));
 // A fixed "today", so the past-day rule is tested at a known moment.
 jest.mock('../modules/chatbot/tools/definitions/daily-operations.tools.js', () => ({
   todayIso: () => '2026-09-15',
@@ -173,6 +175,116 @@ describe('assignments.cancel_shift -- "cancel shift for parveen kumar 16 Septemb
     expect({ tier: cancelShift.tier, confirm: cancelShift.confirm }).toEqual({ tier: 'HIGH_RISK_WRITE', confirm: true });
     expect(actorHasPermission(worker(), cancelShift.permission!)).toBe(false);
     expect(actorHasPermission(manager(), cancelShift.permission!)).toBe(true);
+  });
+});
+
+/*
+ * The extension of 2026-12-14: one tool for one person, several, or everyone
+ * on a day. Reported from the demo: "delete all shifts on 14 dec" found no
+ * tool that fitted and never reached a confirmation.
+ */
+describe('assignments.cancel_shift -- several people, or everyone on a day', () => {
+  const dayRow = (id: string, status: string, workerId: string, name: string, hotel = 'Demo Lindenhof') =>
+    row(id, status, { worker_id: workerId, worker_name: name, hotel: { name: hotel } });
+
+  beforeEach(() => {
+    mockList.mockResolvedValue({
+      data: [
+        dayRow('a1', 'CONFIRMED', 'w1', 'Ada Beispiel'),
+        dayRow('a2', 'IN_PROGRESS', 'w2', 'Ben Muster'),
+        dayRow('a3', 'CONFIRMED', 'w3', 'Cleo Pruefer'),
+        dayRow('a4', 'COMPLETED', 'w4', 'Dora Fertig'),
+        dayRow('a5', 'CANCELLED', 'w5', 'Emil Weg'),
+      ],
+      total: 5,
+    });
+  });
+
+  it('"delete all shifts on 16 Sep": with no names, the confirmation lists every live shift that day', async () => {
+    const out = (await cancelShift.prepare!({ day: '2026-09-16' }, manager())) as { args: any };
+    expect(out.args.cancel_these).toEqual([
+      { worker_name: 'Ada Beispiel', hotel_name: 'Demo Lindenhof' },
+      { worker_name: 'Ben Muster', hotel_name: 'Demo Lindenhof' },
+      { worker_name: 'Cleo Pruefer', hotel_name: 'Demo Lindenhof' },
+    ]);
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('narrows "everyone" to checkers by the real role', async () => {
+    mockUserFindMany.mockResolvedValue([
+      { id: 'w1', role: 'WORKER' },
+      { id: 'w2', role: 'WORKER' },
+      { id: 'w3', role: 'CHECKER' },
+    ]);
+    const out = (await cancelShift.prepare!({ day: '2026-09-16', staff_type: 'checker' }, manager())) as { args: any };
+    expect(out.args.cancel_these).toEqual([{ worker_name: 'Cleo Pruefer', hotel_name: 'Demo Lindenhof' }]);
+  });
+
+  it('overwrites a list the model sent itself: who is cancelled is decided in code', async () => {
+    const out = (await cancelShift.prepare!(
+      { day: '2026-09-16', cancel_these: [{ worker_name: 'Somebody Else', hotel_name: 'Elsewhere' }] },
+      manager()
+    )) as { args: any };
+    expect(out.args.cancel_these.map((e: any) => e.worker_name)).not.toContain('Somebody Else');
+  });
+
+  it('names several people, and reports the one that cannot be cancelled instead of failing all', async () => {
+    mockResolveWorker.mockImplementation(async (name: string) =>
+      name === 'Ghost'
+        ? { status: 'NOT_FOUND', query: 'Ghost' }
+        : { status: 'RESOLVED', workerId: 'w1', fullName: 'Ada Beispiel', hotelId: 'h1' }
+    );
+    mockList.mockResolvedValue({ data: [row('a1', 'CONFIRMED')], total: 1 });
+    const out = (await cancelShift.prepare!({ day: '2026-09-16', worker_names: ['Ada', 'Ghost'] }, manager())) as {
+      args: any;
+    };
+    expect(out.args.cancel_these).toEqual([
+      { worker_name: 'Ada Beispiel', hotel_name: 'Premier Inn Essen City Centre Hotel' },
+    ]);
+  });
+
+  it('cancels each confirmed shift through the service, and skips one finished since', async () => {
+    mockResolveWorker.mockImplementation(async (name: string) => ({
+      status: 'RESOLVED',
+      workerId: name === 'Ben Muster' ? 'w2' : 'w1',
+      fullName: name,
+      hotelId: 'h1',
+    }));
+    mockList.mockImplementation(async (q: any) => ({
+      data: [q.worker_id === 'w2' ? row('a2', 'COMPLETED', { worker_id: 'w2' }) : row('a1', 'CONFIRMED')],
+      total: 1,
+    }));
+    const out = await cancelShift.invoke(
+      {
+        day: '2026-09-16',
+        cancel_these: [
+          { worker_name: 'Ada Beispiel', hotel_name: 'Demo Lindenhof' },
+          { worker_name: 'Ben Muster', hotel_name: 'Demo Lindenhof' },
+        ],
+      },
+      manager()
+    );
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockUpdate.mock.calls[0]![0]).toBe('a1');
+    expect(summaryOf(cancelShift, out)).toMatch(/Cancelled 1 shift on 2026-09-16: Ada Beispiel .*Not cancelled: Ben Muster/);
+  });
+
+  it('refuses a past day, and more than 30 at once, without writing', async () => {
+    const past = await cancelShift.prepare!({ day: '2026-09-14' }, manager());
+    expect(JSON.stringify(past)).toMatch(/already passed/);
+    mockList.mockResolvedValue({
+      data: Array.from({ length: 31 }, (_, i) => dayRow(`a${i}`, 'CONFIRMED', `w${i}`, `Person ${i}`)),
+      total: 31,
+    });
+    const many = await cancelShift.prepare!({ day: '2026-09-16' }, manager());
+    expect(JSON.stringify(many)).toMatch(/at most 30/);
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('says so when the day has nothing to cancel', async () => {
+    mockList.mockResolvedValue({ data: [dayRow('a4', 'COMPLETED', 'w4', 'Dora Fertig')], total: 1 });
+    const out = await cancelShift.prepare!({ day: '2026-09-16' }, manager());
+    expect(JSON.stringify(out)).toMatch(/no\s+shifts to cancel on 2026-09-16/);
   });
 });
 
