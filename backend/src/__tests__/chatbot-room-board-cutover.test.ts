@@ -24,7 +24,7 @@ import { listTools, offeredTo, resolveTool } from '../modules/chatbot/tools/regi
 import { executeTool } from '../modules/chatbot/tools/executor.js';
 import { ChatbotService } from '../modules/chatbot/service.js';
 
-const RETIRED = ['rooms.my_rooms', 'rooms.fix_my_room', 'rooms.record_worker_count'];
+const RETIRED = ['rooms.my_rooms', 'rooms.fix_my_room', 'rooms.record_worker_count', 'rooms.log_cleaned'];
 const REPLACEMENTS = ['housekeeping.my_rooms_today', 'housekeeping.start_room', 'housekeeping.finish_room', 'housekeeping.set_occupancy'];
 
 const actor = (role: string) =>

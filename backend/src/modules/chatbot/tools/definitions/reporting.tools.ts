@@ -51,6 +51,11 @@ type QueryArgs = z.infer<typeof QueryArgs>;
 
 export const queryTeamData = registerTool<QueryArgs>({
   name: 'reports.query_team',
+  // Merged away 2026-12-14 (owner tool audit). It overlapped work_summary
+  // (totals) and export_team (a file), and its rooms dataset reads the
+  // CALLER's own room log -- a manager always got 0 (work-summary.tools.ts).
+  // "Who was absent" is calendar.team_absences.
+  mergedInto: 'reports.work_summary',
   description:
     "Read the caller's TEAM data for any date range: assignments, attendance, absences " +
     'or rooms. Use for "how many shifts did we cover in August", "show me attendance ' +

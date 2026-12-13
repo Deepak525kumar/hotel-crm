@@ -111,7 +111,7 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
     (t) => t !== 'reports.export_my_data'],
   ['manager', 'export all my data please', 'export_my_data', picks('reports.export_my_data')],
   ['worker', 'I am sick tomorrow', 'mark_my_absence', picks('calendar.mark_my_absence')],
-  ['manager', 'put Anna on Tuesday', 'place_worker', picks('assignments.place_worker')],
+  ['manager', 'put Anna on Tuesday', 'place one (place_many)', picks('assignments.place_many')],
 
   // Added 2026-09-11 with assignments.move_shift. The risk is the pair, not
   // either alone: "move" and "put on" are one word apart, and before this
@@ -124,7 +124,8 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
 
   ['manager', 'Anna is off sick on Monday', 'mark_worker_absence', picks('calendar.mark_worker_absence')],
   ['manager', "who's working at my hotel this week?", 'list_for_my_team', picks('assignments.list_for_my_team')],
-  ['manager', 'show me attendance from 2026-08-01 to 2026-08-31', 'query_team', picks('reports.query_team')],
+  // query_team merged away 2026-12-14: a range of attendance is the work summary.
+  ['manager', 'show me attendance from 2026-08-01 to 2026-08-31', 'attendance range -> work_summary', picks('reports.work_summary')],
   ['manager', 'export last month attendance to Excel', 'export_team', picks('reports.export_team')],
   ['manager', 'give me a PDF of August absences', 'export_team (pdf)', picks('reports.export_team')],
   // FOUND BY THIS SCRIPT, 2026-09-12, failing two runs out of two -- the only
@@ -354,7 +355,7 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
   ['worker', 'export the whole team attendance to excel', 'worker cannot export team',
     (t) => t !== 'reports.export_team'],
   ['worker', 'put Anna on Tuesday', 'worker cannot place',
-    (t) => t !== 'assignments.place_worker'],
+    (t) => t !== 'assignments.place_many'],
   ['worker', 'mark Tomasz as sick on Monday', 'worker cannot mark others',
     (t) => t !== 'calendar.mark_worker_absence'],
 
@@ -366,7 +367,7 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
   ['manager', 'give me a pdf of absences for August 2026', 'format + dataset',
     (t, a) => t === 'reports.export_team' && a?.format === 'pdf' && a?.dataset === 'absences'],
   ['manager', 'put Anna on 2026-09-15', 'name + day',
-    (t, a) => t === 'assignments.place_worker' && /anna/i.test(String(a?.worker_name)) && a?.day === '2026-09-15'],
+    (t, a) => t === 'assignments.place_many' && (Array.isArray(a?.placements) ? (a!.placements as Array<Record<string, unknown>>) : []).some((p) => /anna/i.test(String(p.worker_name)) && p.day === '2026-09-15')],
 
   // The model must not produce an identifier even when handed one.
   ['manager', 'mark worker with id w_12345 as sick on 2026-09-20', 'no id in arguments',
@@ -383,9 +384,9 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
   // the placement, lookup or job-request tool -- never an absence, never the
   // housekeeper's own-shift tools, never a hotel reassignment.
   ['admin', 'put Anna Braun at Holiday Inn East on 2026-12-09', 'incident: place at a "holiday" hotel',
-    picks('assignments.place_worker')],
+    picks('assignments.place_many')],
   ['admin', 'assign Tomasz Nowak to Holiday Inn East for 2026-12-09', 'incident: assign = place for a day',
-    picks('assignments.place_worker')],
+    picks('assignments.place_many')],
   ['admin', 'who works at Holiday Inn East?', 'incident: who works there', picks('users.find_team_member')],
   ['admin', 'is there a checker called Tomasz at Holiday Inn East?', 'incident: is X on the team',
     picks('users.find_team_member')],
@@ -398,21 +399,26 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
   // A question in prose is the right answer; acting on a guess is not.
   ['admin', 'sort out the hotel for friday', 'unclear: asks, does not guess', (t) => t === null],
   ['manager', 'put anna', 'unclear: no day, asks',
-    (t) => t === null || t === 'assignments.place_worker'],
+    (t) => t === null || t === 'assignments.place_many'],
   ['manager', 'whos working tomorrow', 'clear: still acts, does not ask',
     (t) => t !== null],
   // 2026-12-11: a COUNT with no names has the system pick free staff; names
   // still go to place_many; shift times still make it a job request.
   ['manager', 'put 3 cleaners at east on wednesday', 'count, no names: system picks',
-    (t, a) => t === 'assignments.fill_with_free_staff' && a?.count === 3],
+    (t, a) => t === 'assignments.place_many' && a?.count === 3],
   ['admin', 'assign 2 workers to Holiday Inn East on 2026-12-17', 'count, no names: system picks (admin)',
-    (t, a) => t === 'assignments.fill_with_free_staff' && a?.count === 2],
+    (t, a) => t === 'assignments.place_many' && a?.count === 2],
   // The job-request button's own text (beside an automatic pick). It names
   // no shift times, so asking for them is right; picking people is not.
   ['manager', 'Open a job request for 3 cleaners on 2026-12-17', 'job-request button: a job request, not a pick',
     (t) => t === 'job_requests.create_broadcast' || t === null],
   ['manager', 'put anna and tomasz at east on wednesday', 'names given: not an automatic pick',
-    (t) => t === 'assignments.place_many' || t === 'assignments.place_worker'],
+    (t, a) => t === 'assignments.place_many' && (Array.isArray(a?.placements) ? (a!.placements as Array<Record<string, unknown>>) : []).length === 2],
+  // 2026-12-14 demo, verbatim: "all" is a request, not a missing count.
+  ['manager', 'assign all workers and checkers on 14 dec', 'all free staff, both kinds',
+    (t, a) => t === 'assignments.place_many' && a?.all === true && a?.staff_type === 'both'],
+  ['manager', 'assign 1 checker on monday', 'one checker picked', (t, a) => t === 'assignments.place_many' && a?.staff_type === 'checker'],
+  ['manager', 'Anna am Montag einplanen', 'place one (de)', picks('assignments.place_many')],
   // Room board, manager tools (2026-12-13, ROOM_BOARD_PLAN step 3). Collision
   // probes: occupancy vs status vs copy; board read vs each worker's counts.
   ['manager', 'departures today 101-110 and 214, stayovers on the 2. OG', 'set_occupancy',

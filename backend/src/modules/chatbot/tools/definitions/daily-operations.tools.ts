@@ -400,6 +400,11 @@ type LogRoomArgs = z.infer<typeof LogRoomArgs>;
 
 export const logRoomCleaned = registerTool<LogRoomArgs>({
   name: 'rooms.log_cleaned',
+  // Retired by the room board (owner, 2026-12-14 tool audit): with the board
+  // on, "done with 214" had two tools for one cleaner -- this one unconfirmed,
+  // housekeeping.finish_room confirmed -- and the model could pick either.
+  // finish_room still writes the typed log for a hotel with no room list.
+  retiredByRoomBoard: true,
   description:
     'Record one room the authenticated user has just cleaned, on their own shift ' +
     'today. Use for "done with 214", "Zimmer 214 fertig", "I finished room 12". One ' +

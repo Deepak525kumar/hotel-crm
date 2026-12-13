@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { UserRole } from '@prisma/client';
+import { SKILLS, SKILL_TAG, freeStaffFor, shuffle } from '../free-staff-pick.js';
+import { todayInCalendarTimezone } from '../../../../lib/utils.js';
 import { isoDate } from '../schema-primitives.js';
 import { assignmentService } from '../../../assignments/service.js';
 import { hrService } from '../../../hr/service.js';
@@ -21,7 +24,7 @@ import {
 } from '../context-reference.js';
 import { notificationService } from '../../../notifications/service.js';
 import type { AssignmentDto } from '../../../assignments/types.js';
-import { toServiceActor } from '../actor.js';
+import { toServiceActor, type ActorContext } from '../actor.js';
 import { registerTool, type CompactResult, SHIFT_STAFF } from '../registry.js';
 import { asRefusal, refuse } from '../tool-errors.js';
 import { APPROVED_2026_12_09_ORLA_TOOL_FIXES, APPROVED_2026_12_11_VERBATIM_FIXES } from '../approvals.js';
@@ -918,6 +921,11 @@ type MarkMyAbsenceArgs = z.infer<typeof MarkMyAbsenceArgs>;
 
 export const markMyAbsence = registerTool<MarkMyAbsenceArgs>({
   name: 'calendar.mark_my_absence',
+  // Workers and checkers only (owner, 2026-12-14 tool audit): a manager was
+  // offered this AND the team version, and "mark Anna sick" / "I am sick"
+  // competed for the same words. A manager records absences for their team;
+  // the calendar holds staff days, not managers'.
+  audience: SHIFT_STAFF,
   description:
     "Record one of the authenticated user's OWN sick or vacation days. Use for " +
     '"I am sick today", "ich bin krank", "book me off on the 12th". Give the day as ' +
@@ -1169,6 +1177,8 @@ export const placeWorkerOnCalendar = registerTool<PlaceWorkerArgs>({
   confirm: true,
 
   interfaceRef: 'IF-ASG-PlaceOnCalendar (assignments/service.ts placeOnCalendar())',
+  // 2026-12-14: "put Anna on Tuesday" is a one-entry place_many.
+  mergedInto: 'assignments.place_many',
   approvalRef:
     APPROVED_2026_09_08 +
     ' Registration note: ' +
@@ -1298,7 +1308,19 @@ const PlaceManyArgs = z
       // separate service call with its own eligibility and conflict checks,
       // and a list long enough to exceed CHATBOT_TURN_TIMEOUT_MS would be
       // aborted midway with some entries already written.
-      .max(MAX_PLACEMENTS),
+      .max(MAX_PLACEMENTS)
+      // Optional since 2026-12-14: with no names, `day` plus `count` or
+      // `all` has the server pick free staff (merged from fill_with_free_staff).
+      .optional(),
+    /** The day, when no names are given and the system picks people. */
+    day: isoDate.optional(),
+    /** How many people to pick when no names are given. */
+    count: z.number().int().min(1).max(MAX_PLACEMENTS).optional(),
+    /** "all free staff" -- everyone free that day, instead of a count. */
+    all: z.boolean().optional(),
+    /** Which kind to pick: worker (default), checker, or both. */
+    staff_type: z.enum(['worker', 'checker', 'both']).optional(),
+    skill: z.enum(SKILLS).optional(),
   })
   .strict();
 
@@ -1311,13 +1333,94 @@ interface PlacementOutcome {
   error?: string;
 }
 
+const KIND_WORDS = { worker: ['worker', 'workers'], checker: ['checker', 'checkers'], both: ['person', 'people'] } as const;
+
+/**
+ * Decide the placements before the confirmation: named people as given, or
+ * free staff picked by the server (merged from fill_with_free_staff on
+ * 2026-12-14 -- see free-staff.tools.ts for what "free" means). The model
+ * never chooses who is free. Read-only.
+ */
+async function choosePlacements(
+  args: PlaceManyArgs,
+  actor: ActorContext
+): Promise<{ args: PlaceManyArgs } | { refused: unknown; options?: string[] }> {
+  if (args.placements && args.placements.length > 0) {
+    return { args: { ...(args.hotel_name ? { hotel_name: args.hotel_name } : {}), placements: args.placements } };
+  }
+  if (!args.day || (!args.count && !args.all)) {
+    return refuse('NEEDS_INPUT', 'Tell me who to put on, or how many people, and the day.');
+  }
+  if (args.day < todayInCalendarTimezone()) {
+    return refuse('NOT_FOUND', `${args.day} is in the past, so nobody can be put on that day.`);
+  }
+
+  const hotel = await resolveHotelReference(args.hotel_name, actor);
+  if (hotel.status !== 'RESOLVED') return refuseUnresolvedHotel(hotel);
+
+  const kind = args.staff_type ?? 'worker';
+  const roles = kind === 'both' ? [UserRole.WORKER, UserRole.CHECKER] : [kind === 'checker' ? UserRole.CHECKER : UserRole.WORKER];
+  const free: string[] = [];
+  let groupName: string | null = null;
+  for (const role of roles) {
+    const found = await freeStaffFor({
+      hotelId: hotel.hotelId,
+      day: args.day,
+      role,
+      skill: args.skill ? SKILL_TAG[args.skill] : undefined,
+    });
+    groupName = groupName ?? found.groupName;
+    free.push(...found.free);
+  }
+  const [one, many] = KIND_WORDS[kind];
+  const where = groupName ? `in ${groupName}` : `for ${hotel.name}`;
+  const jobRequest = `Open a job request at ${hotel.name} on ${args.day}`.slice(0, 60);
+
+  if (free.length === 0) {
+    return {
+      ...refuse('NOT_FOUND', `No ${many} ${where} are free on ${args.day}. Everyone is already working or away that day.`),
+      options: [jobRequest],
+    };
+  }
+  const want = args.all ? free.length : args.count!;
+  if (want > MAX_PLACEMENTS) {
+    return refuse('NEEDS_INPUT', `${free.length} ${many} are free on ${args.day}; I put on at most ${MAX_PLACEMENTS} at once. Tell me how many.`);
+  }
+  if (free.length < want) {
+    return {
+      ...refuse(
+        'NOT_FOUND',
+        `Only ${free.length} ${free.length === 1 ? one : many} ${where} ${free.length === 1 ? 'is' : 'are'} free on ` +
+          `${args.day}: ${free.join(', ')}. Ask for ${free.length}, or tell me who else to use.`
+      ),
+      options: [jobRequest],
+    };
+  }
+  return {
+    args: {
+      hotel_name: hotel.name,
+      placements: shuffle(free)
+        .slice(0, want)
+        .map((worker_name) => ({ worker_name, day: args.day! })),
+    },
+  };
+}
+
 export const placeManyOnCalendar = registerTool<PlaceManyArgs>({
   name: 'assignments.place_many',
   description:
-    "Put several of the manager's OWN staff (workers or checkers) on the calendar plan in one go. Use when a " +
-    'manager describes a schedule covering more than one worker or day, e.g. "Anna ' +
-    'Monday and Tuesday, Tomasz Wednesday". Give each worker\'s name and the day as ' +
-    'YYYY-MM-DD. For a single placement prefer assignments.place_worker.',
+    "Puts the manager's own staff (workers or checkers) on the calendar plan. ONE tool for every placement: " +
+    'one named person, several people over several days, or a number of people the system picks because ' +
+    'they are free. Always shows who will be put on and asks for confirmation first. Use when asked to ' +
+    'put on, assign, schedule, plan or add staff. Examples: ' +
+    '"put Anna on Tuesday" -> placements=[{worker_name:"Anna", day}]; ' +
+    '"Anna Monday and Tuesday, Tomasz Wednesday" -> one placement per person and day; ' +
+    '"assign 3 workers on Friday" -> day, count=3 (no names: the system picks free staff); ' +
+    '"assign all workers and checkers on the 14th" -> day, all=true, staff_type="both"; ' +
+    '"2 cleaners at East tomorrow" -> day, count=2, hotel_name="East", skill="cleaner"; ' +
+    '"Anna am Montag einplanen" -> placements=[{worker_name:"Anna", day}]. ' +
+    'Days are YYYY-MM-DD. Not for a job request that staff accept themselves (job_requests.create_broadcast), ' +
+    'moving an existing shift (assignments.move_shift) or giving a shift to someone else (assignments.swap_worker).',
   tier: 'HIGH_RISK_WRITE',
   confirm: true,
 
@@ -1325,11 +1428,19 @@ export const placeManyOnCalendar = registerTool<PlaceManyArgs>({
   approvalRef:
     APPROVED_2026_09_08 +
     ' Registration note: ' +
-    "The widest blast radius in the registry -- up to 30 workers' days committed in one confirmed action, each of them notified.",
+    "The widest blast radius in the registry -- up to 30 workers' days committed in one confirmed action, each of them notified." +
+    ' Extended by owner approval 2026-12-14 (conversation) to absorb place_worker and fill_with_free_staff:' +
+    ' with no names the server picks free staff (a count, or all free staff, at most 30) in prepare, and the' +
+    ' confirmation lists every person before anything is written.',
 
   args: PlaceManyArgs,
   permission: 'staffing:write',
   scopeCheck: 'none',
+
+  confirmFooter: 'Nothing has been changed yet. Tap Yes to put them on, or No to change it.',
+  afterDecline: 'Nothing was changed. Tell me who to put on instead, or how many.',
+
+  prepare: choosePlacements,
 
   /**
    * NOTHING TO CONFIRM WHEN EVERY SHIFT IS ALREADY THERE.
@@ -1344,6 +1455,7 @@ export const placeManyOnCalendar = registerTool<PlaceManyArgs>({
    * Read-only; the owning service still decides at execution.
    */
   precheck: async (args, actor) => {
+    if (!args.placements) return null;
     const hotel = await resolveHotelReference(args.hotel_name, actor);
     if (hotel.status !== 'RESOLVED') return null;
     const serviceActor = toServiceActor(actor);
@@ -1369,6 +1481,14 @@ export const placeManyOnCalendar = registerTool<PlaceManyArgs>({
 
   invoke: async (args, actor) => {
     const serviceActor = toServiceActor(actor);
+    if (!args.placements) {
+      // Reached only by a direct call that skipped `prepare` (tests, scripts):
+      // the people are always picked before the confirmation, never here.
+      const prepared = await choosePlacements(args, actor);
+      if ('refused' in prepared) return { ...prepared, placed: [] as PlacementOutcome[] };
+      args = prepared.args;
+    }
+    const placements = args.placements ?? [];
 
     // ---- Pass 0: the hotel, once for the batch ----------------------------
     const hotel = await resolveHotelReference(args.hotel_name, actor);
@@ -1378,7 +1498,7 @@ export const placeManyOnCalendar = registerTool<PlaceManyArgs>({
 
     // ---- Pass 1: resolve every name. Write nothing yet. -------------------
     const resolutions = await Promise.all(
-      args.placements.map(async (p) => ({
+      placements.map(async (p) => ({
         placement: p,
         resolved: await resolveWorkerReference(p.worker_name, actor, hotel.hotelId),
       }))
@@ -1450,11 +1570,15 @@ export const placeManyOnCalendar = registerTool<PlaceManyArgs>({
     const ok = placed.filter((p) => p.ok);
     const failed = placed.filter((p) => !p.ok);
 
+    // Names and days in the summary itself: "Scheduled 2 shifts." left the
+    // person asking who (owner, 2026-12-14: keep replies plain and complete).
+    const list = (rows: PlacementOutcome[]) => rows.map((p) => `${p.worker} (${p.day})`).join(', ');
     return {
       summary:
         failed.length === 0
-          ? `Scheduled ${ok.length} shift${ok.length === 1 ? '' : 's'}.`
-          : `Scheduled ${ok.length} of ${placed.length}. ${failed.length} could not be placed.`,
+          ? `Put on the plan: ${list(ok)}.`
+          : `Put on the plan: ${ok.length ? list(ok) : 'nobody'}. Not put on: ` +
+            failed.map((p) => `${p.worker} (${p.day}): ${p.error ?? 'could not be placed'}`).join('; ') + '.',
       // Failures carry their reason; successes are just a confirmation that
       // the named person has that day. Names, never ids.
       data: {

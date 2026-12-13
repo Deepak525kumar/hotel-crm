@@ -414,11 +414,11 @@ type AssignArgs = z.infer<typeof AssignArgs>;
 export const assignApplicantToHotel = registerTool<AssignArgs>({
   name: 'employees.assign_to_hotel',
   description:
-    "Change which of the manager's hotels an approved worker or checker is based at (their " +
-    'main hotel). Use for "move Anna to Premier Inn for good", "make Ibis Anna\'s main hotel", ' +
-    '"Anna dauerhaft dem Ibis zuordnen". Give the person\'s name and the hotel name. Records ' +
-    'where that person normally works. This is NOT for one shift on one day -- to put someone ' +
-    'on the calendar plan for a day, use assignments.place_worker.',
+    "PERMANENTLY changes the main hotel an approved worker or checker belongs to -- only when the person " +
+    'says it is for good, from now on, or their main/home hotel. Use when, e.g. "make Ibis Anna\'s main hotel" ' +
+    '-> staff_name="Anna", hotel_name="Ibis"; "Anna works at Premier Inn from now on"; "Anna dauerhaft dem ' +
+    'Ibis zuordnen". NOT for one shift on one day: "assign Tomasz to Holiday Inn East for 9 Dec", "put Anna at ' +
+    'Ibis on Monday" are shifts -- use assignments.place_many.',
   tier: 'HIGH_RISK_WRITE',
   confirm: true,
 

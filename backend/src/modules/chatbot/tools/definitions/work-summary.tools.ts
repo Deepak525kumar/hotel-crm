@@ -126,8 +126,8 @@ export const teamWorkSummary = registerTool<WorkSummaryArgs>({
     'did we do last week", "give me the data for 07.09.2026", "wie viel haben wir im August ' +
     'geschafft". Dates are YYYY-MM-DD, at most 92 days apart; leave them out for the last two weeks, ' +
     'and add hotel_name to narrow it to one ' +
-    'hotel. Returns the totals as numbers. For the individual rows use reports.query_team, and ' +
-    'for a file use reports.export_team.',
+    'hotel. Returns the totals as numbers. For a PDF or Excel file use reports.export_team; for who ' +
+    'is sick or on holiday use calendar.team_absences.',
   tier: 'READ_ONLY',
   confirm: false,
   // Exact counts and the dates they cover, as computed. The live run of

@@ -287,7 +287,7 @@ export const setDaySummary = registerTool<SetDaySummaryArgs>({
     'checkout = "abreise"/"departure". Only pass the counts you were actually given -- ' +
     'anything you leave out keeps the value already recorded, and nothing is calculated ' +
     'from anything else, so do NOT derive checkout from total minus stay-over. This is the ' +
-    "day's plan; it does not place anyone on a shift (use assignments.place_worker) and " +
+    "day's plan; it does not place anyone on a shift (use assignments.place_many) and " +
     'does not record rooms as cleaned (use rooms.log_cleaned).',
   // LOW_RISK and unconfirmed on purpose. It writes four numbers and a note on
   // one hotel-day, changes nobody's pay, sends nothing to anybody, and is

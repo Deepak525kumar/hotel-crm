@@ -130,6 +130,11 @@ type WithdrawArgs = z.infer<typeof WithdrawArgs>;
 
 export const withdrawMyAbsence = registerTool<WithdrawArgs>({
   name: 'calendar.withdraw_my_absence',
+  // Workers and checkers only (owner, 2026-12-14 tool audit): a manager was
+  // offered this AND the team version, and "mark Anna sick" / "I am sick"
+  // competed for the same words. A manager records absences for their team;
+  // the calendar holds staff days, not managers'.
+  audience: SHIFT_STAFF,
   description:
     "Cancel one of the authenticated user's OWN sick or vacation days that they no " +
     'longer need. Use for "I am better, cancel tomorrow\'s sick day", "remove my ' +

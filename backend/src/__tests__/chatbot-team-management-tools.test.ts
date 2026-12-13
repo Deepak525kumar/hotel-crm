@@ -245,7 +245,7 @@ describe('the writes', () => {
 
   it('is not offered for a one-day shift', () => {
     expect(assignApplicantToHotel.description).toMatch(/NOT for one shift on one day/);
-    expect(assignApplicantToHotel.description).toMatch(/assignments\.place_worker/);
+    expect(assignApplicantToHotel.description).toMatch(/assignments\.place_many/);
   });
 
   it('writes nothing when the hotel is outside the caller\'s scope', async () => {

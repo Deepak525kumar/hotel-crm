@@ -145,7 +145,13 @@ export async function executeTool(req: ExecuteRequest): Promise<ExecutionOutcome
   // the manifests, because a chip in an older installed app sends the
   // command id straight to execution without consulting the manifest.
   if (isRetired(tool)) {
-    return deny(req, 'UNREGISTERED_TOOL', `Tool "${req.toolName}" was replaced by the room board`);
+    return deny(
+      req,
+      'UNREGISTERED_TOOL',
+      tool.mergedInto
+        ? `Tool "${req.toolName}" was merged into ${tool.mergedInto}`
+        : `Tool "${req.toolName}" was replaced by the room board`
+    );
   }
 
   // ---- Step 1: validate arguments (untrusted model output) ------------------

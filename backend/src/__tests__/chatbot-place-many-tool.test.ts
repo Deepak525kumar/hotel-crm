@@ -74,7 +74,9 @@ describe('assignments.place_many — a whole week in one instruction', () => {
   it('places every entry and reports one summary', async () => {
     const out = await placeManyOnCalendar.invoke({ placements: WEEK } as any, mgr());
     expect(mockPlace).toHaveBeenCalledTimes(3);
-    expect(placeManyOnCalendar.compress(out).summary).toBe('Scheduled 3 shifts.');
+    expect(placeManyOnCalendar.compress(out).summary).toBe(
+      'Put on the plan: Anna Schmidt (2026-09-14), Anna Schmidt (2026-09-15), Tomasz Nowak (2026-09-16).'
+    );
   });
 
   it('WRITES NOTHING if any single name fails to resolve', async () => {
@@ -101,7 +103,7 @@ describe('assignments.place_many — a whole week in one instruction', () => {
     const out = await placeManyOnCalendar.invoke({ placements: WEEK } as any, mgr());
     expect(mockPlace).toHaveBeenCalledTimes(3);
     const c = placeManyOnCalendar.compress(out);
-    expect(c.summary).toBe('Scheduled 2 of 3. 1 could not be placed.');
+    expect(c.summary).toMatch(/^Put on the plan: Anna Schmidt \(2026-09-14\), Tomasz Nowak \(2026-09-16\)\. Not put on: Anna Schmidt \(2026-09-15\)/);
     expect(JSON.stringify(c.data)).toContain('already placed that day');
   });
 

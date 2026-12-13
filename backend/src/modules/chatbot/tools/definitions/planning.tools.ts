@@ -107,7 +107,7 @@ export const checkAvailability = registerTool<CheckAvailabilityArgs>({
     'This answers about ONE named person, not a list. It does NOT show who is ' +
     'scheduled (use assignments.list_for_my_team), who has clocked in ' +
     '(attendance.team_status), or who is on the team at all ' +
-    '(users.find_team_member). It books nothing -- use assignments.place_worker ' +
+    '(users.find_team_member). It books nothing -- use assignments.place_many ' +
     'to actually place someone.',
   tier: 'READ_ONLY',
   confirm: false,
@@ -255,7 +255,7 @@ export const createBroadcast = registerTool<CreateBroadcastArgs>({
     'staff_type checker instead when checkers are wanted, the date as YYYY-MM-DD, and the start ' +
     'and end times as HH:MM. Returns what was raised and that staff were notified.\n\n' +
     'Pay rate is set in the app, not here. To put a specific NAMED person on the calendar ' +
-    'plan instead of asking for volunteers, use assignments.place_worker.',
+    'plan instead of asking for volunteers, use assignments.place_many.',
   tier: 'LOW_RISK_WRITE',
   confirm: true,
 
@@ -1091,7 +1091,7 @@ export const moveShift = registerTool<MoveShiftArgs>({
     'day as YYYY-MM-DD; add from_day when they have more than one shift coming ' +
     'up. Returns the day the shift moved from and to.\n\n' +
     'This MOVES an existing shift, leaving nothing on the old day. To put ' +
-    'somebody on the rota who is not on it yet, use assignments.place_worker ' +
+    'somebody on the rota who is not on it yet, use assignments.place_many ' +
     'instead. It cannot move a shift to a different hotel -- that means ' +
     'cancelling it and placing them again, which is done in the app.',
   tier: 'HIGH_RISK_WRITE',

@@ -205,7 +205,7 @@ describe('invoke -- what happens on Yes', () => {
     );
     expect(mockPlace).toHaveBeenCalledTimes(2);
     expect(mockPlace.mock.calls.map((c) => (c[0] as any).worker_id)).toEqual(['id-Anna Free', 'id-Ben Free']);
-    expect(fillWithFreeStaff.compress!(raw).summary).toBe('Scheduled 2 shifts.');
+    expect(fillWithFreeStaff.compress!(raw).summary).toBe('Put on the plan: Anna Free (2099-03-04), Ben Free (2099-03-04).');
   });
 
   it('writes nothing when nobody was picked', async () => {

@@ -156,12 +156,17 @@ describe('assignments.place_worker — the week-planning write', () => {
     expect(placeWorkerOnCalendar.args.safeParse({ worker_name: 'Anna', day: '2026-09-10', hotel_id: 'h7' }).success).toBe(false);
   });
 
-  it('is invisible to workers and checkers', async () => {
-    for (const role of ['WORKER', 'CHECKER']) {
+  // Merged into assignments.place_many on 2026-12-14 (one tool per action):
+  // offered to nobody, while place_many reaches exactly the roles this did.
+  it('is offered to nobody since it was merged into place_many', async () => {
+    for (const role of ['WORKER', 'CHECKER', 'ADMIN', 'MANAGER', 'REGIONAL_MANAGER']) {
       expect(visibleTools(actorFor(role)).map((t) => t.name)).not.toContain('assignments.place_worker');
     }
     for (const role of ['ADMIN', 'MANAGER', 'REGIONAL_MANAGER']) {
-      expect(visibleTools(actorFor(role)).map((t) => t.name)).toContain('assignments.place_worker');
+      expect(visibleTools(actorFor(role)).map((t) => t.name)).toContain('assignments.place_many');
+    }
+    for (const role of ['WORKER', 'CHECKER']) {
+      expect(visibleTools(actorFor(role)).map((t) => t.name)).not.toContain('assignments.place_many');
     }
   });
 

@@ -275,7 +275,7 @@ export const withdrawWorkerAbsence = registerTool<WithdrawWorkerAbsenceArgs>({
     'are not off after all. Use when told someone is back or will work: "Anna is better, she is ' +
     'not off tomorrow", "cancel Tomasz\'s holiday on Friday", "Maria ist doch nicht krank am ' +
     'Montag". Give the worker\'s name and the day as YYYY-MM-DD. Returns which day was cleared. ' +
-    'It does not put them back on a shift -- use assignments.place_worker for that. For the ' +
+    'It does not put them back on a shift -- use assignments.place_many for that. For the ' +
     "manager's own day off use calendar.withdraw_my_absence.",
   // Clearing another person's recorded absence changes whether they are
   // expected at work, and it may be a day they declared themselves.

@@ -78,12 +78,16 @@ export const SHIFT_STAFF: ReadonlyArray<ChatRole> = ['worker', 'checker'];
  * the typed-room tools together with the apps' typed screens, so Orla never
  * offers two ways to do one thing; turning it off brings both back.
  */
-export function isRetired(tool: { retiredByRoomBoard?: boolean }): boolean {
+export function isRetired(tool: { retiredByRoomBoard?: boolean; mergedInto?: string }): boolean {
+  if (tool.mergedInto) return true;
   return tool.retiredByRoomBoard === true && isRoomBoardEnabled();
 }
 
 /** True when the tool is offered to this role (see `audience`), and not retired. */
-export function offeredTo(tool: { audience?: ReadonlyArray<ChatRole>; retiredByRoomBoard?: boolean }, role: string): boolean {
+export function offeredTo(
+  tool: { audience?: ReadonlyArray<ChatRole>; retiredByRoomBoard?: boolean; mergedInto?: string },
+  role: string
+): boolean {
   if (isRetired(tool)) return false;
   return !tool.audience || tool.audience.includes(role.toLowerCase() as ChatRole);
 }
@@ -170,6 +174,14 @@ export interface ToolRegistration<A extends SafeArgs = SafeArgs> {
    * it either. Only for the typed-room tools the board replaces.
    */
   retiredByRoomBoard?: true;
+
+  /**
+   * Merged into another tool (owner rule, 2026-12-14: one tool per action, so
+   * the model never chooses between two that do the same thing). Hidden from
+   * every manifest and refused by the executor, exactly like a retired tool;
+   * the code stays registered so the change reverts by deleting this line.
+   */
+  mergedInto?: string;
 
   /**
    * Actor is injected by the executor from req.auth. Note there is no
