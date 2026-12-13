@@ -93,6 +93,7 @@ export default function RootLayout() {
               <Stack.Screen name="consent" options={{ headerShown: false }} />
               <Stack.Screen name="hr" options={{ headerShown: false }} />
               <Stack.Screen name="settings" options={{ headerShown: false }} />
+              <Stack.Screen name="notification/[id]" options={{ headerShown: false }} />
             </Stack>
             {/* Orla on every screen (owner, 2026-12-13); it hides itself where it must. */}
             <ChatLauncher />

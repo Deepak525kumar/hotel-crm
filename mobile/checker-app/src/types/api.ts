@@ -282,6 +282,8 @@ export interface Notification {
   title: string;
   message: string;
   is_read: boolean;
+  /** Payload the server stored with it (hotel, room, note...); shown on the detail screen. */
+  data?: Record<string, unknown> | null;
   read_at: string | null;
   created_at: string;
 }

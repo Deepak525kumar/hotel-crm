@@ -6,9 +6,7 @@ import { router } from 'expo-router';
 import useSWR from 'swr';
 
 import {
-  Badge,
   Button,
-  DataRow,
   EmptyState,
   MaxContentWidth,
   ScreenHeader,
@@ -20,6 +18,7 @@ import {
 } from '@hotel-crm/mobile-shared';
 
 import { BackLink } from '@/components/BackLink';
+import { NotificationRow } from '@/components/NotificationRow';
 
 /**
  * Notifications.
@@ -101,20 +100,8 @@ export default function Notifications() {
             <EmptyState title={t('notifications.none')} />
           ) : (
             rows.map((n) => (
-              <DataRow
-                key={n.id}
-                title={n.title}
-                subtitle={n.message}
-                trailing={
-                  n.read_at ? null : <Badge label={t('status.unread')} tone="primary" />
-                }
-                // Opens the notification (2026-09-23). Tapping a row used to
-                // mark it read and nothing else, so an alert about a no-show
-                // told you it had been read and left you where you were. The
-                // detail screen marks it read on open, so the row no longer
-                // needs to.
-                onPress={() => router.push(`/notification/${n.id}`)}
-              />
+              // Opens the notification (2026-09-23; redesigned 2026-12-14).
+              <NotificationRow key={n.id} n={n} onPress={() => router.push(`/notification/${n.id}`)} />
             ))
           )}
         </ScrollView>

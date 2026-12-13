@@ -623,7 +623,20 @@
     "allCaughtUp": "Sie sind auf dem neuesten Stand.",
     "tapToMarkRead": "Zum Markieren als gelesen tippen",
     "noneYet": "Noch keine Benachrichtigungen.",
-    "empty": "Noch keine Benachrichtigungen"
+    "empty": "Noch keine Benachrichtigungen",
+    "details": "Details",
+    "open": "Öffnen",
+    "fields": {
+      "hotel": "Hotel",
+      "day": "Tag",
+      "time": "Uhrzeit",
+      "room": "Zimmer",
+      "person": "Person",
+      "score": "Bewertung",
+      "note": "Notiz",
+      "reason": "Grund",
+      "period": "Zeitraum"
+    }
   },
   "leaderboard": {
     "none": "Noch keine Ranglistendaten.",

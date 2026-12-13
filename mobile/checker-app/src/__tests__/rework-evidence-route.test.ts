@@ -21,7 +21,13 @@ describe('rework-completed push opens the evidence', () => {
   });
 
   it('keeps the notifications list as the default for every other type', () => {
-    expect(push).toContain("router.push('/notifications')");
+    // Behaviour, not source text: the resolver is shared with the in-app
+    // notification detail screen since 2026-12-14.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { resolvePushTapRoute } = require('@/lib/push-notifications') as typeof import('@/lib/push-notifications');
+    expect(resolvePushTapRoute({ type: 'ASSIGNMENT_CONFIRMED', assignment_id: 'a1' })).toBe('/notifications');
+    expect(resolvePushTapRoute({ type: 'REWORK_COMPLETED' })).toBe('/notifications');
+    expect(resolvePushTapRoute({ type: 'REWORK_COMPLETED', verification_id: 'v1' })).toBe('/verification/v1');
   });
 
   it('registers the screen, so it is reachable and not an orphan', () => {

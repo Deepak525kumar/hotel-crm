@@ -623,7 +623,20 @@
     "allCaughtUp": "Vous êtes à jour.",
     "tapToMarkRead": "Appuyez pour marquer comme lu",
     "noneYet": "Aucune notification pour le moment.",
-    "empty": "Aucune notification pour le moment"
+    "empty": "Aucune notification pour le moment",
+    "details": "Détails",
+    "open": "Ouvrir",
+    "fields": {
+      "hotel": "Hôtel",
+      "day": "Jour",
+      "time": "Heure",
+      "room": "Chambre",
+      "person": "Personne",
+      "score": "Note",
+      "note": "Note",
+      "reason": "Motif",
+      "period": "Période"
+    }
   },
   "leaderboard": {
     "none": "Aucune donnée de classement.",

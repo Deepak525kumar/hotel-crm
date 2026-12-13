@@ -1,88 +1,127 @@
-import { StyleSheet, FlatList, Pressable, ActivityIndicator, RefreshControl, View } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
+import { useTranslation } from 'react-i18next';
+import useSWR from 'swr';
+
+import { NOTIFICATIONS_KEY } from '@/app/notification/[id]';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { api } from '@/lib/api';
-import { Spacing } from '@/constants/theme';
-import type { Notification } from '@/types/api';
-import { useTranslation } from 'react-i18next';
+import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { api } from '@/lib/api';
+import { notificationIcon } from '@/lib/notification-view';
+import { useNotificationStore } from '@/stores/notification-store';
+import type { Notification } from '@/types/api';
 
-function NotifCard({ item, onPress }: { item: Notification; onPress: () => void }) {
+/**
+ * The notifications list. Every row opens the notification
+ * (notification/[id]) -- owner, 2026-12-14: tapping used to mark a row read
+ * and, for most types, do nothing else, so a notification was a sentence
+ * with nothing behind it. Rows carry an icon for what they are about, and
+ * unread rows read bold with a dot.
+ */
+function Row({ item, onPress }: { item: Notification; onPress: () => void }) {
   const theme = useTheme();
+  const { i18n } = useTranslation();
   const unread = !item.read_at;
+  const icon = notificationIcon(item.type);
+  const when = new Date(item.created_at).toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'short' });
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [{ opacity: pressed ? 0.8 : 1 }]}>
-      <ThemedView type={unread ? 'backgroundSelected' : 'backgroundElement'} style={styles.card}>
-        <View style={styles.cardRow}>
-          <ThemedText type="smallBold" style={styles.flex}>{item.title}</ThemedText>
-          {unread && <View style={[styles.dot, { backgroundColor: theme.primary }]} />}
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${item.title}. ${item.message}`}
+      style={({ pressed }) => [
+        styles.row,
+        { backgroundColor: unread ? theme.primarySubtle : theme.backgroundElement, opacity: pressed ? 0.8 : 1 },
+      ]}
+    >
+      <View style={[styles.iconWrap, { backgroundColor: theme.background }]}>
+        <SymbolView name={{ ...icon, web: icon.android } as never} tintColor={theme.primary} size={22} />
+      </View>
+      <View style={styles.body}>
+        <View style={styles.titleRow}>
+          <ThemedText type={unread ? 'smallBold' : 'small'} numberOfLines={1} style={styles.flex}>
+            {item.title}
+          </ThemedText>
+          {unread ? <View style={[styles.dot, { backgroundColor: theme.primary }]} /> : null}
         </View>
-        <ThemedText type="small" themeColor="textSecondary">{item.message}</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary" style={styles.time}>
-          {new Date(item.created_at).toLocaleString()}
+        <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
+          {item.message}
         </ThemedText>
-      </ThemedView>
+        <ThemedText type="small" themeColor="textSecondary" style={styles.time}>
+          {when}
+        </ThemedText>
+      </View>
+      <ThemedText themeColor="textSecondary">›</ThemedText>
     </Pressable>
   );
 }
 
 export default function NotificationsScreen() {
   const { t } = useTranslation();
+  const theme = useTheme();
   const router = useRouter();
-  const [items, setItems] = useState<Notification[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data, isLoading, error, mutate } = useSWR(NOTIFICATIONS_KEY, () => api.notifications.list());
   const [refreshing, setRefreshing] = useState(false);
+  const [marking, setMarking] = useState(false);
+  const items = Array.isArray(data) ? data : [];
+  const unread = items.filter((n) => !n.read_at);
 
-  const load = useCallback(async () => {
+  const refresh = async () => {
+    setRefreshing(true);
     try {
-      const res = await api.notifications.list();
-      setItems(Array.isArray(res) ? res : []);
+      await mutate();
     } finally {
-      setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  };
 
-  useEffect(() => { load(); }, [load]);
-  const onRefresh = useCallback(() => { setRefreshing(true); load(); }, [load]);
-
-  const handlePress = async (item: Notification) => {
-    if (!item.read_at) {
-      await api.notifications.markRead(item.id).catch(() => {});
-      setItems((prev) =>
-        prev.map((n) => n.id === item.id ? { ...n, read_at: new Date().toISOString() } : n)
-      );
-    }
-
-    if (item.type === 'JOB_REQUEST_BROADCAST' && item.data?.work_request_id) {
-      router.push(`/offer/${item.data.work_request_id}`);
-    } else if (item.type === 'ASSIGNMENT_CONFIRMED' && item.data?.assignment_id) {
-      router.push(`/shift/${item.data.assignment_id}`);
+  // There is no mark-all endpoint; one call per unread row, settled so a
+  // single failure does not hide the rest.
+  const markAll = async () => {
+    setMarking(true);
+    try {
+      await Promise.allSettled(unread.map((n) => api.notifications.markRead(n.id)));
+      await mutate();
+      void useNotificationStore.getState().refresh();
+    } finally {
+      setMarking(false);
     }
   };
 
   return (
     <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedText type="subtitle" style={styles.header}>{t('notifications.title')}</ThemedText>
-        {loading ? (
-          <ActivityIndicator style={styles.loader} />
+      <SafeAreaView style={styles.safe}>
+        <View style={styles.header}>
+          <ThemedText type="subtitle">{t('notifications.title')}</ThemedText>
+          {unread.length > 0 ? (
+            <Pressable onPress={() => void markAll()} disabled={marking} accessibilityRole="button" hitSlop={8}>
+              <ThemedText type="small" style={{ color: theme.primary, opacity: marking ? 0.5 : 1 }}>
+                {t('notifications.markAllRead')}
+              </ThemedText>
+            </Pressable>
+          ) : null}
+        </View>
+        {isLoading ? (
+          <ActivityIndicator style={styles.loader} color={theme.text} />
         ) : (
           <FlatList
             data={items}
             keyExtractor={(i) => i.id}
-            renderItem={({ item }) => (
-              <NotifCard item={item} onPress={() => handlePress(item)} />
-            )}
+            renderItem={({ item }) => <Row item={item} onPress={() => router.push(`/notification/${item.id}` as never)} />}
             ListEmptyComponent={
-              <ThemedView type="backgroundElement" style={styles.empty}>
-                <ThemedText type="small" themeColor="textSecondary">{t('notifications.none')}</ThemedText>
-              </ThemedView>
+              <View style={[styles.empty, { backgroundColor: theme.backgroundElement }]}>
+                <SymbolView name={{ ios: 'bell.slash', android: 'notifications_off', web: 'notifications_off' } as never} tintColor={theme.textSecondary} size={32} />
+                <ThemedText type="small" themeColor="textSecondary">
+                  {error ? t('notifications.loadFailed') : t('notifications.allCaughtUp')}
+                </ThemedText>
+              </View>
             }
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
             contentContainerStyle={styles.list}
             showsVerticalScrollIndicator={false}
           />
@@ -94,16 +133,16 @@ export default function NotificationsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  safeArea: { flex: 1, paddingHorizontal: Spacing.four, paddingTop: Spacing.four },
-  header: { marginBottom: Spacing.three },
+  safe: { flex: 1, paddingHorizontal: Spacing.three, paddingTop: Spacing.three },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.three },
   loader: { marginTop: Spacing.six },
   list: { gap: Spacing.two, paddingBottom: Spacing.six },
-  card: { borderRadius: Spacing.two, padding: Spacing.three, gap: Spacing.one },
-  cardRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, borderRadius: Radius.md, padding: Spacing.three },
+  iconWrap: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  body: { flex: 1, gap: 2 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   flex: { flex: 1 },
-  // Accent token, not a hex: the hardcoded blue ignored the colour scheme
-  // and no longer matched the app's accent at all.
   dot: { width: 8, height: 8, borderRadius: 4 },
   time: { fontSize: 11 },
-  empty: { borderRadius: Spacing.two, padding: Spacing.four, alignItems: 'center', marginTop: Spacing.four },
+  empty: { borderRadius: Radius.md, padding: Spacing.five, alignItems: 'center', gap: Spacing.two, marginTop: Spacing.four },
 });

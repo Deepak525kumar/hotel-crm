@@ -623,7 +623,20 @@
     "allCaughtUp": "You’re all caught up.",
     "tapToMarkRead": "Tap to mark as read",
     "noneYet": "No notifications yet.",
-    "empty": "No notifications yet"
+    "empty": "No notifications yet",
+    "details": "Details",
+    "open": "Open",
+    "fields": {
+      "hotel": "Hotel",
+      "day": "Day",
+      "time": "Time",
+      "room": "Room",
+      "person": "Person",
+      "score": "Score",
+      "note": "Note",
+      "reason": "Reason",
+      "period": "Period"
+    }
   },
   "leaderboard": {
     "none": "No leaderboard data yet.",

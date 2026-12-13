@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -21,6 +21,7 @@ import {
 
 import { BackLink } from '@/components/BackLink';
 import { formatDateTime } from '@/lib/assignment-format';
+import { notificationDetails } from '@/lib/notification-view';
 import { resolvePushTapRoute } from '@/lib/push-routes';
 
 /**
@@ -71,6 +72,7 @@ export default function NotificationDetail() {
       });
   }, [notification, mutate]);
 
+  const details = notification ? notificationDetails(notification.data ?? undefined, notification.message) : [];
   const target = notification
     ? resolvePushTapRoute({ type: notification.type, ...(notification.data ?? {}) })
     : null;
@@ -101,6 +103,24 @@ export default function NotificationDetail() {
                 <ThemedText>{notification.message}</ThemedText>
               </Card>
 
+              {/* What the notification is about, from its payload (owner,
+                  2026-12-14). Whitelisted facts only; see lib/notification-view. */}
+              {details.length > 0 ? (
+                <Card>
+                  <ThemedText type="smallBold">{t('notifications.details')}</ThemedText>
+                  {details.map((r) => (
+                    <View key={r.label} style={styles.row}>
+                      <ThemedText type="small" themeColor="textSecondary">
+                        {t(r.label)}
+                      </ThemedText>
+                      <ThemedText type="smallBold" style={styles.value}>
+                        {r.value}
+                      </ThemedText>
+                    </View>
+                  ))}
+                </Card>
+              ) : null}
+
               {/*
                 Only when the payload actually names a target. The resolver
                 falls back to '/notifications' for a type it does not map, and
@@ -109,7 +129,7 @@ export default function NotificationDetail() {
               */}
               {target && target !== '/notifications' ? (
                 <Button
-                  label={t('documents.view')}
+                  label={t('notifications.open')}
                   onPress={() => router.push(target as Parameters<typeof router.push>[0])}
                 />
               ) : null}
@@ -131,4 +151,6 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
+  row: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.three },
+  value: { flex: 1, textAlign: 'right' },
 });

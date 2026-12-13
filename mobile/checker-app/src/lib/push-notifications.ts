@@ -97,6 +97,18 @@ export async function registerForPushNotificationsAsync(): Promise<PushRegistrat
  * consider extracting a shared mobile package at that point rather than
  * keep hand-syncing two files.
  */
+/**
+ * Where tapping a notification goes -- the push AND the in-app detail
+ * screen's Open button use this one function, so the two never drift.
+ * '/notifications' means "nothing more specific to open".
+ */
+export function resolvePushTapRoute(data: Record<string, unknown> | undefined | null): string {
+  if (data?.type === 'REWORK_COMPLETED' && typeof data.verification_id === 'string') {
+    return `/verification/${data.verification_id}`;
+  }
+  return '/notifications';
+}
+
 export function subscribeToPushNotifications(router: Router): () => void {
   // Expo Go on Android no longer supports remote push notifications
   if (Platform.OS === 'android' && Constants.appOwnership === 'expo') {
@@ -133,11 +145,7 @@ export function subscribeToPushNotifications(router: Router): () => void {
     const data = response?.notification?.request?.content?.data as
       | Record<string, unknown>
       | undefined;
-    if (data?.type === 'REWORK_COMPLETED' && typeof data.verification_id === 'string') {
-      router.push(`/verification/${data.verification_id}`);
-      return;
-    }
-    router.push('/notifications');
+    router.push(resolvePushTapRoute(data) as never);
   });
 
   // A delivered push means the server created a notification, so the bell's
