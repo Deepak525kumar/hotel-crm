@@ -23,6 +23,14 @@ import { logger } from '../../lib/logger.js';
 // check covers. No cycle.
 import { roomService } from '../rooms/service.js';
 import { roomKey } from '../rooms/types.js';
+// Room board (step 5). Same direction as rooms: housekeeping knows nothing
+// about quality.
+import {
+  markRoomInspected,
+  resolveRoomDayForInspection,
+  returnRoomFromRework,
+} from '../housekeeping/inspection-link.js';
+import { ChecklistError, scoreFromTicks } from './inspection-checklist.js';
 // Shared with the assignments search: every free-text search needs this, and a
 // second copy of the rule is a second chance to get it wrong.
 import { escapeLikeTerm } from '../../lib/like-escape.js';
@@ -936,6 +944,14 @@ export class QualityService extends BaseService {
         });
       }
 
+      // Room board (step 5): the room goes back to the checker's queue. First
+      // submission of the newest round only -- extra evidence later must not
+      // pull a room the checker has since passed back to INSPECTION. No-op
+      // when the check did not come from the board.
+      if (isNewest && !existing.completed_at) {
+        await returnRoomFromRework(tx, verification.id, reworkAssignment.worker_id);
+      }
+
       // Only on the FIRST submission. Re-stamping completed_at every time the
       // worker adds a photo would keep moving the moment the shift finished.
       if (!existing.completed_at) {
@@ -984,6 +1000,44 @@ export class QualityService extends BaseService {
     });
   }
 
+
+  /**
+   * Resolve a room board check to the shift it covers (step 5).
+   *
+   * Whose work: the board's cleaner (cleaned_by_id), else the RoomLog's
+   * worker. They differ only when a manager sent a room for a re-clean and a
+   * different cleaner did it -- Finish reuses the day's log, so the log still
+   * names the first cleaner. Attributing that check to the first cleaner would
+   * score the wrong person, so the re-cleaner's own shift that day is used.
+   */
+  private async resolveBoardTarget(roomDayId: string) {
+    const t = await resolveRoomDayForInspection(this.prisma, roomDayId);
+    const workerId = t.cleaned_by_id ?? t.log.worker_id;
+    let assignmentId = t.log.assignment_id;
+    if (workerId !== t.log.worker_id) {
+      const shift = await this.prisma.workerAssignment.findFirst({
+        where: {
+          worker_id: workerId,
+          hotel_id: t.hotel_id,
+          day: t.log.day,
+          rework_of_assignment_id: null,
+          status: { in: [AssignmentStatus.IN_PROGRESS, AssignmentStatus.COMPLETED] },
+        },
+        orderBy: { started_at: 'desc' },
+        select: { id: true },
+      });
+      if (!shift) throw new ValidationError(`The shift of whoever cleaned room ${t.room_number} could not be found`);
+      assignmentId = shift.id;
+    }
+    return {
+      room_day_id: t.room_day_id,
+      hotel_id: t.hotel_id,
+      room_number: t.room_number,
+      room_log_id: t.room_log_id,
+      worker_id: workerId,
+      assignment_id: assignmentId,
+    };
+  }
 
   /**
    * May this actor record an inspection against this assignment?
@@ -1099,9 +1153,37 @@ export class QualityService extends BaseService {
     actor: Actor,
     photos: UploadedPhoto[] = []
   ) {
-    const { assignment_id, worker_id, score, comment, criteria_scores, outcome, room_number } = data;
+    const { comment, criteria_scores, outcome } = data;
     const reworkNotes = (data.rework_notes ?? comment ?? '').trim();
-    const roomLogId = data.room_log_id;
+
+    // Room board check (ROOM_BOARD_PLAN step 5, 2026-12-13): the board is the
+    // authority on room, cleaner and shift, and the score is computed from the
+    // ticks. The client's assignment_id / worker_id / room_number / score /
+    // room_log_id are IGNORED on this path -- see RecordInspectionSchema.
+    const board = data.room_day_id ? await this.resolveBoardTarget(data.room_day_id) : null;
+
+    const assignment_id = board ? board.assignment_id : data.assignment_id;
+    const worker_id = board ? board.worker_id : data.worker_id;
+    const room_number = board ? board.room_number : data.room_number;
+    const roomLogId = board ? board.room_log_id : data.room_log_id;
+    let score: number;
+    if (board) {
+      try {
+        score = scoreFromTicks(criteria_scores);
+      } catch (e) {
+        if (e instanceof ChecklistError) throw new ValidationError(e.message);
+        throw e;
+      }
+    } else {
+      // The legacy path's own guard, for internal callers that skip zod.
+      if (!assignment_id || !worker_id || data.score === undefined) {
+        throw new ValidationError('assignment_id, worker_id and score are required');
+      }
+      score = data.score;
+    }
+    if (!assignment_id || !worker_id) {
+      throw new ValidationError('assignment_id and worker_id are required');
+    }
 
     const assignment = await this.prisma.workerAssignment.findUnique({
       where: { id: assignment_id },
@@ -1109,6 +1191,11 @@ export class QualityService extends BaseService {
     if (!assignment) throw new NotFoundError('Assignment not found');
     if (assignment.worker_id !== worker_id) {
       throw new ForbiddenError('worker_id does not match the assignment worker');
+    }
+    // The board row and the shift must be the same hotel, or assertCanInspect
+    // below would be checking the checker against the wrong hotel.
+    if (board && board.hotel_id !== assignment.hotel_id) {
+      throw new ValidationError('That room does not belong to the cleaner\'s shift');
     }
 
     await this.assertCanInspect(assignment, actor, 'Cannot inspect for this hotel');
@@ -1132,7 +1219,9 @@ export class QualityService extends BaseService {
     // with room B's assignment/worker/room_number is rejected, because
     // attributing an inspection (and any rework that follows) to the wrong
     // worker is the one error nobody downstream can detect.
-    if (roomLogId) {
+    // Not on the board path: there the log was resolved FROM the board row,
+    // so there is nothing client-supplied to cross-check it against.
+    if (roomLogId && !board) {
       const log = await roomService.resolveForInspection(roomLogId);
       if (log.assignment_id !== assignment_id || log.worker_id !== worker_id) {
         throw new ValidationError('The selected room does not belong to that shift');
@@ -1238,6 +1327,13 @@ export class QualityService extends BaseService {
         });
       }
 
+      // The board's status, in the SAME transaction (step 5). Compare-and-swap
+      // on INSPECTION: a second check of the same room throws here and rolls
+      // back the whole inspection, rework assignment and notification included.
+      if (board) {
+        await markRoomInspected(tx, board.room_day_id, outcome, actor.userId);
+      }
+
       // GD-04 single-writer rule: every path that writes a Rating must refresh
       // the aggregate inside the same transaction, or WorkerOverallRating goes
       // silently stale.
@@ -1295,7 +1391,7 @@ export class QualityService extends BaseService {
       'RECORD_INSPECTION',
       'QUALITY_VERIFICATION',
       result.verification.id,
-      { assignment_id, worker_id, score, outcome },
+      { assignment_id, worker_id, score, outcome, room_day_id: board?.room_day_id ?? null },
     );
 
     return {

@@ -22,6 +22,7 @@ import { actorFromRequest, type ActorContext } from '../modules/chatbot/tools/ac
 import {
   finishRoomTool,
   myRoomsTodayTool,
+  roomsToCheckTool,
   startRoomTool,
 } from '../modules/chatbot/tools/definitions/housekeeping-worker.tools.js';
 import { logRoomCleaned } from '../modules/chatbot/tools/definitions/daily-operations.tools.js';
@@ -135,5 +136,25 @@ describe('housekeeping cleaner tools (real database)', () => {
     }
     expect(await run(finishRoomTool, { room_number: '101' }, ada)).toContain('Start room 101');
     expect(await p.roomLog.count({ where: { hotel_id: hotelId, room_number: { in: ['999', '101-103', '101'] } } })).toBe(0);
+  });
+
+  it('rooms_to_check: a checker on shift sees the rooms waiting, with who cleaned them; checker only', async () => {
+    expect(roomsToCheckTool.audience).toEqual(['checker']);
+    for (const perm of [roomsToCheckTool.permission].flat()) {
+      expect(ROLE_PERMISSIONS.CHECKER).toContain(perm);
+      // quality:write keeps it checker-only even without `audience`.
+    }
+    expect(ROLE_PERMISSIONS.WORKER).not.toContain('quality:write');
+    const c = await p.user.create({ data: { email: `${tag}-Cleo@example.invalid`, password_hash: 'x', first_name: 'Cleo', last_name: 'Beispiel', role: 'CHECKER' } });
+    const mgr = await p.user.findFirstOrThrow({ where: { email: `${tag}-Mona@example.invalid` } });
+    await p.workerAssignment.create({ data: { worker_id: c.id, hotel_id: hotelId, assigned_by_id: mgr.id, day, status: 'IN_PROGRESS', started_at: new Date() } });
+    const checker = actorFromRequest({
+      auth: { userId: c.id, role: 'checker', permissions: ROLE_PERMISSIONS.CHECKER ?? [], scope: { type: 'self' } },
+    } as unknown as Request);
+    const s = await run(roomsToCheckTool, {}, checker);
+    // 102 and 103 were finished by Ada earlier in this file; 101 never was.
+    expect(s).toContain('102 by Ada Beispiel');
+    expect(s).toContain('103 by Ada Beispiel');
+    expect(s).not.toMatch(/\b101\b/);
   });
 });

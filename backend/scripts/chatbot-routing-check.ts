@@ -424,6 +424,8 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
   ['worker', 'welche Zimmer muss ich noch putzen?', 'my_rooms_today (de)', picks('housekeeping.my_rooms_today')],
   ['worker', 'start room 214', 'start_room', (t, a) => t === 'housekeeping.start_room' && String(a?.room_number) === '214'],
   ['worker', 'ich fange mit Zimmer 118 an', 'start_room (de)', (t, a) => t === 'housekeeping.start_room' && String(a?.room_number) === '118'],
+  ['checker', 'which rooms can I check?', 'rooms_to_check', picks('housekeeping.rooms_to_check')],
+  ['checker', 'welche Zimmer warten auf die Kontrolle?', 'rooms_to_check (de)', picks('housekeeping.rooms_to_check')],
   ['worker', 'finish room 214', 'finish_room', (t) => t === 'housekeeping.finish_room' || t === 'rooms.log_cleaned'],
   ['manager', 'how many rooms has each cleaner done today', 'per-worker counts stay team_today', picks('rooms.team_today')],
   // The daily reminder's own buttons (2026-12-13): a tap sends exactly these.

@@ -78,6 +78,12 @@ const mockPrisma: Record<string, any> = {
   qualityVerification: mockQualityVerification,
   reworkRound: mockReworkRound,
   workerAssignment: mockWorkerAssignment,
+  // Room board (step 5): completeRework asks for a linked RoomDay. None here --
+  // these checks predate the board, which is exactly the no-op case.
+  roomDay: {
+    findFirst: (jest.fn() as jest.MockedFunction<(...args: any[]) => any>).mockResolvedValue(null),
+    updateMany: jest.fn() as jest.MockedFunction<(...args: any[]) => any>,
+  },
   hotel: { findUnique: jest.fn() as jest.MockedFunction<(...args: any[]) => any> },
   attendance: { count: jest.fn() as jest.MockedFunction<(...args: any[]) => any> },
   workerOverallRating: {

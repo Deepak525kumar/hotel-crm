@@ -6,7 +6,7 @@ import { toServiceActor, type ActorContext } from '../actor.js';
 import { registerTool, type ChatRole, type CompactResult } from '../registry.js';
 import { asRefusal, refuse } from '../tool-errors.js';
 import { resolveRoomSpec } from '../room-spec.js';
-import { APPROVED_2026_12_13_ROOM_BOARD_WORKER } from '../approvals.js';
+import { APPROVED_2026_12_13_ROOM_BOARD_CHECKER, APPROVED_2026_12_13_ROOM_BOARD_WORKER } from '../approvals.js';
 
 /**
  * ROOM BOARD -- THE CLEANER'S TOOLS (ADR-076, ROOM_BOARD_PLAN step 4).
@@ -270,4 +270,68 @@ export const finishRoomTool = registerTool<RoomArgs>({
     return { summary: `Room ${r.finished} finished -- it now waits for a check.`, data: { room: r.finished } };
   },
   maxResultTokens: 60,
+});
+
+/* ------------------------------------------------------------------ *
+ * housekeeping.rooms_to_check  (checker, read) -- step 5
+ * ------------------------------------------------------------------ */
+
+const ToCheckArgs = z.object({}).strict();
+type ToCheckArgs = z.infer<typeof ToCheckArgs>;
+const MAX_TO_CHECK = 25;
+
+export const roomsToCheckTool = registerTool<ToCheckArgs>({
+  name: 'housekeeping.rooms_to_check',
+  description:
+    'Lists the rooms waiting for a quality check on the room board of the hotel where the checker is on shift, ' +
+    'with who cleaned each and when it was finished, oldest first. Use for "which rooms can I check?", ' +
+    '"what is waiting for inspection?", "welche Zimmer kann ich prüfen?". No arguments.',
+  tier: 'READ_ONLY',
+  confirm: false,
+  finalAnswer: true,
+  // Checker only. quality:write is held by CHECKER alone, so pairing it with
+  // rooms:read keeps this out of workers' and managers' manifests even if
+  // `audience` were ever dropped.
+  audience: ['checker'],
+
+  interfaceRef: 'IF-HK-Board (housekeeping/service.ts board(), status INSPECTION, on-site scope)',
+  approvalRef: APPROVED_2026_12_13_ROOM_BOARD_CHECKER,
+
+  args: ToCheckArgs,
+  permission: ['rooms:read', 'quality:write'],
+  scopeCheck: 'self',
+
+  invoke: async (_args, actor) => {
+    let board;
+    try {
+      board = await housekeepingService.board(toServiceActor(actor), { status: RoomCleaningStatus.INSPECTION });
+    } catch (error) {
+      return refuse('OUT_OF_SCOPE', error instanceof Error ? error.message : 'You are not on a shift with a room board right now.');
+    }
+    if (!board.hotel) return refuse('NOT_FOUND', 'You have no shift with a room board right now. Check in to your shift first.');
+    if (board.floors.length === 0) return refuse('NOT_FOUND', `${board.hotel.name} has no room list yet, so there is no room board.`);
+    // The status filter is applied again here rather than trusted: the
+    // answer must only ever name rooms that are actually waiting.
+    const waiting = board.floors
+      .flatMap((f) => f.rooms)
+      .filter((r) => r.cleaning_status === RoomCleaningStatus.INSPECTION)
+      .sort((a, b) => String(a.cleaning_finished_at ?? '').localeCompare(String(b.cleaning_finished_at ?? '')))
+      .map((r) => ({ number: r.number, by: r.cleaned_by?.name ?? null, at: r.cleaning_finished_at }));
+    return { hotel: board.hotel.name, count: waiting.length, rooms: waiting.slice(0, MAX_TO_CHECK) };
+  },
+
+  compress: (raw: unknown): CompactResult => {
+    const refusal = asRefusal(raw);
+    if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
+    const r = raw as { hotel: string; count: number; rooms: Array<{ number: string; by: string | null; at: string | null }> };
+    if (r.count === 0) return { summary: `No rooms are waiting for a check at ${r.hotel}.`, data: { count: 0 } };
+    const time = (iso: string | null) =>
+      iso ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : null;
+    const list = r.rooms
+      .map((x) => [x.number, x.by && `by ${x.by}`, time(x.at) && `at ${time(x.at)}`].filter(Boolean).join(' '))
+      .join('; ');
+    const more = r.count > r.rooms.length ? ` and ${r.count - r.rooms.length} more` : '';
+    return { summary: `Waiting for a check at ${r.hotel} (${r.count}): ${list}${more}.`, data: { count: r.count } };
+  },
+  maxResultTokens: 400,
 });

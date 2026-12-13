@@ -115,13 +115,17 @@ export type ListScopedInspectionsQuery = z.infer<typeof ListScopedInspectionsQue
  * see QualityService.recordInspection and assignRework.
  */
 export const RecordInspectionSchema = z.object({
-  assignment_id: z.string().min(1),
-  worker_id: z.string().min(1),
+  // Required on the legacy path; OPTIONAL and IGNORED on the room-board path
+  // (`room_day_id` below), where the server resolves all four from the board.
+  // The requirement for the legacy path is enforced in superRefine at the end
+  // so binaries already installed keep getting the same errors.
+  assignment_id: z.string().min(1).optional(),
+  worker_id: z.string().min(1).optional(),
   // Required (owner decision, 2026-08-29). With many checks per shift, a check
   // that does not say which room it is about cannot be acted on or found.
   // Trimmed so a space is not a room.
-  room_number: z.string().trim().min(1, 'A room number is required').max(64),
-  score: z.coerce.number().int().min(0).max(100),
+  room_number: z.string().trim().min(1, 'A room number is required').max(64).optional(),
+  score: z.coerce.number().int().min(0).max(100).optional(),
   comment: z.string().optional(),
   // Piped through criteriaScoresShape, NOT a bare z.record(z.string(), ...).
   // That shape restricts keys to INSPECTION_CHECKLIST_ITEMS; a permissive
@@ -156,13 +160,31 @@ export const RecordInspectionSchema = z.object({
   //    mixes up two rooms is rejected instead of silently attributing one
   //    worker's inspection to another's room.
   room_log_id: z.string().min(1).optional(),
+  // Room board check (ROOM_BOARD_PLAN step 5, ADR-076, 2026-12-13). When
+  // present the board is the authority: the server resolves the room, the
+  // cleaner and the cleaner's shift from this RoomDay and computes the score
+  // from the ticked checklist. Any assignment_id / worker_id / room_number /
+  // score / room_log_id the client also sends is IGNORED rather than
+  // cross-checked -- the checker no longer picks a worker, so there is no
+  // client value worth trusting, and ignoring is safer than letting a stale
+  // field from an older screen turn a valid check into an error.
+  room_day_id: z.string().min(1).optional(),
+}).superRefine((v, ctx) => {
+  if (v.room_day_id) return;
+  // Legacy path: the four fields are required exactly as before.
+  if (!v.assignment_id) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['assignment_id'], message: 'assignment_id is required' });
+  if (!v.worker_id) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['worker_id'], message: 'worker_id is required' });
+  if (!v.room_number) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['room_number'], message: 'A room number is required' });
+  if (v.score === undefined) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['score'], message: 'score is required' });
 });
 
 export interface RecordInspectionRequest {
-  assignment_id: string;
-  worker_id: string;
-  room_number: string;
-  score: number;
+  // Required unless room_day_id is given (then ignored).
+  assignment_id?: string;
+  worker_id?: string;
+  room_number?: string;
+  score?: number;
+  room_day_id?: string;
   comment?: string;
   criteria_scores?: Record<string, number>;
   outcome: 'complete' | 'rework';

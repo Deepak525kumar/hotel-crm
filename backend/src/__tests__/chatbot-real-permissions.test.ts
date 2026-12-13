@@ -78,7 +78,7 @@ describe('registered tools vs. real ROLE_PERMISSIONS', () => {
    * PERFORMED. Workers held the token, saw the tool, and picked it for "how
    * were my rooms rated" -- the answer is analytics.my_stats.
    */
-  const CHECKER_ONLY_SELF_TOOLS = new Set(['quality.my_inspections']);
+  const CHECKER_ONLY_SELF_TOOLS = new Set(['quality.my_inspections', 'housekeeping.rooms_to_check']);
 
   it('lets a real CHECKER use every checker-only self-scoped tool', () => {
     const checker = realActor('CHECKER');
