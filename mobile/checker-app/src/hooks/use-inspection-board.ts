@@ -3,6 +3,7 @@ import useSWR from 'swr';
 import { POLL_INTERVAL_MS } from '@/constants/polling';
 import { api, ApiError } from '@/lib/api';
 import { orderInspectionBoard } from '@/lib/board-inspection';
+import { boardMode } from '@/lib/board-mode';
 import { useAuthStore } from '@/stores/auth-store';
 
 /** Shared by the board and the room check screen, so opening a room costs no request. */
@@ -26,7 +27,7 @@ export const INSPECTION_BOARD_KEY = '/housekeeping/board?status=INSPECTION';
  */
 export function useInspectionBoard() {
   const user = useAuthStore((s) => s.user);
-  const { data: features, error: featuresError } = useSWR(user ? FEATURES_KEY : null, () => api.features(), {
+  const { data: features, error: featuresError, mutate: refetchFeatures } = useSWR(user ? FEATURES_KEY : null, () => api.features(), {
     revalidateIfStale: false,
   });
   const enabled = features?.room_board === true;
@@ -39,7 +40,18 @@ export function useInspectionBoard() {
   const settled = featuresSettled && (!enabled || data !== undefined || board.error !== undefined);
   const status = board.error instanceof ApiError ? board.error.status : 0;
   const loadFailed = enabled && data === undefined && board.error !== undefined && !(status >= 400 && status < 500);
+  const mode = boardMode({
+    features,
+    featuresError,
+    board: data,
+    boardError: board.error,
+    boardErrorStatus: status,
+    typedWhenNoRooms: false,
+  });
   return {
+    mode,
+    // Retry whichever read failed: the switch, or the board.
+    retry: () => (features === undefined ? refetchFeatures() : board.mutate()),
     enabled,
     loadFailed,
     settled,

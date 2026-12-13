@@ -1431,7 +1431,9 @@
     "actionFailed": "Das hat nicht geklappt",
     "notFound": "Dieses Zimmer steht heute nicht auf der Zimmerübersicht.",
     "sentBack": "Eine Kontrolle hat dieses Zimmer zurückgeschickt. Bitte über deine Nacharbeitsaufgabe erneut reinigen.",
-    "openRework": "Meine Nacharbeiten öffnen"
+    "openRework": "Meine Nacharbeiten öffnen",
+    "checkInFirst": "Checke in deine Schicht ein, um die Zimmer zu sehen.",
+    "goHome": "Zu meiner Schicht"
   },
   "roomCheck": {
     "title": "Zu kontrollierende Zimmer",
@@ -1445,6 +1447,7 @@
     "markClean": "Als sauber markieren",
     "sendBack": "Zurückschicken",
     "doneClean": "Zimmer {{room}} als sauber markiert.",
-    "doneSentBack": "Zimmer {{room}} zur Nacharbeit zurückgeschickt."
+    "doneSentBack": "Zimmer {{room}} zur Nacharbeit zurückgeschickt.",
+    "nothingWaiting": "Gerade wartet kein Zimmer auf eine Kontrolle."
   }
 }

@@ -1431,7 +1431,9 @@
     "actionFailed": "That did not work",
     "notFound": "This room is not on today’s board.",
     "sentBack": "A checker sent this room back. Redo it through your rework task.",
-    "openRework": "Open my rework tasks"
+    "openRework": "Open my rework tasks",
+    "checkInFirst": "Check in to your shift to see the rooms.",
+    "goHome": "Go to my shift"
   },
   "roomCheck": {
     "title": "Rooms to check",
@@ -1445,6 +1447,7 @@
     "markClean": "Mark clean",
     "sendBack": "Send back",
     "doneClean": "Room {{room}} marked clean.",
-    "doneSentBack": "Room {{room}} sent back for rework."
+    "doneSentBack": "Room {{room}} sent back for rework.",
+    "nothingWaiting": "Nothing is waiting for a check right now."
   }
 }

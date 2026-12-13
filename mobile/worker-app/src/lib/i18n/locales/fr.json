@@ -1431,7 +1431,9 @@
     "actionFailed": "Cela n’a pas fonctionné",
     "notFound": "Cette chambre ne figure pas sur le tableau du jour.",
     "sentBack": "Un contrôleur a renvoyé cette chambre. Refaites-la via votre tâche de reprise.",
-    "openRework": "Ouvrir mes tâches de reprise"
+    "openRework": "Ouvrir mes tâches de reprise",
+    "checkInFirst": "Pointez votre arrivée pour voir les chambres.",
+    "goHome": "Aller à mon service"
   },
   "roomCheck": {
     "title": "Chambres à contrôler",
@@ -1445,6 +1447,7 @@
     "markClean": "Marquer propre",
     "sendBack": "Renvoyer",
     "doneClean": "Chambre {{room}} marquée propre.",
-    "doneSentBack": "Chambre {{room}} renvoyée pour reprise."
+    "doneSentBack": "Chambre {{room}} renvoyée pour reprise.",
+    "nothingWaiting": "Aucune chambre n’attend de contrôle pour le moment."
   }
 }

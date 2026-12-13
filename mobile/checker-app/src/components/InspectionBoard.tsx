@@ -89,6 +89,11 @@ export function InspectionBoard({ board, onRefresh }: { board: Board; onRefresh:
               {board.hotel.name}
             </ThemedText>
           ) : null}
+          {floors.length === 0 ? (
+            <ThemedText themeColor="textSecondary" style={styles.empty}>
+              {t('roomCheck.nothingWaiting')}
+            </ThemedText>
+          ) : null}
           {floors.map((f) => (
             <View key={f.id} style={styles.floor}>
               <SectionHeader title={f.name} />
@@ -116,4 +121,5 @@ const styles = StyleSheet.create({
   tile: { width: 96, minHeight: 72, borderWidth: 2, borderRadius: Radius.md, padding: Spacing.two, gap: 2 },
   tileNumber: { fontSize: 18 },
   link: { paddingVertical: Spacing.two },
+  empty: { paddingVertical: Spacing.four, textAlign: 'center' },
 });

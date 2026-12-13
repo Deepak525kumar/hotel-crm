@@ -2,6 +2,7 @@ import useSWR from 'swr';
 
 import { POLL_INTERVAL_MS } from '@/constants/polling';
 import { api, ApiError } from '@/lib/api';
+import { boardMode } from '@/lib/board-mode';
 import { useAuthStore } from '@/stores/auth-store';
 
 /** SWR keys shared by the Rooms tab and the room detail, so one fetch feeds both. */
@@ -23,7 +24,7 @@ export const BOARD_KEY = '/housekeeping/board';
  */
 export function useRoomBoard() {
   const user = useAuthStore((s) => s.user);
-  const { data: features, error: featuresError } = useSWR(user ? FEATURES_KEY : null, () => api.features(), {
+  const { data: features, error: featuresError, mutate: refetchFeatures } = useSWR(user ? FEATURES_KEY : null, () => api.features(), {
     // A kill switch, not live data: read on mount, not polled.
     revalidateIfStale: false,
   });
@@ -44,7 +45,18 @@ export function useRoomBoard() {
   // server will not open a board for this worker, so the typed screen stands.
   const status = board.error instanceof ApiError ? board.error.status : 0;
   const loadFailed = enabled && data === undefined && board.error !== undefined && !(status >= 400 && status < 500);
+  const mode = boardMode({
+    features,
+    featuresError,
+    board: data,
+    boardError: board.error,
+    boardErrorStatus: status,
+    typedWhenNoRooms: true,
+  });
   return {
+    mode,
+    // Retry whichever read failed: the switch, or the board.
+    retry: () => (features === undefined ? refetchFeatures() : board.mutate()),
     enabled,
     loadFailed,
     settled,

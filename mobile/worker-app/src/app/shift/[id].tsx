@@ -1,3 +1,4 @@
+import { mutate } from 'swr';
 import { StyleSheet, ScrollView, Pressable, ActivityIndicator, Alert, View, Linking, Platform, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -5,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { getCoordinatesIfAvailable } from '@/lib/optional-location';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { BOARD_KEY } from '@/hooks/use-room-board';
 import { api } from '@/lib/api';
 import { Spacing } from '@/constants/theme';
 import type { WorkerAssignment, Attendance, QualityCheck } from '@/types/api';
@@ -206,6 +208,9 @@ export default function ShiftDetailScreen() {
 
       await api.attendance.checkIn(shift.id, location);
       await reload();
+      // The room board opens and closes with check-in. Without this it waited
+      // for the next one-minute poll -- the "long pause" reported 2026-12-14.
+      void mutate(BOARD_KEY);
       Alert.alert(t('shifts.checkedIn'), t('shifts.checkInSuccess'));
     } catch (err) {
       Alert.alert(t('errors.title'), translateApiError(err, t, 'shifts.checkInFailed'));
@@ -224,6 +229,9 @@ export default function ShiftDetailScreen() {
 
       await api.attendance.checkOut(att.id, location);
       await reload();
+      // The room board opens and closes with check-in. Without this it waited
+      // for the next one-minute poll -- the "long pause" reported 2026-12-14.
+      void mutate(BOARD_KEY);
       Alert.alert(t('shifts.checkedOut'), t('shifts.checkOutSuccess'));
     } catch (err) {
       Alert.alert(t('errors.title'), translateApiError(err, t, 'shifts.checkOutFailed'));
