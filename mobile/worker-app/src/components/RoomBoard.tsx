@@ -95,7 +95,7 @@ export function RoomBoard({ board, onRefresh }: { board: Board; onRefresh: () =>
         ) : null}
         {minutes !== null ? (
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-            ⏱ {t('roomBoard.minutesShort', { minutes })}
+            ⏱ {t('roomBoard.minutesShort', { defaultValue: '{{minutes}} min', minutes })}
           </ThemedText>
         ) : null}
       </Pressable>

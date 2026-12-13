@@ -144,7 +144,7 @@ export default function RoomDetailScreen() {
               </ThemedText>
             ) : null}
             {cleaningMinutes(room) !== null ? (
-              <ThemedText type="smallBold">⏱ {t('roomBoard.tookMinutes', { minutes: cleaningMinutes(room) })}</ThemedText>
+              <ThemedText type="smallBold">⏱ {t('roomBoard.tookMinutes', { defaultValue: 'Took {{minutes}} min', minutes: cleaningMinutes(room) })}</ThemedText>
             ) : null}
             {room.note ? (
               <ThemedText type="small" themeColor="textSecondary">

@@ -67,7 +67,7 @@ export function InspectionBoard({ board, onRefresh }: { board: Board; onRefresh:
         {time ? (
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
             {time}
-            {cleaningMinutes(r) !== null ? ` · ⏱ ${t('roomBoard.minutesShort', { minutes: cleaningMinutes(r) })}` : ''}
+            {cleaningMinutes(r) !== null ? ` · ⏱ ${t('roomBoard.minutesShort', { defaultValue: '{{minutes}} min', minutes: cleaningMinutes(r) })}` : ''}
           </ThemedText>
         ) : null}
       </Pressable>

@@ -149,7 +149,7 @@ export default function RoomCheckScreen() {
             {time
               ? t('roomBoard.cleanedAt', { defaultValue: 'Cleaned by {{name}} at {{time}}', name: who, time })
               : who}
-            {cleaningMinutes(room) !== null ? ` · ⏱ ${t('roomBoard.minutesShort', { minutes: cleaningMinutes(room) })}` : ''}
+            {cleaningMinutes(room) !== null ? ` · ⏱ ${t('roomBoard.minutesShort', { defaultValue: '{{minutes}} min', minutes: cleaningMinutes(room) })}` : ''}
           </ThemedText>
 
           <SectionHeader title={t('quality.checklistTitle')} />
