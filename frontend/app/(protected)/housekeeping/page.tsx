@@ -9,7 +9,6 @@ import { todayKeyInCalendarTimezone } from "@/lib/calendar";
 import { parseRoomList } from "@/lib/room-list";
 import { useAsyncAction } from "@/hooks/useAsyncAction";
 import {
-  Badge,
   Button,
   Card,
   CardContent,
@@ -44,18 +43,6 @@ const OCCUPANCIES: RoomOccupancy[] = ["DEPARTURE", "STAYOVER", "DEPARTURE_ARRIVA
 // cleaning flow; the server refuses them (housekeeping service FLOW_ONLY).
 const MANAGER_STATUSES: RoomCleaningStatus[] = ["UNCLEAN", "CLEAN", "DND", "OUT_OF_ORDER", "OUT_OF_SERVICE", "NO_SERVICE"];
 
-// Same meaning as the manager-app's STATUS_TONE (review 2026-12-13 found the
-// two disagreeing): amber = work to do, blue = in the flow, red = unusable.
-export const STATUS_TONE: Record<RoomCleaningStatus, "neutral" | "success" | "warning" | "danger" | "info"> = {
-  UNCLEAN: "warning",
-  IN_PROGRESS: "info",
-  INSPECTION: "info",
-  CLEAN: "success",
-  DND: "neutral",
-  OUT_OF_ORDER: "danger",
-  OUT_OF_SERVICE: "danger",
-  NO_SERVICE: "neutral",
-};
 
 /** Calendar arithmetic on a YYYY-MM-DD key, at UTC noon so DST cannot move it. */
 export function shiftDay(day: string, by: number): string {
@@ -231,10 +218,13 @@ function BoardTab({ hotelId, day, editable, floors, onSaved }: {
               </Select>
             </div>
           </CardHeader>
-          <CardContent className="py-0">
-            <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+          <CardContent>
+            {/* Tiles, as on the worker/checker/manager apps (owner,
+                2026-12-14): same status colours, so a room looks the same
+                on every screen. Two columns hold German labels at 375px. */}
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
               {floor.rooms.map((room) => (
-                <RoomRow key={room.room_id} room={room} day={day} editable={editable} edit={edits[room.number]}
+                <RoomTile key={room.room_id} room={room} day={day} editable={editable} edit={edits[room.number]}
                   onEdit={(o) => setEdits((e) => ({ ...e, [room.number]: o }))} onStatusSaved={onSaved} />
               ))}
             </ul>
@@ -245,42 +235,60 @@ function BoardTab({ hotelId, day, editable, floors, onSaved }: {
   );
 }
 
-function RoomRow({ room, day, editable, edit, onEdit, onStatusSaved }: {
+// Same tone per status as the apps' tiles (worker-app lib/room-board-style).
+export const TILE_CLASS: Record<RoomCleaningStatus | "none", string> = {
+  UNCLEAN: "border-red-600 bg-red-50 dark:bg-red-950/40",
+  IN_PROGRESS: "border-amber-600 bg-amber-50 dark:bg-amber-950/40",
+  INSPECTION: "border-teal-700 bg-teal-50 dark:bg-teal-950/40",
+  CLEAN: "border-green-700 bg-green-50 dark:bg-green-950/40",
+  DND: "border-gray-300 bg-gray-100 dark:bg-gray-800",
+  OUT_OF_ORDER: "border-gray-300 bg-gray-100 dark:bg-gray-800",
+  OUT_OF_SERVICE: "border-gray-300 bg-gray-100 dark:bg-gray-800",
+  NO_SERVICE: "border-gray-300 bg-gray-100 dark:bg-gray-800",
+  none: "border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900",
+};
+
+/** Whole minutes from Start to Finish; the apps' cleaningMinutes. */
+export function cleaningMinutes(room: Pick<BoardRoom, "cleaning_started_at" | "cleaning_finished_at">): number | null {
+  if (!room.cleaning_started_at || !room.cleaning_finished_at) return null;
+  const ms = Date.parse(room.cleaning_finished_at) - Date.parse(room.cleaning_started_at);
+  if (!Number.isFinite(ms) || ms < 0) return null;
+  return Math.max(1, Math.round(ms / 60000));
+}
+
+function RoomTile({ room, day, editable, edit, onEdit, onStatusSaved }: {
   room: BoardRoom; day: string; editable: boolean; edit?: RoomOccupancy; onEdit: (o: RoomOccupancy) => void; onStatusSaved: () => void;
 }) {
   const { t } = useTranslation();
   const { run, isPending, error } = useAsyncAction();
   const occupancy = edit ?? room.occupancy ?? "";
+  const minutes = cleaningMinutes(room);
   const setStatus = (status: RoomCleaningStatus) =>
     run(() => housekeepingApi.setStatus(room.room_id, { status, day }), { key: "status", onSuccess: onStatusSaved });
 
   return (
-    <li className="flex min-w-0 flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-4">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        <span className="w-16 shrink-0 font-semibold">{room.number}</span>
-        {room.cleaning_status ? (
-          <Badge tone={STATUS_TONE[room.cleaning_status]}>{t(`housekeeping.status.${room.cleaning_status}`)}</Badge>
-        ) : (
-          <Badge tone="neutral">{t("housekeeping.notSet")}</Badge>
-        )}
-        {room.cleaned_by && <span className="truncate text-xs text-gray-500">{room.cleaned_by.name}</span>}
+    <li data-testid={`room-tile-${room.number}`} className={`flex min-w-0 flex-col gap-2 rounded-lg border-2 p-3 ${TILE_CLASS[room.cleaning_status ?? "none"]}`}>
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-lg font-semibold">{room.number}</span>
+        {edit && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-blue-500" aria-label={t("housekeeping.unsaved")} />}
       </div>
-      {/* grid-cols-2, not flex: two selects with German labels overflowed
-          375px (frontend/CLAUDE.md, the admin dashboard lesson). */}
-      <div className="grid w-full min-w-0 grid-cols-2 gap-2 sm:w-auto">
-        <Select aria-label={t("housekeeping.occupancyFor", { room: room.number })} className={edit ? "ring-2 ring-blue-400" : undefined}
-          value={occupancy} disabled={!editable} onChange={(e) => e.target.value && onEdit(e.target.value as RoomOccupancy)}>
-          <option value="" disabled>{t("housekeeping.notSet")}</option>
-          {OCCUPANCIES.map((o) => <option key={o} value={o}>{t(`housekeeping.occupancy.${o}`)}</option>)}
-        </Select>
-        <Select aria-label={t("housekeeping.statusFor", { room: room.number })} value="" disabled={!editable || isPending()}
-          onChange={(e) => e.target.value && setStatus(e.target.value as RoomCleaningStatus)}>
-          <option value="">{t("housekeeping.changeStatus")}</option>
-          {MANAGER_STATUSES.filter((s) => s !== room.cleaning_status).map((s) => (
-            <option key={s} value={s}>{t(`housekeeping.status.${s}`)}</option>
-          ))}
-        </Select>
+      <div className="min-w-0 space-y-0.5 text-xs">
+        <p className="font-medium">{room.cleaning_status ? t(`housekeeping.status.${room.cleaning_status}`) : t("housekeeping.notSet")}</p>
+        {room.cleaned_by && <p className="truncate text-gray-600 dark:text-gray-300">{room.cleaned_by.name}</p>}
+        {minutes !== null && <p className="text-gray-600 dark:text-gray-300">⏱ {t("roomBoard.minutesShort", { defaultValue: "{{minutes}} min", minutes })}</p>}
       </div>
+      <Select aria-label={t("housekeeping.occupancyFor", { room: room.number })} className={edit ? "ring-2 ring-blue-400" : undefined}
+        value={occupancy} disabled={!editable} onChange={(e) => e.target.value && onEdit(e.target.value as RoomOccupancy)}>
+        <option value="" disabled>{t("housekeeping.notSet")}</option>
+        {OCCUPANCIES.map((o) => <option key={o} value={o}>{t(`housekeeping.occupancy.${o}`)}</option>)}
+      </Select>
+      <Select aria-label={t("housekeeping.statusFor", { room: room.number })} value="" disabled={!editable || isPending()}
+        onChange={(e) => e.target.value && setStatus(e.target.value as RoomCleaningStatus)}>
+        <option value="">{t("housekeeping.changeStatus")}</option>
+        {MANAGER_STATUSES.filter((s) => s !== room.cleaning_status).map((s) => (
+          <option key={s} value={s}>{t(`housekeeping.status.${s}`)}</option>
+        ))}
+      </Select>
       {error && <FormError>{error}</FormError>}
     </li>
   );

@@ -1412,7 +1412,8 @@
       "copy": "Same occupancy as yesterday at {{hotel}}",
       "set": "Set today's rooms at {{hotel}}",
       "more": "{{names}} and {{count}} more"
-    }
+    },
+    "unsaved": "Unsaved change"
   },
   "roomBoard": {
     "title": "Rooms",

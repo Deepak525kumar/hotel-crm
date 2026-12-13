@@ -1412,7 +1412,8 @@
       "copy": "Belegung wie gestern im {{hotel}}",
       "set": "Zimmer für heute im {{hotel}} festlegen",
       "more": "{{names}} und {{count}} weitere"
-    }
+    },
+    "unsaved": "Nicht gespeicherte Änderung"
   },
   "roomBoard": {
     "title": "Zimmer",

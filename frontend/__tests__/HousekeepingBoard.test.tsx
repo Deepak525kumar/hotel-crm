@@ -81,3 +81,24 @@ it("makes a day outside the server's write window view-only instead of failing o
   expect(await screen.findByText(/view-only/)).toBeInTheDocument();
   expect(screen.getByLabelText("Occupancy for room 101")).toBeDisabled();
 });
+
+// Owner 2026-12-14: the web board looks like the apps' board -- coloured
+// tiles by status, who cleaned the room and the time it took.
+it("draws rooms as status-coloured tiles with the cleaner and time taken", async () => {
+  api.board.mockImplementation(async (q = {}) => {
+    const b = boardFor("hA", q.day ?? todayKeyInCalendarTimezone());
+    b.floors[0]!.rooms[0] = {
+      ...b.floors[0]!.rooms[0]!,
+      cleaning_status: "CLEAN",
+      cleaned_by: { id: "w1", name: "Mila Brandt" },
+      cleaning_started_at: "2026-12-14T08:00:00Z",
+      cleaning_finished_at: "2026-12-14T08:24:00Z",
+    };
+    return b;
+  });
+  renderPage();
+  const tile = await screen.findByTestId("room-tile-101");
+  expect(tile.className).toMatch(/border-green-700/);
+  expect(tile).toHaveTextContent("Mila Brandt");
+  expect(tile).toHaveTextContent("24");
+});

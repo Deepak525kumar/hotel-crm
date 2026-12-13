@@ -1412,7 +1412,8 @@
       "copy": "Même occupation qu'hier à {{hotel}}",
       "set": "Définir les chambres du jour à {{hotel}}",
       "more": "{{names}} et {{count}} autres"
-    }
+    },
+    "unsaved": "Modification non enregistrée"
   },
   "roomBoard": {
     "title": "Chambres",
