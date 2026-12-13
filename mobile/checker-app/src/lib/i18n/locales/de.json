@@ -1450,7 +1450,8 @@
     "checkInFirst": "Checke in deine Schicht ein, um die Zimmer zu sehen.",
     "goHome": "Zu meiner Schicht",
     "minutesShort": "{{minutes}} Min.",
-    "tookMinutes": "Dauer: {{minutes}} Min."
+    "tookMinutes": "Dauer: {{minutes}} Min.",
+    "reworkNeeded": "Nacharbeit nötig"
   },
   "roomCheck": {
     "title": "Zu kontrollierende Zimmer",

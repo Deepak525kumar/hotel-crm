@@ -10,7 +10,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Card, SectionHeader } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { cleaningMinutes, orderBoard } from '@/lib/room-board-order';
+import { cleaningMinutes, isSentBackToMe, orderBoard } from '@/lib/room-board-order';
 import { statusTone, type TileTone } from '@/lib/room-board-style';
 import type { Board, BoardRoom } from '@/types/api';
 
@@ -59,8 +59,10 @@ export function RoomBoard({ board, onRefresh }: { board: Board; onRefresh: () =>
   };
 
   const tile = (r: BoardRoom) => {
-    const fill = fills[statusTone(r.cleaning_status)];
-    const status = statusText(r, t);
+    const rework = isSentBackToMe(r);
+    // A sent-back room reads as rework in red, whatever its board status.
+    const fill = fills[rework ? 'danger' : statusTone(r.cleaning_status)];
+    const status = rework ? `↺ ${t('roomBoard.reworkNeeded', 'Rework needed')}` : statusText(r, t);
     const occupancy = occupancyText(r, t);
     const minutes = cleaningMinutes(r);
     return (

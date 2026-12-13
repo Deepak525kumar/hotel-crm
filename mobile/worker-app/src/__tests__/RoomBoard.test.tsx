@@ -45,6 +45,21 @@ describe('RoomBoard', () => {
     expect(mockPush).toHaveBeenCalledWith('/room/r-101');
   });
 
+  // Owner report 2026-12-14: a room a checker sent back showed only
+  // "Inspection" or "Unclean" -- nothing said rework. The server's rework id
+  // makes it a red "Rework needed" tile in My rooms, whatever its status.
+  it('shows a sent-back room as Rework needed, even if the board still says Inspection', async () => {
+    await changeLanguage('en');
+    const sentBack: Board = {
+      ...board,
+      floors: [{ id: 'f1', name: '1. OG', counts, rooms: [room('214', { cleaning_status: 'INSPECTION', rework_assignment_id: 'rw-1' })] }],
+    };
+    const { getAllByText, queryByText } = await render(<RoomBoard board={sentBack} onRefresh={async () => undefined} />);
+    expect(getAllByText(/Rework needed/).length).toBe(1);
+    // Listed under My rooms, so its floor heading is not drawn at all.
+    expect(queryByText(/1\. OG/)).toBeNull();
+  });
+
   it('renders in German', async () => {
     await changeLanguage('de');
     const { getByLabelText, getByText } = await render(<RoomBoard board={board} onRefresh={async () => undefined} />);

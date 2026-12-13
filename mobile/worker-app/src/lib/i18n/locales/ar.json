@@ -1451,7 +1451,8 @@
     "checkInFirst": "سجّل حضورك في نوبتك لترى الغرف.",
     "goHome": "اذهب إلى نوبتي",
     "minutesShort": "{{minutes}} د",
-    "tookMinutes": "استغرق {{minutes}} دقيقة"
+    "tookMinutes": "استغرق {{minutes}} دقيقة",
+    "reworkNeeded": "تحتاج إعادة"
   },
   "roomCheck": {
     "title": "غرف للفحص",

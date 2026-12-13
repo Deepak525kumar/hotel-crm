@@ -1450,7 +1450,8 @@
     "checkInFirst": "Check in to your shift to see the rooms.",
     "goHome": "Go to my shift",
     "minutesShort": "{{minutes}} min",
-    "tookMinutes": "Took {{minutes}} min"
+    "tookMinutes": "Took {{minutes}} min",
+    "reworkNeeded": "Rework needed"
   },
   "roomCheck": {
     "title": "Rooms to check",

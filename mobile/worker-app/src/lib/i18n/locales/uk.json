@@ -1450,7 +1450,8 @@
     "checkInFirst": "Відмітьте прихід на зміну, щоб побачити номери.",
     "goHome": "До моєї зміни",
     "minutesShort": "{{minutes}} хв",
-    "tookMinutes": "Тривалість: {{minutes}} хв"
+    "tookMinutes": "Тривалість: {{minutes}} хв",
+    "reworkNeeded": "Потрібна переробка"
   },
   "roomCheck": {
     "title": "Номери для перевірки",

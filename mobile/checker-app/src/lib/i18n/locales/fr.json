@@ -1450,7 +1450,8 @@
     "checkInFirst": "Pointez votre arrivée pour voir les chambres.",
     "goHome": "Aller à mon service",
     "minutesShort": "{{minutes}} min",
-    "tookMinutes": "Durée : {{minutes}} min"
+    "tookMinutes": "Durée : {{minutes}} min",
+    "reworkNeeded": "À refaire"
   },
   "roomCheck": {
     "title": "Chambres à contrôler",

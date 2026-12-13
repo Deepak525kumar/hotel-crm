@@ -136,3 +136,14 @@ describe('cleaningMinutes (owner 2026-12-14: show the time taken)', () => {
     expect(cleaningMinutes({ cleaning_started_at: '2026-12-14T09:05:00Z', cleaning_finished_at: null })).toBeNull();
   });
 });
+
+describe('isSentBackToMe (owner report 2026-12-14)', () => {
+  const { isSentBackToMe } = jest.requireActual('@/lib/room-board-order') as typeof import('@/lib/room-board-order');
+  it('trusts the server rework id whatever the status', () => {
+    expect(isSentBackToMe(room('1', { cleaning_status: 'INSPECTION', rework_assignment_id: 'rw' }))).toBe(true);
+  });
+  it('still reads mine + UNCLEAN as sent back on an older server', () => {
+    expect(isSentBackToMe(room('1', { cleaning_status: 'UNCLEAN', mine: true }))).toBe(true);
+    expect(isSentBackToMe(room('1', { cleaning_status: 'UNCLEAN', mine: false }))).toBe(false);
+  });
+});

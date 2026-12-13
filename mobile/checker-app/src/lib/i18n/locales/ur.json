@@ -1451,7 +1451,8 @@
     "checkInFirst": "کمرے دیکھنے کے لیے اپنی شفٹ میں چیک اِن کریں۔",
     "goHome": "میری شفٹ پر جائیں",
     "minutesShort": "{{minutes}} منٹ",
-    "tookMinutes": "وقت لگا: {{minutes}} منٹ"
+    "tookMinutes": "وقت لگا: {{minutes}} منٹ",
+    "reworkNeeded": "دوبارہ کام درکار"
   },
   "roomCheck": {
     "title": "چیک کرنے کے کمرے",

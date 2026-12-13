@@ -37,6 +37,12 @@ export function isMineInProgress(r: BoardRoom): boolean {
  * in "to clean", where it would look like anyone's room to take.
  */
 export function isSentBackToMe(r: BoardRoom): boolean {
+  // The server's own word first (2026-12-14): it names my open rework task
+  // for the room. Owner report the same day -- "nowhere in the room tab is
+  // the worker able to see that rework is required": a room sent back
+  // through the old room picker never leaves INSPECTION on the board, so
+  // the status test alone missed it.
+  if (r.rework_assignment_id) return true;
   return r.mine && r.cleaning_status === 'UNCLEAN';
 }
 
