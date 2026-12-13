@@ -177,21 +177,42 @@ export const myRoomsTodayTool = registerTool<MyRoomsArgs>({
 const RoomArgs = z.object({ room_number: ROOM_NUMBER }).strict();
 type RoomArgs = z.infer<typeof RoomArgs>;
 
-export const startRoomTool = registerTool<RoomArgs>({
+/**
+ * START, OR STOP, ONE ROOM. Extended 2026-12-14 (owner tool audit): the app
+ * has a Cancel button for a room started by mistake and Orla had nothing for
+ * it. Extended here rather than added beside it, by the rule in the repo
+ * CLAUDE.md: stopping is the undo of starting, on the same room, for the same
+ * cleaner, and a second tool would compete for "214".
+ */
+const StartArgs = z
+  .object({
+    room_number: ROOM_NUMBER,
+    /** True to stop: release a room this cleaner started by mistake. */
+    stop: z.boolean().optional(),
+  })
+  .strict();
+type StartArgs = z.infer<typeof StartArgs>;
+
+export const startRoomTool = registerTool<StartArgs>({
   name: 'housekeeping.start_room',
   description:
-    'Marks one room on the room board as being cleaned by this cleaner (starts and claims it). Use for "start 214", ' +
-    '"I am starting room 12", "fange mit 214 an". One room per call.',
+    'Marks one room on the room board as started (this cleaner claims it), or stops one started by mistake so it is ' +
+    'free again. Use when a cleaner begins a room, or says they started the wrong one. Examples: ' +
+    '"start 214" -> room_number="214"; "I am starting room 12"; "fange mit 214 an"; ' +
+    '"I started 214 by mistake" -> room_number="214", stop=true; "stop 305" -> stop=true; ' +
+    '"214 doch nicht" -> stop=true. One room per call. When the room is DONE use housekeeping.finish_room.',
   // Unconfirmed: a cleaner starts dozens of rooms a shift, and the start is
   // undone by cancelling it (app button), which releases the claim untouched.
   tier: 'LOW_RISK_WRITE',
   confirm: false,
   audience: WORKER_ONLY,
 
-  interfaceRef: 'IF-HK-StartRoom (housekeeping/service.ts startRoom())',
-  approvalRef: APPROVED_2026_12_13_ROOM_BOARD_WORKER,
+  interfaceRef: 'IF-HK-StartRoom (housekeeping/service.ts startRoom(), cancelStart() for stop)',
+  approvalRef:
+    APPROVED_2026_12_13_ROOM_BOARD_WORKER +
+    ' Extended by owner approval 2026-12-14 (tool audit): stop=true releases a room the caller started by mistake.',
 
-  args: RoomArgs,
+  args: StartArgs,
   permission: 'rooms:write',
   scopeCheck: 'self',
 
@@ -199,6 +220,12 @@ export const startRoomTool = registerTool<RoomArgs>({
     const found = await oneRoom(actor, args.room_number);
     if (found.kind !== 'room') return found.refusal;
     try {
+      if (args.stop) {
+        // The service releases only the caller's OWN claim, and refuses
+        // otherwise ("You are not cleaning room 214").
+        await housekeepingService.cancelStart(toServiceActor(actor), found.room.room_id, undefined, RoomStatusSource.ORLA);
+        return { stopped: found.room.number };
+      }
       await housekeepingService.startRoom(toServiceActor(actor), found.room.room_id, undefined, RoomStatusSource.ORLA);
       return { started: found.room.number };
     } catch (error) {
@@ -210,7 +237,8 @@ export const startRoomTool = registerTool<RoomArgs>({
   compress: (raw: unknown): CompactResult => {
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
-    const r = raw as { started: string };
+    const r = raw as { started?: string; stopped?: string };
+    if (r.stopped) return { summary: `Room ${r.stopped} is free again.`, data: { room: r.stopped, stopped: true } };
     return { summary: `Room ${r.started} is yours -- started.`, data: { room: r.started } };
   },
   maxResultTokens: 60,

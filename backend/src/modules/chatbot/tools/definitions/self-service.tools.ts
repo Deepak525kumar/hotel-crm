@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { UserRole } from '@prisma/client';
 import { SKILLS, SKILL_TAG, freeStaffFor, shuffle } from '../free-staff-pick.js';
 import { todayInCalendarTimezone } from '../../../../lib/utils.js';
+import { isWorkerInReviewerScope } from '../../../../lib/scope.js';
 import { isoDate } from '../schema-primitives.js';
 import { assignmentService } from '../../../assignments/service.js';
 import { hrService } from '../../../hr/service.js';
@@ -307,7 +308,8 @@ export const listMyNotifications = registerTool<MyNotificationsArgs>({
   name: 'notifications.list_mine',
   description:
     "List the authenticated user's own notifications, newest first. Use for questions " +
-    'like "do I have any messages", "any updates for me", "was I notified about anything".',
+    'like "do I have any messages", "any updates for me", "was I notified about anything", ' +
+    '"habe ich neue Nachrichten?". To mark one as read use notifications.mark_read.',
   tier: 'READ_ONLY',
   confirm: false,
 
@@ -385,7 +387,17 @@ export const listMyNotifications = registerTool<MyNotificationsArgs>({
  * these apart, the registry needs a role-conditional form, not another
  * per-tool workaround.
  */
-const MyContractArgs = z.object({}).strict();
+const MyContractArgs = z
+  .object({
+    /**
+     * A team member, for a manager (extended 2026-12-14, owner tool audit:
+     * the manager app shows a member's contract and Orla could not). Left out
+     * means the caller's own contract, exactly as before.
+     */
+    worker_name: z.string().trim().min(2).max(80).optional(),
+    hotel_name: z.string().trim().min(2).max(120).optional(),
+  })
+  .strict();
 
 type MyContractArgs = z.infer<typeof MyContractArgs>;
 
@@ -405,6 +417,11 @@ interface ContractLike {
  * cost tokens on every turn and give the model strings it might repeat back.
  */
 function compressContract(raw: unknown): CompactResult {
+  const refusal = asRefusal(raw);
+  if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
+  // A team member's contract carries whose it is (2026-12-14 extension).
+  const of = (raw as { of?: string } | null)?.of;
+  if (of && (raw as { none?: boolean }).none) return { summary: `${of} has no contract on file yet.`, data: null };
   const contract = raw as ContractLike | null;
 
   if (!contract) {
@@ -425,7 +442,7 @@ function compressContract(raw: unknown): CompactResult {
 
   const ends = contract.end_date ? `ends ${contract.end_date}` : 'no end date (permanent)';
   return {
-    summary: `Contract ${contract.status.toLowerCase()}, ${ends}.`,
+    summary: `${of ? `${of}'s contract` : 'Contract'} ${contract.status.toLowerCase()}, ${ends}.`,
     data,
   };
 }
@@ -433,9 +450,11 @@ function compressContract(raw: unknown): CompactResult {
 export const getMyContract = registerTool<MyContractArgs>({
   name: 'hr.my_contract',
   description:
-    "Get the authenticated user's OWN employment contract status: position, start and end " +
-    'dates, whether a signed copy is on file. Use for questions like "when does my contract ' +
-    'end", "what is my contract status", "am I permanent".',
+    "Gets an employment contract's status: position, start and end dates, whether a signed copy is on file. " +
+    'Your own, or (for a manager) a team member\'s. Use when asked about a contract. Examples: ' +
+    '"when does my contract end" -> no arguments; "am I permanent"; "wann endet mein Vertrag?"; ' +
+    '"when does Anna\'s contract end" -> worker_name="Anna"; "is Tomasz permanent?" -> worker_name="Tomasz"; ' +
+    '"Vertrag von Anna" -> worker_name="Anna".',
   tier: 'READ_ONLY',
   confirm: false,
 
@@ -443,7 +462,9 @@ export const getMyContract = registerTool<MyContractArgs>({
   approvalRef:
     APPROVED_2026_09_08 +
     ' Registration note: ' +
-    'Self-scoped + READ_ONLY. Gated by anyOf because the route gates by role.',
+    'Self-scoped + READ_ONLY. Gated by anyOf because the route gates by role.' +
+    ' Extended by owner approval 2026-12-14 (tool audit): a manager may name a team member; the name is' +
+    " resolved inside their own roster and the route's reviewer-scope check is re-applied.",
 
   args: MyContractArgs,
   // Mirrors requireContractReadAccess() (hr/routes.ts:121-123): worker and
@@ -458,8 +479,29 @@ export const getMyContract = registerTool<MyContractArgs>({
     'expressible as an argument, and getContractStatus re-checks it.',
   scopeCheck: 'self',
 
-  invoke: async (_args, actor) => {
+  invoke: async (args, actor) => {
     const serviceActor = toServiceActor(actor);
+    if (args.worker_name) {
+      // A TEAM MEMBER'S contract: managers, regional managers and admins
+      // only -- the roles that hold hr:read, the token the HTTP route checks
+      // for anyone but the owner. Workers and checkers are refused outright.
+      if (!actor.permissions.includes('hr:read')) {
+        return refuse('OUT_OF_SCOPE', 'You can only see your own contract.');
+      }
+      const hotel = await resolveHotelReference(args.hotel_name, actor);
+      if (hotel.status !== 'RESOLVED') return refuseUnresolvedHotel(hotel);
+      const worker = await resolveWorkerReference(args.worker_name, actor, hotel.hotelId);
+      if (worker.status !== 'RESOLVED') return refuseUnresolved(worker);
+      // The same gate as GET /hr/workers/:id/contract-status
+      // (scopeWorkerReadRoute): admin passes; others must have the worker in
+      // their reviewer scope. Resolution above already bounds the roster;
+      // this repeats the route's own check rather than relying on it.
+      if (actor.role !== 'admin' && !(await isWorkerInReviewerScope(actor.scope ?? null, worker.workerId))) {
+        return refuse('OUT_OF_SCOPE', `${worker.fullName} is not on your team.`);
+      }
+      const contract = await hrService.getContractStatus(worker.workerId, serviceActor.userId, serviceActor.role);
+      return contract ? { ...contract, of: worker.fullName } : { none: true, of: worker.fullName };
+    }
     // The actor id is passed as BOTH the subject and the caller. That is what
     // makes this "my contract" and nothing else -- getContractStatus's own
     // guard (worker/checker may only view their own) is then satisfied by
@@ -544,7 +586,8 @@ export const listMyPayslips = registerTool<MyPayslipsArgs>({
   description:
     "List the authenticated user's OWN payslip requests and whether each has been " +
     'fulfilled. Use for questions like "have I got my payslip", "did they send my ' +
-    'payslip", "my payslip requests".',
+    'payslip", "my payslip requests", "ist meine Lohnabrechnung da?". It only reads; to ASK for a ' +
+    'payslip use hr.request_payslip.',
   tier: 'READ_ONLY',
   confirm: false,
 
@@ -1068,7 +1111,7 @@ export const listTeamAssignments = registerTool<TeamAssignmentsArgs>({
   description:
     "List the shifts SCHEDULED across the manager's OWN hotel or group -- the plan, " +
     'not what happened. Use for "who is working tomorrow", "show me Anna\'s shifts", ' +
-    '"what is scheduled at my hotel". Search for one person by name with q. Returns ' +
+    '"what is scheduled at my hotel", "wer arbeitet morgen?". Search for one person by name with q. Returns ' +
     'the worker, hotel, day and status of each shift.\n\n' +
     'When the question names a day or a period, ALWAYS pass from and to as ' +
     'YYYY-MM-DD -- both, or neither. For "tomorrow" set both to tomorrow; for "this ' +
@@ -1665,13 +1708,13 @@ export const markWorkerAbsence = registerTool<MarkWorkerAbsenceArgs>({
     "Record a sick or vacation day for one of the manager's OWN staff (worker or checker). A hotel " +
     'whose name contains "holiday" (such as "Holiday Inn") is a HOTEL, never an absence. Use when ' +
     'you are TOLD that someone is off: "Anna is off sick on Monday", "Tomasz called ' +
-    'in sick", "book Maria off next Friday". Give the worker\'s name as they are ' +
+    'in sick", "book Maria off next Friday", "Anna ist morgen krank". Give the worker\'s name as they are ' +
     'known at the hotel; the day must be YYYY-MM-DD.\n\n' +
     'Do NOT use this to answer a QUESTION about who is off -- "who called in sick?", ' +
     '"wer ist heute krank?" are asking, not telling, and are answered by ' +
     'calendar.team_absences. Never guess a name: if you were not given one, ask. ' +
     'A holiday requires a reason and a sick day does not; never invent the reason. ' +
-    "This does not record the manager's own absence -- use calendar.mark_my_absence.",
+    'To take a sick or holiday day away again use calendar.withdraw_worker_absence.',
   tier: 'HIGH_RISK_WRITE',
   confirm: true,
 

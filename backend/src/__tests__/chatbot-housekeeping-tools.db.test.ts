@@ -19,6 +19,7 @@ import { HousekeepingService } from '../modules/housekeeping/service.js';
 import { todayInCalendarTimezone } from '../lib/utils.js';
 import { ROLE_PERMISSIONS } from '../config/constants.js';
 import { actorFromRequest, type ActorContext } from '../modules/chatbot/tools/actor.js';
+import { isRetired } from '../modules/chatbot/tools/registry.js';
 import {
   boardSummaryTool,
   copyOccupancyTool,
@@ -112,26 +113,37 @@ describe('housekeeping.* Orla tools (real database)', () => {
     expect(otherName).toBeTruthy();
   });
 
-  it('copy_occupancy: copies the day before exactly, with exceptions, and only what differs', async () => {
+  // copy_occupancy was merged into set_occupancy (copy_previous_day) on
+  // 2026-12-14, so these drive the path the model now uses.
+  it('set_occupancy "same as yesterday": copies the day before exactly, with exceptions, and only what differs', async () => {
     const svc = { userId: mgr.userId, role: 'manager', scope: mgr.scope } as never;
     await hk.setOccupancy(svc, { hotel_id: hotelId, day: YESTERDAY, rooms: [
       { room: '101', occupancy: 'DEPARTURE' }, { room: '104', occupancy: 'ARRIVAL' }, { room: '105', occupancy: 'STAYOVER' },
     ] });
-    const prep = await prepared(copyOccupancyTool, { day: TODAY, except: [{ occupancy: 'vacant', rooms: '105' }] });
+    const prep = await prepared(setOccupancyTool, { day: TODAY, copy_previous_day: true, except: [{ occupancy: 'vacant', rooms: '105' }] });
     // 101 is already DEPARTURE today, so it is not a change; 105's exception wins.
     expect(prep.args?.changes).toEqual([{ occupancy: 'arrival', rooms: '104' }, { occupancy: 'vacant', rooms: '105' }]);
-    await copyOccupancyTool.invoke(prep.args!, mgr);
+    await setOccupancyTool.invoke(prep.args!, mgr);
     // The service's own rule: arrivals and vacant rooms need no cleaning.
     expect(await occ(TODAY)).toMatchObject({ '104': 'ARRIVAL/CLEAN', '105': 'VACANT/CLEAN', '101': 'DEPARTURE/UNCLEAN' });
     // Exact copy: run again, the only difference left is the exception.
+    expect((await prepared(setOccupancyTool, { day: TODAY, copy_previous_day: true } as Parameters<typeof setOccupancyTool.invoke>[0])).args?.changes).toEqual([{ occupancy: 'stayover', rooms: '105' }]);
+    // The old tool is hidden, and its own path still gives the same answer.
+    expect(isRetired(copyOccupancyTool)).toBe(true);
     expect((await prepared(copyOccupancyTool, { day: TODAY } as Parameters<typeof copyOccupancyTool.invoke>[0])).args?.changes).toEqual([{ occupancy: 'stayover', rooms: '105' }]);
   });
 
-  it('copy_occupancy: says there is nothing to copy rather than confirming an empty change', async () => {
+  it('set_occupancy "same as yesterday": says there is nothing to copy rather than confirming an empty change', async () => {
     // Nothing was saved for the day before YESTERDAY.
-    const prep = await prepared(copyOccupancyTool, { day: YESTERDAY } as Parameters<typeof copyOccupancyTool.invoke>[0]);
+    const prep = await prepared(setOccupancyTool, { day: YESTERDAY, copy_previous_day: true });
     expect(prep.args).toBeUndefined();
     expect(prep.refused?.message).toContain('No occupancy was saved');
+  });
+
+  it('set_occupancy asks for rooms when given neither a list nor "same as yesterday"', async () => {
+    const prep = await prepared(setOccupancyTool, { day: TODAY });
+    expect(prep.args).toBeUndefined();
+    expect(prep.refused?.message).toMatch(/same as yesterday/);
   });
 
   it('set_room_status: sets named rooms and leaves the rest', async () => {

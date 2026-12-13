@@ -220,7 +220,7 @@ export const requestMyPayslip = registerTool<PayslipArgs>({
     'Raise a request for the authenticated user\'s own payslip. Use for "send me my ' +
     'payslip", "I need my Lohnabrechnung", "can I get last month\'s payslip". Optionally ' +
     'pass a short note saying which period. Returns confirmation that the request was ' +
-    'raised; HR fulfils it separately.',
+    'raised; HR fulfils it separately. To check on payslips already asked for use hr.my_payslips.',
   // Reversible in the sense that matters: it creates a request somebody
   // actions, not a document or a payment. Nothing is disclosed by raising it.
   tier: 'LOW_RISK_WRITE',

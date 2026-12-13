@@ -4,6 +4,18 @@ const mockGetContractStatus = jest.fn() as jest.MockedFunction<(...a: any[]) => 
 jest.mock('../modules/hr/service.js', () => ({
   hrService: { getContractStatus: mockGetContractStatus },
 }));
+const mockResolveHotel = jest.fn() as jest.MockedFunction<(...a: any[]) => any>;
+const mockResolveWorker = jest.fn() as jest.MockedFunction<(...a: any[]) => any>;
+const mockInScope = jest.fn() as jest.MockedFunction<(...a: any[]) => any>;
+jest.mock('../modules/chatbot/tools/worker-reference.js', () => ({
+  ...(jest.requireActual('../modules/chatbot/tools/worker-reference.js') as object),
+  resolveHotelReference: mockResolveHotel,
+  resolveWorkerReference: mockResolveWorker,
+}));
+jest.mock('../lib/scope.js', () => ({
+  ...(jest.requireActual('../lib/scope.js') as object),
+  isWorkerInReviewerScope: mockInScope,
+}));
 
 import { getMyContract } from '../modules/chatbot/tools/definitions/self-service.tools.js';
 import { ROLE_PERMISSIONS } from '../config/constants.js';
@@ -44,8 +56,9 @@ describe('hr.my_contract', () => {
     expect(mockGetContractStatus).toHaveBeenCalledWith('user_WORKER', 'user_WORKER', 'worker');
   });
 
-  it('accepts NO arguments at all, so there is nothing to point at another person', () => {
+  it('takes no ids -- only a name, resolved inside the caller\'s own roster', () => {
     expect(getMyContract.args.safeParse({}).success).toBe(true);
+    expect(getMyContract.args.safeParse({ worker_name: 'Anna' }).success).toBe(true);
     for (const bad of [{ worker_id: 'x' }, { user_id: 'x' }, { workerId: 'x' }, { anything: 1 }]) {
       expect(getMyContract.args.safeParse(bad).success).toBe(false);
     }
@@ -107,5 +120,56 @@ describe('hr.my_contract', () => {
     // the applicant's own upload path writes no Contract column.
     expect((getMyContract.compress(contract({ signed_scan_uploaded: false })).data as any).signed_copy_received).toBe(false);
     expect((getMyContract.compress(contract({ signed_scan_uploaded: true })).data as any).signed_copy_received).toBe(true);
+  });
+});
+
+/*
+ * Extended 2026-12-14 (owner tool audit): the manager app shows a team
+ * member's contract and Orla could not. Asking about someone else is a
+ * manager's read only, through their own roster and the route's scope check.
+ */
+describe('hr.my_contract -- a team member, for a manager', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGetContractStatus.mockResolvedValue(contract({ worker_id: 'w1' }));
+    mockResolveHotel.mockResolvedValue({ status: 'RESOLVED', hotelId: 'h1', name: 'Demo Lindenhof' });
+    mockResolveWorker.mockResolvedValue({ status: 'RESOLVED', workerId: 'w1', fullName: 'Anna Braun', hotelId: 'h1' });
+    mockInScope.mockResolvedValue(true);
+  });
+
+  it('"when does Anna\'s contract end": reads that person\'s contract and says whose it is', async () => {
+    const out = await getMyContract.invoke({ worker_name: 'Anna' }, actorFor('MANAGER'));
+    expect(mockGetContractStatus).toHaveBeenCalledWith('w1', 'user_MANAGER', 'manager');
+    expect(getMyContract.compress!(out).summary).toBe("Anna Braun's contract active, ends 2026-12-31.");
+  });
+
+  it('refuses a worker or checker asking about someone else, without reading anything', async () => {
+    for (const role of ['WORKER', 'CHECKER']) {
+      const out = await getMyContract.invoke({ worker_name: 'Anna' }, actorFor(role));
+      expect(getMyContract.compress!(out).summary).toBe('You can only see your own contract.');
+    }
+    expect(mockResolveWorker).not.toHaveBeenCalled();
+    expect(mockGetContractStatus).not.toHaveBeenCalled();
+  });
+
+  it("repeats the route's scope check, and refuses someone outside it", async () => {
+    mockInScope.mockResolvedValue(false);
+    const out = await getMyContract.invoke({ worker_name: 'Anna' }, actorFor('REGIONAL_MANAGER'));
+    expect(getMyContract.compress!(out).summary).toBe('Anna Braun is not on your team.');
+    expect(mockGetContractStatus).not.toHaveBeenCalled();
+  });
+
+  it('carries an unknown name through as the resolver\'s refusal', async () => {
+    mockResolveWorker.mockResolvedValue({ status: 'NOT_FOUND', query: 'Zed' });
+    const out = await getMyContract.invoke({ worker_name: 'Zed' }, actorFor('MANAGER'));
+    expect(getMyContract.compress!(out).summary).toMatch(/Zed/);
+    expect(mockGetContractStatus).not.toHaveBeenCalled();
+  });
+
+  it('says plainly when the team member has no contract yet', async () => {
+    mockGetContractStatus.mockResolvedValue(null);
+    const out = await getMyContract.invoke({ worker_name: 'Anna' }, actorFor('ADMIN'));
+    expect(getMyContract.compress!(out).summary).toBe('Anna Braun has no contract on file yet.');
+    expect(mockInScope).not.toHaveBeenCalled();
   });
 });

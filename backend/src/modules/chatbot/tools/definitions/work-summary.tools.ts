@@ -122,9 +122,9 @@ export const teamWorkSummary = registerTool<WorkSummaryArgs>({
   description:
     "Summarises how much work the caller's TEAM did over a date range, in one answer: shifts " +
     'planned, finished and cancelled, how many people worked, hours clocked, late arrivals, ' +
-    'no-shows and rooms logged. Use when a manager asks how much work was done: "how much work ' +
-    'did we do last week", "give me the data for 07.09.2026", "wie viel haben wir im August ' +
-    'geschafft". Dates are YYYY-MM-DD, at most 92 days apart; leave them out for the last two weeks, ' +
+    'no-shows and rooms logged. Use when a manager asks how much work was done or to SEE team numbers ' +
+    'on screen: "how much work did we do last week", "give me the data for 07.09.2026", "show me ' +
+    'attendance from 2026-08-01 to 2026-08-31", "wie viel haben wir im August geschafft". Dates are YYYY-MM-DD, at most 92 days apart; leave them out for the last two weeks, ' +
     'and add hotel_name to narrow it to one ' +
     'hotel. Returns the totals as numbers. For a PDF or Excel file use reports.export_team; for who ' +
     'is sick or on holiday use calendar.team_absences.',

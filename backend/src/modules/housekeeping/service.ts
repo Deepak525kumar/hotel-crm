@@ -656,7 +656,7 @@ export class HousekeepingService extends BaseService {
   }
 
   /** Undo a Start (tapped the wrong room): releases the caller's own claim. */
-  async cancelStart(actor: Actor, roomId: string, ip?: string) {
+  async cancelStart(actor: Actor, roomId: string, ip?: string, source: RoomStatusSource = RoomStatusSource.APP) {
     if (actor.role !== 'worker') throw new ForbiddenError('Only cleaners start rooms');
     const room = await this.roomOf(roomId);
     const claim = await this.ownClaim(actor, room.id);
@@ -668,7 +668,7 @@ export class HousekeepingService extends BaseService {
       });
       if (r.count === 1) {
         await tx.roomStatusEvent.create({
-          data: { room_day_id: claim.id, from_status: RoomCleaningStatus.IN_PROGRESS, to_status: RoomCleaningStatus.UNCLEAN, actor_id: actor.userId },
+          data: { room_day_id: claim.id, from_status: RoomCleaningStatus.IN_PROGRESS, to_status: RoomCleaningStatus.UNCLEAN, actor_id: actor.userId, source },
         });
       }
       return r.count;

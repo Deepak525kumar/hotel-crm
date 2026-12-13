@@ -156,6 +156,49 @@ function compressApplied(raw: unknown): CompactResult {
   return { summary, data: { day: r.day, updated: r.updated, marked_unclean: r.marked_unclean, unknown: r.unknown } };
 }
 
+/**
+ * The day before, copied exactly onto `day`, with any exceptions on top.
+ * Shared by set_occupancy (copy_previous_day) and the merged copy_occupancy.
+ * Read-only: works out the rooms the confirmation will show.
+ */
+async function copyPreviousDay(
+  args: { hotel_name?: string; day: string; except?: z.infer<typeof Change>[] },
+  actor: ActorContext
+): Promise<{ args: { hotel_name: string; day: string; changes: z.infer<typeof Change>[] } } | { refused: unknown; options?: string[] }> {
+    const hotel = await hotelWithRooms(args.hotel_name, actor);
+    if (!isResolved(hotel)) return hotel as { refused: unknown; options?: string[] };
+    const serviceActor = toServiceActor(actor);
+    const [before, target] = await Promise.all([
+      housekeepingService.board(serviceActor, { hotel_id: hotel.hotelId, day: dayBefore(args.day) }),
+      housekeepingService.board(serviceActor, { hotel_id: hotel.hotelId, day: args.day }),
+    ]);
+    const now = new Map(target.floors.flatMap((f) => f.rooms.map((r) => [r.room_id, r.occupancy] as const)));
+    const byId = new Map(hotel.rooms.map((r) => [r.id, r]));
+    const chosen = new Map<string, { room: SpecRoom; occupancy: OccupancyWord }>();
+    for (const room of before.floors.flatMap((f) => f.rooms)) {
+      const spec = byId.get(room.room_id);
+      if (!spec || !room.occupancy || now.get(room.room_id) === room.occupancy) continue;
+      chosen.set(room.room_id, { room: spec, occupancy: room.occupancy.toLowerCase() as OccupancyWord });
+    }
+    if (args.except?.length) {
+      const { chosen: overrides, unknown } = resolveChanges(args.except, hotel);
+      if (unknown.length) {
+        return refuse('NOT_FOUND', `Not on ${hotel.name}'s room list: ${unknown.join(', ')}. Nothing has been changed.`);
+      }
+      overrides.forEach((v, k) => chosen.set(k, v));
+    }
+    if (chosen.size === 0) {
+      const anything = before.floors.some((f) => f.rooms.some((r) => r.occupancy));
+      return refuse(
+        anything ? 'ALREADY_DONE' : 'NOT_FOUND',
+        anything
+          ? `${args.day} at ${hotel.name} already matches ${dayBefore(args.day)}, so there is nothing to copy.`
+          : `No occupancy was saved for ${dayBefore(args.day)} at ${hotel.name}, so there is nothing to copy.`
+      );
+    }
+    return { args: { hotel_name: hotel.name, day: args.day, changes: groupChanges(chosen, hotel) } };
+  }
+
 /* ------------------------------------------------------------------ *
  * housekeeping.set_occupancy  (manager, write)
  * ------------------------------------------------------------------ */
@@ -164,7 +207,15 @@ const SetOccupancyArgs = z
   .object({
     hotel_name: HOTEL_NAME,
     day: isoDate,
-    changes: z.array(Change).min(1).max(12),
+    // The rooms, grouped by status. With copy_previous_day the server fills
+    // this from the day before; whatever the model sends then is replaced.
+    changes: z.array(Change).min(1).max(12).optional(),
+    // Merged from housekeeping.copy_occupancy on 2026-12-14: "same as
+    // yesterday" is the same action -- saving a day's occupancy -- with the
+    // rooms taken from the day before (owner, 2026-12-13: copied exactly).
+    copy_previous_day: z.boolean().optional(),
+    // "...except 305 vacant". Applied over the copy.
+    except: z.array(Change).max(12).optional(),
   })
   .strict();
 type SetOccupancyArgs = z.infer<typeof SetOccupancyArgs>;
@@ -172,13 +223,15 @@ type SetOccupancyArgs = z.infer<typeof SetOccupancyArgs>;
 export const setOccupancyTool = registerTool<SetOccupancyArgs>({
   name: 'housekeeping.set_occupancy',
   description:
-    "Save a day's room occupancy on the room board: which rooms are departures, stayovers, arrivals, " +
-    'departure_arrival (one guest leaves, another arrives), occupied or vacant. Use when the manager lists ' +
-    'rooms with a guest status, e.g. "departures today 101-110 and 214, stayovers 2. OG", "Abreisen morgen 305, ' +
-    '306". Give hotel_name, day (YYYY-MM-DD) and changes: one entry per status, with rooms exactly as the ' +
-    'manager said them (numbers, ranges like 101-110, or a floor name). Departures and stayovers become rooms ' +
-    'to clean. To repeat the previous day use housekeeping.copy_occupancy; to mark a room out of order use ' +
-    'housekeeping.set_room_status.',
+    "Saves a day's room occupancy on the room board -- which rooms are departures, stayovers, arrivals, " +
+    'departure_arrival (one guest leaves, another arrives), occupied or vacant -- either from a list or copied ' +
+    'from the day before. Use when the manager gives guest statuses for rooms. Examples: ' +
+    '"departures today 101-110 and 214, stayovers 2. OG" -> changes=[{occupancy:"departure",rooms:"101-110, 214"},' +
+    '{occupancy:"stayover",rooms:"2. OG"}]; "Abreisen morgen 305, 306" -> changes for tomorrow; ' +
+    '"same as yesterday" -> copy_previous_day=true; "same as yesterday but 305 vacant" -> copy_previous_day=true, ' +
+    'except=[{occupancy:"vacant",rooms:"305"}]; "Belegung wie gestern" -> copy_previous_day=true. Rooms exactly as ' +
+    'said (numbers, ranges, or a floor name); day is YYYY-MM-DD. Departures and stayovers become rooms to clean. ' +
+    'Not for out of order, do not disturb or clean/unclean -- that is housekeeping.set_room_status.',
   tier: 'HIGH_RISK_WRITE',
   confirm: true,
   audience: MANAGERS,
@@ -193,6 +246,10 @@ export const setOccupancyTool = registerTool<SetOccupancyArgs>({
   scopeCheck: 'none',
 
   prepare: async (args, actor) => {
+    if (args.copy_previous_day) return copyPreviousDay(args, actor);
+    if (!args.changes?.length) {
+      return refuse('NEEDS_INPUT', 'Which rooms are departures, stayovers or arrivals? Or say "same as yesterday".');
+    }
     const hotel = await hotelWithRooms(args.hotel_name, actor);
     if (!isResolved(hotel)) return hotel as { refused: unknown; options?: string[] };
     const { chosen, unknown } = resolveChanges(args.changes, hotel);
@@ -205,7 +262,18 @@ export const setOccupancyTool = registerTool<SetOccupancyArgs>({
     return { args: { hotel_name: hotel.name, day: args.day, changes: groupChanges(chosen, hotel) } };
   },
 
-  invoke: (args, actor) => applyChanges(args, actor),
+  invoke: async (args, actor) => {
+    let changes = args.changes;
+    if (args.copy_previous_day || !changes?.length) {
+      // Reached only by a direct call that skipped `prepare`: the copied rooms
+      // are always worked out, and shown, before the confirmation.
+      const prepared = await (args.copy_previous_day ? copyPreviousDay(args, actor) : Promise.resolve(null));
+      if (!prepared) return refuse('NOT_FOUND', 'Nothing was given to save, so nothing was changed.');
+      if ('refused' in prepared) return prepared;
+      changes = prepared.args.changes;
+    }
+    return applyChanges({ hotel_name: args.hotel_name, day: args.day, changes: changes! }, actor);
+  },
   compress: compressApplied,
   maxResultTokens: 600,
 });
@@ -239,6 +307,9 @@ function dayBefore(day: string): string {
 
 export const copyOccupancyTool = registerTool<CopyArgs>({
   name: 'housekeeping.copy_occupancy',
+  // 2026-12-14 (owner tool audit): "same as yesterday" is set_occupancy with
+  // copy_previous_day, so the model chooses one tool for saving occupancy.
+  mergedInto: 'housekeeping.set_occupancy',
   description:
     "Copy the previous day's room occupancy onto a day on the room board, optionally with exceptions. Use for " +
     '"same as yesterday", "copy yesterday\'s occupancy to today except 305 vacant", "wie gestern, aber 214 ' +
@@ -258,40 +329,7 @@ export const copyOccupancyTool = registerTool<CopyArgs>({
   permission: ['rooms:write', 'staffing:write'],
   scopeCheck: 'none',
 
-  prepare: async (args, actor) => {
-    const hotel = await hotelWithRooms(args.hotel_name, actor);
-    if (!isResolved(hotel)) return hotel as { refused: unknown; options?: string[] };
-    const serviceActor = toServiceActor(actor);
-    const [before, target] = await Promise.all([
-      housekeepingService.board(serviceActor, { hotel_id: hotel.hotelId, day: dayBefore(args.day) }),
-      housekeepingService.board(serviceActor, { hotel_id: hotel.hotelId, day: args.day }),
-    ]);
-    const now = new Map(target.floors.flatMap((f) => f.rooms.map((r) => [r.room_id, r.occupancy] as const)));
-    const byId = new Map(hotel.rooms.map((r) => [r.id, r]));
-    const chosen = new Map<string, { room: SpecRoom; occupancy: OccupancyWord }>();
-    for (const room of before.floors.flatMap((f) => f.rooms)) {
-      const spec = byId.get(room.room_id);
-      if (!spec || !room.occupancy || now.get(room.room_id) === room.occupancy) continue;
-      chosen.set(room.room_id, { room: spec, occupancy: room.occupancy.toLowerCase() as OccupancyWord });
-    }
-    if (args.except?.length) {
-      const { chosen: overrides, unknown } = resolveChanges(args.except, hotel);
-      if (unknown.length) {
-        return refuse('NOT_FOUND', `Not on ${hotel.name}'s room list: ${unknown.join(', ')}. Nothing has been changed.`);
-      }
-      overrides.forEach((v, k) => chosen.set(k, v));
-    }
-    if (chosen.size === 0) {
-      const anything = before.floors.some((f) => f.rooms.some((r) => r.occupancy));
-      return refuse(
-        anything ? 'ALREADY_DONE' : 'NOT_FOUND',
-        anything
-          ? `${args.day} at ${hotel.name} already matches ${dayBefore(args.day)}, so there is nothing to copy.`
-          : `No occupancy was saved for ${dayBefore(args.day)} at ${hotel.name}, so there is nothing to copy.`
-      );
-    }
-    return { args: { hotel_name: hotel.name, day: args.day, changes: groupChanges(chosen, hotel) } };
-  },
+  prepare: (args, actor) => copyPreviousDay(args, actor),
 
   invoke: (args, actor) => {
     if (!args.changes?.length) {

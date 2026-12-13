@@ -102,6 +102,18 @@ describe('housekeeping cleaner tools (real database)', () => {
     expect(await run(startRoomTool, { room_number: '102' }, ben)).toContain('Ada Beispiel');
   });
 
+  // 2026-12-14: "I started 101 by mistake" -- stop releases only the
+  // cleaner's own claim, recorded as ORLA, and refuses anyone else's.
+  it('stop releases a room the cleaner started by mistake, and only their own', async () => {
+    expect(await run(startRoomTool, { room_number: '101' }, ada)).toContain('101 is yours');
+    expect(await run(startRoomTool, { room_number: '101', stop: true }, ben)).not.toContain('free again');
+    expect(await run(startRoomTool, { room_number: '101', stop: true } satisfies Args, ada)).toContain('101 is free again');
+    const row = await p.roomDay.findFirstOrThrow({ where: { hotel_id: hotelId, day, room: { number: '101' } }, include: { events: true } });
+    expect(row.cleaning_status).toBe('UNCLEAN');
+    expect(row.cleaned_by_id).toBeNull();
+    expect(row.events.find((e) => e.from_status === 'IN_PROGRESS' && e.to_status === 'UNCLEAN')).toMatchObject({ source: 'ORLA' });
+  });
+
   it('refuses a room that is not on the list, and a worker not on shift', async () => {
     expect(await run(startRoomTool, { room_number: '999' }, ada)).toContain('no room 999');
     expect(await run(startRoomTool, { room_number: '103' }, off)).not.toContain('is yours');

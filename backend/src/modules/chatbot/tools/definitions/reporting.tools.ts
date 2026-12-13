@@ -122,12 +122,11 @@ type ExportArgs = z.infer<typeof ExportArgs>;
 export const exportTeamReport = registerTool<ExportArgs>({
   name: 'reports.export_team',
   description:
-    'Produce a downloadable Excel or PDF report of TEAM data for a date range -- the ' +
-    'same four datasets reports.query_team reads (assignments, attendance, ABSENCES or ' +
-    'rooms), delivered as a FILE. Use for "export that to Excel", "give me a PDF of ' +
+    'Produce a downloadable Excel or PDF report of TEAM data for a date range: assignments, ' +
+    'attendance, ABSENCES or rooms, delivered as a FILE. Use for "export that to Excel", "give me a PDF of ' +
     'last month\'s attendance", "give me a pdf of August absences", "download the ' +
-    'August roster". The dataset does not decide between this and reports.query_team; ' +
-    'asking for a file does. Dates must be YYYY-MM-DD and the range at most 366 days. ' +
+    'August roster", "Anwesenheit August als Excel". Only when a file, download, PDF or Excel is asked ' +
+    'for; totals on screen are reports.work_summary. Dates must be YYYY-MM-DD and the range at most 366 days. ' +
     'Manager, regional manager and admin only. Returns a download link that expires ' +
     'shortly.',
   // A file leaving the platform with other people's names, hours and absences
@@ -173,7 +172,7 @@ export const exportMyData = registerTool<ExportMineArgs>({
   description:
     "Export ALL of the authenticated user's own data as an Excel workbook: their " +
     'shifts, attendance, absences and rooms logged. Use for "export my data", "download ' +
-    'all my information", "meine Daten exportieren". Available to every user. Defaults ' +
+    'all my information", "meine Daten exportieren". Defaults ' +
     'to the last 12 months if no dates are given; give any other range as YYYY-MM-DD. ' +
     'Returns a download link that expires shortly.',
   // Self-scoped and reversible in the only sense that matters -- it discloses

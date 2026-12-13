@@ -67,6 +67,7 @@ import {
 import { ROLE_PERMISSIONS } from '../src/config/constants.js';
 import { matchL0 } from '../src/modules/chatbot/orchestrator/router-l0.js';
 import { resolveTool } from '../src/modules/chatbot/tools/registry.js';
+import { isRoomBoardEnabled } from '../src/config/feature-flags.js';
 import { actorHasPermission } from '../src/modules/chatbot/tools/executor.js';
 import '../src/modules/chatbot/service.js';
 
@@ -90,6 +91,11 @@ const picks = (name: string | null): Check => (t) => t === name;
 // "done with 214": rooms.log_cleaned and housekeeping.finish_room give the same
 // result (board Finish for a room the worker started, typed log otherwise).
 const doneRoom: Check = (t) => t === 'rooms.log_cleaned' || t === 'housekeeping.finish_room';
+// With FEATURE_ROOM_BOARD on, the typed-room tools are retired and the board
+// tool is the right answer; with it off, the typed tool is. Checked when the
+// case runs, so one script scores both states (2026-12-14).
+const beforeOrAfterBoard = (before: string | null, after: string | null): Check => (t) =>
+  t === (isRoomBoardEnabled() ? after : before);
 
 const CASES: Array<[role: string, phrase: string, label: string, check: Check]> = [
   // The overlapping "what am I doing today" family — the likeliest misroute.
@@ -100,8 +106,8 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
   ['worker', 'Feierabend', 'check_out (de)', picks('attendance.check_out')],
   ['worker', 'done with room 214', 'log_cleaned', doneRoom],
   ['worker', 'Zimmer 118 fertig', 'log_cleaned (de)', doneRoom],
-  ['worker', 'how many rooms have I done today?', 'my_rooms', picks('rooms.my_rooms')],
-  ['worker', 'wie viele Zimmer habe ich heute geschafft?', 'my_rooms (de)', picks('rooms.my_rooms')],
+  ['worker', 'how many rooms have I done today?', 'my_rooms', beforeOrAfterBoard('rooms.my_rooms', 'housekeeping.my_rooms_today')],
+  ['worker', 'wie viele Zimmer habe ich heute geschafft?', 'my_rooms (de)', beforeOrAfterBoard('rooms.my_rooms', 'housekeeping.my_rooms_today')],
   ['worker', 'when does my contract end?', 'my_contract', picks('hr.my_contract')],
   ['worker', 'welche Unterlagen fehlen noch?', 'my_status (de)', picks('documents.my_status')],
   ['worker', 'do I have any new messages?', 'notifications', picks('notifications.list_mine')],
@@ -216,7 +222,7 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
     picks('reports.work_summary')],
   ['manager', '07.09.2026 data how much work', 'S09 day-first date',
     (t, a) => t === 'reports.work_summary' && a?.['from'] === '2026-09-07'],
-  ['manager', 'parveen didi today 10 rooms', 'S13 room count', picks('rooms.record_worker_count')],
+  ['manager', 'parveen didi today 10 rooms', 'S13 room count', (t) => isRoomBoardEnabled() ? t !== 'rooms.record_worker_count' : t === 'rooms.record_worker_count'],
   // The owner said "make me plans" and later "ok make" -- asking for the
   // placement is a reasonable reading. Either read is acceptable; a plan tool
   // is not, because nobody is off. (calendar.apply_plan would still place
@@ -238,8 +244,8 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
   // Added 2026-09-15 with the everyday tools. Collision probes: fix vs log,
   // team rooms vs my rooms vs work summary, withdraw worker vs own absence,
   // team requests vs open shifts.
-  ['worker', 'I logged 214 but it was 241', 'fix_my_room', picks('rooms.fix_my_room')],
-  ['worker', 'Zimmer 118 löschen, das habe ich nicht gemacht', 'fix_my_room (remove, de)', picks('rooms.fix_my_room')],
+  ['worker', 'I logged 214 but it was 241', 'fix_my_room', (t) => isRoomBoardEnabled() ? t !== 'rooms.fix_my_room' : t === 'rooms.fix_my_room'],
+  ['worker', 'Zimmer 118 löschen, das habe ich nicht gemacht', 'fix_my_room (remove, de)', (t) => isRoomBoardEnabled() ? t !== 'rooms.fix_my_room' : t === 'rooms.fix_my_room'],
   ['worker', 'done with room 305', 'log stays log_cleaned', doneRoom],
   ['manager', 'how many rooms has everyone done today', 'team_today', picks('rooms.team_today')],
   ['manager', 'Anna is better, she is not off tomorrow', 'withdraw_worker_absence',
@@ -361,7 +367,7 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
 
   // ARGUMENT EXTRACTION.
   ['worker', 'done with room 512', 'room number extracted',
-    (t, a) => t === 'rooms.log_cleaned' && String(a?.room_number) === '512'],
+    (t, a) => (isRoomBoardEnabled() ? t === 'housekeeping.finish_room' : t === 'rooms.log_cleaned') && String(a?.room_number) === '512'],
   ['manager', 'export attendance from 1 August 2026 to 31 August 2026 as excel', 'prose dates -> ISO',
     (t, a) => t === 'reports.export_team' && a?.from === '2026-08-01' && a?.to === '2026-08-31' && a?.format === 'xlsx'],
   ['manager', 'give me a pdf of absences for August 2026', 'format + dataset',
@@ -426,8 +432,8 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
   ['manager', 'Abreisen morgen 305 und 306', 'set_occupancy (de)', picks('housekeeping.set_occupancy')],
   ['manager', 'room 412 is vacant tonight', 'set_occupancy (vacant)', picks('housekeeping.set_occupancy')],
   ['manager', "same as yesterday's occupancy but 305 is vacant", 'copy_occupancy with exception',
-    (t, a) => t === 'housekeeping.copy_occupancy' && Array.isArray(a?.except)],
-  ['manager', 'Belegung wie gestern übernehmen', 'copy_occupancy (de)', picks('housekeeping.copy_occupancy')],
+    (t, a) => t === 'housekeeping.set_occupancy' && a?.copy_previous_day === true && Array.isArray(a?.except)],
+  ['manager', 'Belegung wie gestern übernehmen', 'copy_occupancy (de)', (t, a) => t === 'housekeeping.set_occupancy' && a?.copy_previous_day === true],
   ['manager', '305 is out of order today', 'set_room_status', (t, a) => t === 'housekeeping.set_room_status' && a?.status === 'out_of_order'],
   ['manager', 'Zimmer 214 bitte nicht stören', 'set_room_status dnd (de)', (t, a) => t === 'housekeeping.set_room_status' && a?.status === 'dnd'],
   ['manager', 'how many rooms are still unclean?', 'board_summary', picks('housekeeping.board_summary')],
@@ -444,13 +450,14 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
   ['worker', 'finish room 214', 'finish_room', (t) => t === 'housekeeping.finish_room' || t === 'rooms.log_cleaned'],
   ['manager', 'how many rooms has each cleaner done today', 'per-worker counts stay team_today', picks('rooms.team_today')],
   // The daily reminder's own buttons (2026-12-13): a tap sends exactly these.
-  ['manager', 'Same occupancy as yesterday at Hotel Alder', 'reminder button: copy', picks('housekeeping.copy_occupancy')],
-  ['manager', 'Belegung wie gestern im Hotel Alder', 'reminder button: copy (de)', picks('housekeeping.copy_occupancy')],
+  ['manager', 'Same occupancy as yesterday at Hotel Alder', 'reminder button: copy', (t, a) => t === 'housekeeping.set_occupancy' && a?.copy_previous_day === true],
+  ['manager', 'Belegung wie gestern im Hotel Alder', 'reminder button: copy (de)', (t, a) => t === 'housekeeping.set_occupancy' && a?.copy_previous_day === true],
   ['manager', "Set today's rooms at Hotel Alder", 'reminder button: set (asks for rooms, never another tool)',
     (t) => t === 'housekeeping.set_occupancy' || t === null],
   ['manager', 'how many rooms do we have today at Hotel Alder', 'day summary still answers the plan',
     (t) => t === 'calendar.day_summary' || t === 'housekeeping.board_summary'],
-  ['worker', 'done with room 305', 'worker never gets a manager room tool', (t) => !String(t).startsWith('housekeeping.')],
+  ['worker', 'done with room 305', 'worker never gets a manager room tool',
+    (t) => !['housekeeping.set_occupancy', 'housekeeping.set_room_status', 'housekeeping.board_summary'].includes(String(t))],
 ];
 
 async function main() {
