@@ -347,7 +347,8 @@ describe('a tool precheck runs before the confirmation', () => {
 
     const result = await askCancel();
 
-    expect(result.reply).toBe('Anna Braun has no shift on 2026-09-16.');
+    // The tool's ISO date is shown in plain words (plain-dates.ts).
+    expect(result.reply).toMatch(/^Anna Braun has no shift on Wed 16 Sept?\.$/);
     expect(result.pendingConfirmation).toBeUndefined();
     expect(precheckInvoke).not.toHaveBeenCalled();
   });

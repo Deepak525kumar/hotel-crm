@@ -166,7 +166,7 @@ describe('the false-claim guard', () => {
   it.each([
     'Who should I put on Monday?',
     'Anna is available on Tuesday.',
-    'Nothing has been changed yet. Confirm to go ahead, or cancel.',
+    'Nothing has been changed yet. Tap Yes to do it, or No to stop.',
     'Do you want me to place Anna on Tuesday?',
   ])('leaves an honest answer alone: %s', (text) => {
     expect(isUnbackedActionClaim(text)).toBe(false);

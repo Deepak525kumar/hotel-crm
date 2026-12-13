@@ -18,6 +18,7 @@ import {
   precheckReferences,
 } from './reference-precheck.js';
 import { classifyConfirmationReply } from './confirmation-language.js';
+import { withPlainDates } from './plain-dates.js';
 import { renderUnsupportedDates, unsupportedDates } from './date-provenance.js';
 import { buildObservation } from './observation.js';
 import { checkBudget, recordSpend } from '../guardrails/budget.js';
@@ -152,7 +153,8 @@ export async function runTurn(params: {
       assistantText: result.reply,
     });
     const usage = await conversationUsage(params.conversationId);
-    return withoutUnsafeSuggestions(usage ? { ...result, usage } : result);
+    const shown = await forDisplay(result, params.actor, userText ?? '');
+    return withoutUnsafeSuggestions(usage ? { ...shown, usage } : shown);
   } catch (error) {
     await recordTurn({
       conversationId: params.conversationId,
@@ -161,6 +163,26 @@ export async function runTurn(params: {
     });
     throw error;
   }
+}
+
+/**
+ * The reply as the person sees it: dates in plain words (plain-dates.ts).
+ * Applied after the transcript is written, so replay keeps the ISO dates.
+ */
+async function forDisplay(result: TurnResult, actor: ActorContext, userText: string): Promise<TurnResult> {
+  const language = (await actorLanguage(actor)) ?? detectWritingLanguage([userText]);
+  return {
+    ...result,
+    reply: withPlainDates(result.reply, language),
+    ...(result.pendingConfirmation
+      ? {
+          pendingConfirmation: {
+            ...result.pendingConfirmation,
+            summary: withPlainDates(result.pendingConfirmation.summary, language),
+          },
+        }
+      : {}),
+  };
 }
 
 /**

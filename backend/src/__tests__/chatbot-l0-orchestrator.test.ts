@@ -178,7 +178,8 @@ describe('L0 end to end with NO provider configured', () => {
     // and the hotel (2026-09-10). The day is the durable part to assert; the
     // fixture has no times, which is itself a real state and must read as
     // "time not set" rather than an invented hour.
-    expect(res.body.data.reply).toContain('2026-06-01');
+    // Shown as people say it (plain-dates.ts, 2026-12-14).
+    expect(res.body.data.reply).toContain('Mon 1 Jun');
     expect(res.body.data.reply).not.toMatch(/\d shift(s)? found/);
     expect(getProvider()).toBeNull(); // proves no provider was involved
     expect(providerCalls).toBe(0);

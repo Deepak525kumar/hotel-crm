@@ -44,7 +44,7 @@ describe('a confirmation lists a plan as lines, not JSON', () => {
         '  Shifts:',
         '    - Tomasz Nowak, 2026-09-21',
         '',
-        'Nothing has been changed yet. Confirm to go ahead, or cancel.',
+        'Nothing has been changed yet. Tap Yes to do it, or No to stop.',
       ].join('\n')
     );
   });

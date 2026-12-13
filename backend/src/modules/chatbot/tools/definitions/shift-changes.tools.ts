@@ -376,7 +376,7 @@ export const cancelShift = registerTool<CancelShiftArgs>({
   permission: 'staffing:write',
   scopeCheck: 'none',
 
-  confirmFooter: 'Nothing has been changed yet. Yes cancels every shift listed above; No keeps them all.',
+  confirmFooter: 'Nothing has been changed yet. Tap Yes to cancel them, or No to keep them.',
   afterDecline: 'Nothing was cancelled. Tell me which shifts to cancel instead, if any.',
 
   prepare: chooseShifts,

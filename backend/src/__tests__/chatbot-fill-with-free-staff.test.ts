@@ -246,7 +246,7 @@ describe('the confirmation a manager reads', () => {
   it('keeps the ordinary wording for every other tool', () => {
     const text = renderConfirmationRequest('assignments.place_worker', { worker_name: 'Anna', day: DAY });
     expect(text).not.toMatch(/I take it you mean/);
-    expect(text).toMatch(/Confirm to go ahead, or cancel\.$/);
+    expect(text).toMatch(/Tap Yes to do it, or No to stop\.$/);
   });
 });
 

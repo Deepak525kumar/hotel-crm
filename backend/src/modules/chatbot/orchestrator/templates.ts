@@ -371,7 +371,7 @@ export function renderConfirmationRequest(
     `${describeToolAction(toolName)}:`,
     ...(lines.length > 0 ? lines : ['  (nothing to change)']),
     '',
-    extra.footer ?? 'Nothing has been changed yet. Confirm to go ahead, or cancel.',
+    extra.footer ?? 'Nothing has been changed yet. Tap Yes to do it, or No to stop.',
   ].join('\n');
 }
 
