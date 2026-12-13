@@ -4,7 +4,7 @@ import { classifyToolError, type ToolError } from './tool-errors.js';
 import { logger } from '../../../lib/logger.js';
 import { resolveHotelAccess, resolveWorkerScope } from '../../../middleware/permissions.js';
 import type { ActorContext } from './actor.js';
-import { resolveTool, type CompactResult, type ToolRegistration } from './registry.js';
+import { isRetired, resolveTool, type CompactResult, type ToolRegistration } from './registry.js';
 
 /**
  * THE SECURITY BOUNDARY.
@@ -140,6 +140,12 @@ export async function executeTool(req: ExecuteRequest): Promise<ExecutionOutcome
   const tool = resolveTool(req.toolName);
   if (!tool) {
     return deny(req, 'UNREGISTERED_TOOL', `Tool "${req.toolName}" is not registered`);
+  }
+  // Retired by the room-board cutover: refused here as well as hidden from
+  // the manifests, because a chip in an older installed app sends the
+  // command id straight to execution without consulting the manifest.
+  if (isRetired(tool)) {
+    return deny(req, 'UNREGISTERED_TOOL', `Tool "${req.toolName}" was replaced by the room board`);
   }
 
   // ---- Step 1: validate arguments (untrusted model output) ------------------

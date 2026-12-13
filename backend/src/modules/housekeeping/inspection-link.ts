@@ -1,7 +1,8 @@
 import { RoomCleaningStatus, RoomStatusSource } from '@prisma/client';
 import type { PrismaClient } from '@prisma/client';
 import type { DatabaseTransaction } from '../../lib/db.js';
-import { ConflictError, NotFoundError, ValidationError } from '../../lib/errors.js';
+import { ConflictError, ValidationError } from '../../lib/errors.js';
+import { roomKey } from '../rooms/types.js';
 
 /**
  * The seam between a checker's inspection and the room board
@@ -24,6 +25,24 @@ import { ConflictError, NotFoundError, ValidationError } from '../../lib/errors.
  *    back to INSPECTION for the checker.
  *  - A manager can still release such a room with a direct UNCLEAN status
  *    (setStatus clears cleaned_by_id); returnFromRework is then a no-op.
+ *  - A rework that is CANCELLED (3-day expiry, or the rework shift cancelled
+ *    by an absence, a manager, Orla, a deactivation) releases the hold:
+ *    releaseRoomFromCancelledRework. Without it the room sat UNCLEAN with a
+ *    cleaner nobody could displace, so nobody could Start it (review
+ *    MEDIUM-1, 2026-12-13).
+ *  - assignRework on a board check whose room is back in INSPECTION (the
+ *    checker reopens after a completed round) holds the room again:
+ *    holdRoomForRework (review LOW-2).
+ *
+ * HOW A VERIFICATION FINDS ITS ROOM (review MEDIUM-2, 2026-12-13). Not through
+ * RoomLog.verification_id. When a manager sends a room for a re-clean and a
+ * DIFFERENT cleaner does it, Finish reuses the day's log, which still names
+ * the first cleaner. Linking that log to the second cleaner's check put a
+ * check of someone else's work on the first cleaner's rooms tab -- the exact
+ * mismatch the legacy path refuses. So the log is linked only when its worker
+ * is the verification's worker, and the room is found by what the check
+ * itself records: hotel + the checked shift's day + room key, which is
+ * RoomDay's natural key. One row at most, with or without a log link.
  */
 
 export interface BoardInspectionTarget {
@@ -35,19 +54,26 @@ export interface BoardInspectionTarget {
   log: { assignment_id: string; worker_id: string; day: Date };
 }
 
-/** Read-only resolve before the upload; the status is re-checked in the tx. */
+/** Step 1 of resolve: only where the row is, so authorization can run before anything about its state is said. */
+export async function roomDayLocation(prisma: PrismaClient, roomDayId: string) {
+  return prisma.roomDay.findUnique({ where: { id: roomDayId }, select: { hotel_id: true, day: true } });
+}
+
+/**
+ * Step 2, AFTER the caller has authorized the hotel: the state checks, whose
+ * messages name the room. Read-only; every fact is re-checked in the tx.
+ */
 export async function resolveRoomDayForInspection(
   prisma: PrismaClient,
   roomDayId: string
 ): Promise<BoardInspectionTarget> {
-  const row = await prisma.roomDay.findUnique({
+  const row = await prisma.roomDay.findUniqueOrThrow({
     where: { id: roomDayId },
     include: {
       room: { select: { number: true } },
       room_log: { select: { id: true, assignment_id: true, worker_id: true, day: true } },
     },
   });
-  if (!row) throw new NotFoundError('Room not found');
   if (row.cleaning_status !== RoomCleaningStatus.INSPECTION) {
     throw new ConflictError(`Room ${row.room.number} is not waiting for inspection`);
   }
@@ -68,21 +94,27 @@ export async function resolveRoomDayForInspection(
 }
 
 /**
- * INSPECTION -> CLEAN (complete) or UNCLEAN (rework), as a compare-and-swap.
- * Two checkers submitting the same room: exactly one matches, the other's
- * transaction is aborted by the throw -- verification, rework assignment and
- * notification included.
+ * INSPECTION -> CLEAN (complete) or UNCLEAN (rework), as a compare-and-swap
+ * on everything the check was attributed from: status, cleaner and log as
+ * resolved. Two checkers on one room, or a manager re-attributing it between
+ * resolve and commit: the swap misses and the throw aborts the whole
+ * inspection -- verification, rework assignment and notification included.
  */
 export async function markRoomInspected(
   tx: DatabaseTransaction,
-  roomDayId: string,
+  target: { room_day_id: string; cleaned_by_id: string | null; room_log_id: string },
   outcome: 'complete' | 'rework',
   actorId: string
 ): Promise<void> {
   const now = new Date();
   const to = outcome === 'rework' ? RoomCleaningStatus.UNCLEAN : RoomCleaningStatus.CLEAN;
   const moved = await tx.roomDay.updateMany({
-    where: { id: roomDayId, cleaning_status: RoomCleaningStatus.INSPECTION },
+    where: {
+      id: target.room_day_id,
+      cleaning_status: RoomCleaningStatus.INSPECTION,
+      cleaned_by_id: target.cleaned_by_id,
+      room_log_id: target.room_log_id,
+    },
     data: {
       cleaning_status: to,
       // Set, so an occupancy re-save never overwrites a checker's decision.
@@ -97,43 +129,100 @@ export async function markRoomInspected(
     throw new ConflictError('This room has already been checked');
   }
   await tx.roomStatusEvent.create({
-    data: { room_day_id: roomDayId, from_status: RoomCleaningStatus.INSPECTION, to_status: to, actor_id: actorId, source: RoomStatusSource.APP },
+    data: { room_day_id: target.room_day_id, from_status: RoomCleaningStatus.INSPECTION, to_status: to, actor_id: actorId, source: RoomStatusSource.APP },
   });
+}
+
+/** The board row a verification is about (see the header), or null. */
+async function roomDayOfVerification(tx: DatabaseTransaction, verificationId: string) {
+  const v = await tx.qualityVerification.findUnique({
+    where: { id: verificationId },
+    select: { hotel_id: true, room_number: true, assignment: { select: { day: true } } },
+  });
+  if (!v || !v.room_number || !v.assignment) return null;
+  return tx.roomDay.findFirst({
+    where: { hotel_id: v.hotel_id, day: v.assignment.day, room: { room_key: roomKey(v.room_number) } },
+    select: { id: true },
+  });
+}
+
+/** One guarded transition plus its event; false when the swap missed. */
+async function swap(
+  tx: DatabaseTransaction,
+  roomDayId: string,
+  where: { from: RoomCleaningStatus; cleanedBy: string | null },
+  data: { to: RoomCleaningStatus; cleanedBy?: string | null; finishedAt?: Date | null; actorId: string | null; source: RoomStatusSource }
+): Promise<boolean> {
+  const now = new Date();
+  const moved = await tx.roomDay.updateMany({
+    where: { id: roomDayId, cleaning_status: where.from, cleaned_by_id: where.cleanedBy },
+    data: {
+      cleaning_status: data.to,
+      ...(data.cleanedBy !== undefined ? { cleaned_by_id: data.cleanedBy, ...(data.cleanedBy === null ? { cleaning_started_at: null } : {}) } : {}),
+      ...(data.finishedAt !== undefined ? { cleaning_finished_at: data.finishedAt } : {}),
+      // A system release names no person and leaves the last human decision
+      // standing, so an occupancy re-save still cannot overwrite it.
+      ...(data.actorId ? { status_changed_by_id: data.actorId, status_changed_at: now } : {}),
+    },
+  });
+  if (moved.count === 0) return false;
+  await tx.roomStatusEvent.create({
+    data: { room_day_id: roomDayId, from_status: where.from, to_status: data.to, actor_id: data.actorId, source: data.source },
+  });
+  return true;
 }
 
 /**
  * Rework done -> the room is back in the checker's queue. No-op for checks
- * that never came from the board (no RoomDay linked through the RoomLog), for
- * a room a manager has since released or re-set, and for a room held by
- * anyone other than the rework worker.
+ * that never came from the board, for a room a manager has since released or
+ * re-set, and for a room held by anyone other than the rework worker.
  */
 export async function returnRoomFromRework(
   tx: DatabaseTransaction,
   verificationId: string,
   reworkWorkerId: string
 ): Promise<string | null> {
-  const row = await tx.roomDay.findFirst({
-    where: {
-      room_log: { verification_id: verificationId },
-      cleaning_status: RoomCleaningStatus.UNCLEAN,
-      cleaned_by_id: reworkWorkerId,
-    },
-    select: { id: true },
-  });
+  const row = await roomDayOfVerification(tx, verificationId);
   if (!row) return null;
-  const now = new Date();
-  const moved = await tx.roomDay.updateMany({
-    where: { id: row.id, cleaning_status: RoomCleaningStatus.UNCLEAN, cleaned_by_id: reworkWorkerId },
-    data: {
-      cleaning_status: RoomCleaningStatus.INSPECTION,
-      cleaning_finished_at: now,
-      status_changed_by_id: reworkWorkerId,
-      status_changed_at: now,
-    },
+  const ok = await swap(tx, row.id, { from: RoomCleaningStatus.UNCLEAN, cleanedBy: reworkWorkerId }, {
+    to: RoomCleaningStatus.INSPECTION, finishedAt: new Date(), actorId: reworkWorkerId, source: RoomStatusSource.APP,
   });
-  if (moved.count === 0) return null;
-  await tx.roomStatusEvent.create({
-    data: { room_day_id: row.id, from_status: RoomCleaningStatus.UNCLEAN, to_status: RoomCleaningStatus.INSPECTION, actor_id: reworkWorkerId, source: RoomStatusSource.APP },
+  return ok ? row.id : null;
+}
+
+/**
+ * A rework round on a board room that is back in INSPECTION (assignRework
+ * reopening it): UNCLEAN, held for the rework worker, so completing the round
+ * returns it to INSPECTION. No-op in any other state.
+ */
+export async function holdRoomForRework(
+  tx: DatabaseTransaction,
+  verificationId: string,
+  reworkWorkerId: string,
+  actorId: string
+): Promise<string | null> {
+  const row = await roomDayOfVerification(tx, verificationId);
+  if (!row) return null;
+  const ok = await swap(tx, row.id, { from: RoomCleaningStatus.INSPECTION, cleanedBy: reworkWorkerId }, {
+    to: RoomCleaningStatus.UNCLEAN, finishedAt: null, actorId, source: RoomStatusSource.APP,
   });
-  return row.id;
+  return ok ? row.id : null;
+}
+
+/**
+ * The rework will not be done (expired or its shift cancelled): release the
+ * hold so any cleaner can Start the room. Still UNCLEAN -- it was never put
+ * right. Only a room still held by THAT round's worker is touched.
+ */
+export async function releaseRoomFromCancelledRework(
+  tx: DatabaseTransaction,
+  verificationId: string,
+  reworkWorkerId: string
+): Promise<string | null> {
+  const row = await roomDayOfVerification(tx, verificationId);
+  if (!row) return null;
+  const ok = await swap(tx, row.id, { from: RoomCleaningStatus.UNCLEAN, cleanedBy: reworkWorkerId }, {
+    to: RoomCleaningStatus.UNCLEAN, cleanedBy: null, actorId: null, source: RoomStatusSource.SYSTEM,
+  });
+  return ok ? row.id : null;
 }

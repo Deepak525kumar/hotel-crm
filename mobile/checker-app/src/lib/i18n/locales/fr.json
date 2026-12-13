@@ -1429,6 +1429,22 @@
     "finishTitle": "Terminer la chambre {{room}} ?",
     "finishBody": "La chambre passe au contrôleur pour inspection.",
     "actionFailed": "Cela n’a pas fonctionné",
-    "notFound": "Cette chambre ne figure pas sur le tableau du jour."
+    "notFound": "Cette chambre ne figure pas sur le tableau du jour.",
+    "sentBack": "Un contrôleur a renvoyé cette chambre. Refaites-la via votre tâche de reprise.",
+    "openRework": "Ouvrir mes tâches de reprise"
+  },
+  "roomCheck": {
+    "title": "Chambres à contrôler",
+    "unknownCleaner": "Agent inconnu",
+    "tileLabel": "Chambre {{room}}, nettoyée par {{name}} à {{time}}",
+    "notListed": "Chambre absente de la liste ? Utiliser le sélecteur de chambres",
+    "notWaiting": "Cette chambre n’attend plus de contrôle.",
+    "checklistHint": "Cochez chaque point conforme.",
+    "liveScore": "Score {{score}} sur 100",
+    "notesLabel": "Commentaire (obligatoire pour renvoyer)",
+    "markClean": "Marquer propre",
+    "sendBack": "Renvoyer",
+    "doneClean": "Chambre {{room}} marquée propre.",
+    "doneSentBack": "Chambre {{room}} renvoyée pour reprise."
   }
 }

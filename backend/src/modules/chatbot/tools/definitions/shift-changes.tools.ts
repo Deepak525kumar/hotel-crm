@@ -303,6 +303,8 @@ async function whyNotRecordable(shift: FoundShift, rooms: number, actor: ActorCo
 
 export const recordWorkerRooms = registerTool<RecordRoomsArgs>({
   name: 'rooms.record_worker_count',
+  // Replaced by the room board (ROOM_BOARD_PLAN step 6): retired while FEATURE_ROOM_BOARD is on.
+  retiredByRoomBoard: true,
   description:
     "Records how many rooms one of the manager's OWN staff cleaned on a shift, when that person " +
     'did not log the rooms in the app themselves; if they did, it reports how many they logged ' +

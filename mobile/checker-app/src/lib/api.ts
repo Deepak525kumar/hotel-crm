@@ -25,6 +25,9 @@ import type {
   OwnInspection,
   OwnInspectionsPage,
   RecordedInspection,
+  Board,
+  PublicFeatures,
+  RoomCleaningStatus,
   PayslipRequestDto,
   PushApp,
   PushPlatform,
@@ -43,6 +46,7 @@ import type {
 } from '@/types/api';
 import type { UiLocale } from '@/lib/locales';
 import type { InspectionOutcome } from '@/lib/inspection-outcome';
+import { boardInspectionFields, type Ticks } from '@/lib/board-inspection';
 
 // KNOWN GAP -- the user-facing error strings in this module (rate limit,
 // session revoked, session expired, token-refresh failure, generic request
@@ -619,6 +623,28 @@ export const api = {
     // silent failure in worker-app).
     myStats: () => request<WorkerStats>('/analytics/my-stats'),
   },
+  /**
+   * Public kill switches (GET /features, no auth). `room_board` decides
+   * whether Start checking opens the room board or the old room picker.
+   * Same call as worker-app's twin.
+   */
+  features: () => request<PublicFeatures>('/features'),
+
+  /**
+   * Room board (ADR-076). A checker only gets a board while checked in to a
+   * live shift at the hotel; otherwise `hotel: null` and no floors. With
+   * `status` the server drops rooms (and floors) in any other status.
+   */
+  housekeeping: {
+    board: (params: { status?: RoomCleaningStatus; hotel_id?: string } = {}) => {
+      const q = new URLSearchParams();
+      if (params.status) q.set('status', params.status);
+      if (params.hotel_id) q.set('hotel_id', params.hotel_id);
+      const qs = q.toString();
+      return request<Board>(`/housekeeping/board${qs ? `?${qs}` : ''}`);
+    },
+  },
+
   rooms: {
     /**
      * The rooms this checker may inspect on `day` (defaults to today
@@ -726,6 +752,23 @@ export const api = {
         method: 'POST',
         body: form,
       });
+    },
+
+    /**
+     * Room board check (ROOM_BOARD_PLAN step 5). Same endpoint as
+     * recordInspection, but the server resolves room, cleaner and shift from
+     * `room_day_id` and computes the score from the ticks -- the fields come
+     * from boardInspectionFields(), which sends no score/worker/assignment/
+     * room_number on purpose. 409 = someone else already checked the room.
+     */
+    recordBoardInspection: (
+      data: { roomDayId: string; ticks: Ticks; outcome: InspectionOutcome; comment: string },
+      photos: { uri: string; name: string; type: string }[]
+    ) => {
+      const form = new FormData();
+      for (const [k, v] of boardInspectionFields(data)) form.append(k, v);
+      for (const photo of photos) appendNativeFile(form, 'photos', photo);
+      return request<RecordedInspection>('/quality/inspections', { method: 'POST', body: form });
     },
 
     createVerification: (

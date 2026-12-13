@@ -12,6 +12,7 @@ import { getEnv } from '../../config/env.js';
 import type { UserScope } from '../../lib/jwt.js';
 import { refreshWorkerOverallRating } from '../quality/service.js';
 import { notificationService } from '../notifications/service.js';
+import { releaseRoomFromCancelledRework } from '../housekeeping/inspection-link.js';
 import {
   AssignmentDto,
   CalendarEntryDto,
@@ -752,6 +753,13 @@ export class AssignmentService extends BaseService {
           where: { assignment_id: assignment.id, status: AttendanceStatus.EXPECTED },
           data: { status: AttendanceStatus.EXCUSED, updated_at: new Date() },
         });
+      }
+
+      // Room board (review MEDIUM-1, 2026-12-13): cancelling a REWORK shift
+      // (absence, manager, Orla, deactivation -- all of them land here)
+      // releases the board room held for it, or nobody could Start it.
+      if (next === AssignmentStatus.CANCELLED && assignment.rework_verification_id) {
+        await releaseRoomFromCancelledRework(tx, assignment.rework_verification_id, assignment.worker_id);
       }
 
       if (next === AssignmentStatus.CANCELLED && assignment.skill_slot_id) {

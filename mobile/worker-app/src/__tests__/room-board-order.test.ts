@@ -91,16 +91,34 @@ describe('impliedTask', () => {
 
 describe('allowedActions', () => {
   it('offers Start and DND only on an unclaimed room that needs cleaning', () => {
-    expect(allowedActions(room('1', { cleaning_status: 'UNCLEAN' }))).toEqual({ start: true, cancel: false, finish: false, dnd: true });
+    expect(allowedActions(room('1', { cleaning_status: 'UNCLEAN' }))).toEqual({ start: true, cancel: false, finish: false, dnd: true, sentBack: false });
   });
   it('offers Cancel and Finish only on my room in progress', () => {
     expect(allowedActions(room('1', { cleaning_status: 'IN_PROGRESS', mine: true, cleaned_by: { id: 'w', name: 'Mila Brandt' } })))
-      .toEqual({ start: false, cancel: true, finish: true, dnd: false });
+      .toEqual({ start: false, cancel: true, finish: true, dnd: false, sentBack: false });
   });
   it('offers nothing on someone else’s room, a finished room or an unknown one', () => {
-    const none = { start: false, cancel: false, finish: false, dnd: false };
+    const none = { start: false, cancel: false, finish: false, dnd: false, sentBack: false };
     expect(allowedActions(room('1', { cleaning_status: 'IN_PROGRESS', cleaned_by: { id: 'w2', name: 'Jonas Keller' } }))).toEqual(none);
     expect(allowedActions(room('1', { cleaning_status: 'INSPECTION', mine: true }))).toEqual(none);
     expect(allowedActions(room('1'))).toEqual(none);
+  });
+});
+
+describe('room sent back by a checker (mine && UNCLEAN)', () => {
+  const sentBack = room('305', { occupancy: 'DEPARTURE', cleaning_status: 'UNCLEAN', mine: true, cleaned_by: { id: 'w1', name: 'Mila Brandt' } });
+
+  it('offers no Start or DND -- the server answers 409 -- and says it was sent back', () => {
+    expect(allowedActions(sentBack)).toEqual({ start: false, cancel: false, finish: false, dnd: false, sentBack: true });
+  });
+
+  it('sorts with my rooms, not with the rooms anyone may take', () => {
+    const o = orderBoard({ floors: [{ id: 'f3', name: '3. OG', counts, rooms: [room('301', { cleaning_status: 'UNCLEAN' }), sentBack] }] });
+    expect(o.mine.map((r) => r.number)).toEqual(['305']);
+    expect(o.toClean.map((r) => r.number)).toEqual(['301']);
+  });
+
+  it('an unclaimed unclean room is still startable and not sent back', () => {
+    expect(allowedActions(room('306', { cleaning_status: 'UNCLEAN' }))).toMatchObject({ start: true, sentBack: false });
   });
 });

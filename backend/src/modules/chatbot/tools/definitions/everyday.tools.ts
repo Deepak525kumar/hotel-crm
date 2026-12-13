@@ -74,6 +74,8 @@ async function findMyRoom(args: FixRoomArgs, actor: ActorContext) {
 
 export const fixMyRoom = registerTool<FixRoomArgs>({
   name: 'rooms.fix_my_room',
+  // Replaced by the room board (ROOM_BOARD_PLAN step 6): retired while FEATURE_ROOM_BOARD is on.
+  retiredByRoomBoard: true,
   description:
     "Changes or removes a room the worker logged by mistake in their OWN room log. Use when a " +
     'worker got a room number wrong: "I logged 214 but it was 241", "remove room 118, I did ' +

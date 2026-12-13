@@ -2,7 +2,8 @@ import type { Board, BoardRoom, RoomOccupancy } from '@/types/api';
 
 /**
  * Board order for a housekeeper (ROOM_BOARD_PLAN step 4, owner 2026-12-13):
- *   1. rooms I am cleaning right now (mine && IN_PROGRESS);
+ *   1. rooms I am cleaning right now (mine && IN_PROGRESS), and rooms a
+ *      checker sent back to me (mine && UNCLEAN -- see isSentBackToMe);
  *   2. rooms that still need cleaning -- departures (DEPARTURE,
  *      DEPARTURE_ARRIVAL) before stayovers, then any other UNCLEAN room;
  *   3. everything else, still grouped by floor, in the server's floor order.
@@ -28,6 +29,17 @@ export function isMineInProgress(r: BoardRoom): boolean {
   return r.mine && r.cleaning_status === 'IN_PROGRESS';
 }
 
+/**
+ * A room a checker sent back (ROOM_BOARD_PLAN step 5, 2026-12-13): the server
+ * moves it INSPECTION -> UNCLEAN and KEEPS cleaned_by (inspection-link.ts), so
+ * no colleague can claim it. It is redone through the rework task, not with
+ * Start -- Start on it is refused with 409. It belongs with "my rooms", not
+ * in "to clean", where it would look like anyone's room to take.
+ */
+export function isSentBackToMe(r: BoardRoom): boolean {
+  return r.mine && r.cleaning_status === 'UNCLEAN';
+}
+
 export function orderBoard(board: Pick<Board, 'floors'>): OrderedBoard {
   const mine: BoardRoom[] = [];
   const toClean: (BoardRoom & { floor: string; _i: number })[] = [];
@@ -36,7 +48,7 @@ export function orderBoard(board: Pick<Board, 'floors'>): OrderedBoard {
   for (const floor of board.floors) {
     const rest: BoardRoom[] = [];
     for (const room of floor.rooms) {
-      if (isMineInProgress(room)) mine.push(room);
+      if (isMineInProgress(room) || isSentBackToMe(room)) mine.push(room);
       else if (room.cleaning_status === 'UNCLEAN') toClean.push({ ...room, floor: floor.name, _i: i++ });
       else rest.push(room);
     }
@@ -60,9 +72,12 @@ export function impliedTask(occupancy: RoomOccupancy | null): ImpliedTask | null
  * housekeeping/service.ts so the screen never offers a button that is
  * certain to be refused. The server still decides; this is only display.
  */
-export function allowedActions(r: BoardRoom): { start: boolean; cancel: boolean; finish: boolean; dnd: boolean } {
+export function allowedActions(r: BoardRoom): { start: boolean; cancel: boolean; finish: boolean; dnd: boolean; sentBack: boolean } {
+  // !cleaned_by already excludes a sent-back room (the server keeps the
+  // cleaner on it); `sentBack` makes the screen say why there is no Start.
   const unclaimedUnclean = r.cleaning_status === 'UNCLEAN' && !r.cleaned_by;
   return {
+    sentBack: isSentBackToMe(r),
     start: unclaimedUnclean,
     cancel: isMineInProgress(r),
     finish: isMineInProgress(r),

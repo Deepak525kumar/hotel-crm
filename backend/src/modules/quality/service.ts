@@ -26,8 +26,10 @@ import { roomKey } from '../rooms/types.js';
 // Room board (step 5). Same direction as rooms: housekeeping knows nothing
 // about quality.
 import {
+  holdRoomForRework,
   markRoomInspected,
   resolveRoomDayForInspection,
+  roomDayLocation,
   returnRoomFromRework,
 } from '../housekeeping/inspection-link.js';
 import { ChecklistError, scoreFromTicks } from './inspection-checklist.js';
@@ -56,6 +58,8 @@ import { generateQualityPhotoKey, getStorageClient } from '../documents/storage.
 import { ACTIVE_ASSIGNMENT_STATUSES } from '../assignments/service.js';
 import { ABSENCE_CANCEL_REASON_SELF } from '../../config/constants.js';
 import { todayInCalendarTimezone } from '../../lib/utils.js';
+
+const CHECKER_NOT_ON_SITE = 'Checker must have an active assignment at the same hotel on the same day';
 
 interface Actor {
   userId: string;
@@ -687,6 +691,11 @@ export class QualityService extends BaseService {
         notes: input.notes,
         actorId: actor.userId,
       });
+      // Room board (review LOW-2, 2026-12-13): a board room back in INSPECTION
+      // after a completed round is held again for the worker, so this round's
+      // completion returns it to INSPECTION. No-op off the board or in any
+      // other state.
+      await holdRoomForRework(tx, verification.id, original.worker_id, actor.userId);
       return reworkAssignment;
     });
   }
@@ -1010,7 +1019,16 @@ export class QualityService extends BaseService {
    * names the first cleaner. Attributing that check to the first cleaner would
    * score the wrong person, so the re-cleaner's own shift that day is used.
    */
-  private async resolveBoardTarget(roomDayId: string) {
+  private async resolveBoardTarget(roomDayId: string, actor: Actor) {
+    // Authorization BEFORE anything about the room's state is said (review
+    // SEC-01, 2026-12-13): the state errors name the room number and status,
+    // which a checker at another hotel must not be able to probe by id. An
+    // unknown id gets the very same 403 as another hotel's room.
+    const where = await roomDayLocation(this.prisma, roomDayId);
+    if (!where) {
+      throw new ForbiddenError(actor.role === 'checker' ? CHECKER_NOT_ON_SITE : 'Cannot inspect for this hotel');
+    }
+    await this.assertCanInspect(where, actor, 'Cannot inspect for this hotel');
     const t = await resolveRoomDayForInspection(this.prisma, roomDayId);
     const workerId = t.cleaned_by_id ?? t.log.worker_id;
     let assignmentId = t.log.assignment_id;
@@ -1034,8 +1052,16 @@ export class QualityService extends BaseService {
       hotel_id: t.hotel_id,
       room_number: t.room_number,
       room_log_id: t.room_log_id,
+      // As resolved, for the commit-time compare-and-swap (review LOW-1).
+      cleaned_by_id: t.cleaned_by_id,
       worker_id: workerId,
       assignment_id: assignmentId,
+      // Link the RoomLog to this check only when the log is this worker's
+      // (review MEDIUM-2): a re-clean by someone else reuses the first
+      // cleaner's log, and a check of the second cleaner's work must never
+      // land on the first cleaner's rooms tab. The board row is found from
+      // the verification itself instead -- see housekeeping/inspection-link.ts.
+      link_log: workerId === t.log.worker_id,
     };
   }
 
@@ -1078,9 +1104,7 @@ export class QualityService extends BaseService {
         },
       });
       if (!checkerAssignment) {
-        throw new ForbiddenError(
-          'Checker must have an active assignment at the same hotel on the same day'
-        );
+        throw new ForbiddenError(CHECKER_NOT_ON_SITE);
       }
     }
   }
@@ -1160,12 +1184,12 @@ export class QualityService extends BaseService {
     // authority on room, cleaner and shift, and the score is computed from the
     // ticks. The client's assignment_id / worker_id / room_number / score /
     // room_log_id are IGNORED on this path -- see RecordInspectionSchema.
-    const board = data.room_day_id ? await this.resolveBoardTarget(data.room_day_id) : null;
+    const board = data.room_day_id ? await this.resolveBoardTarget(data.room_day_id, actor) : null;
 
     const assignment_id = board ? board.assignment_id : data.assignment_id;
     const worker_id = board ? board.worker_id : data.worker_id;
     const room_number = board ? board.room_number : data.room_number;
-    const roomLogId = board ? board.room_log_id : data.room_log_id;
+    const roomLogId = board ? (board.link_log ? board.room_log_id : undefined) : data.room_log_id;
     let score: number;
     if (board) {
       try {
@@ -1283,7 +1307,19 @@ export class QualityService extends BaseService {
     // badge beside "awaiting the worker", and keeps counting as a pass in
     // analytics (which filters on `status: PASSED`). Same rule assignRework
     // applies when it is used on its own.
-    const status = outcome === 'rework' ? VerificationStatus.NEEDS_REWORK : derivedStatus;
+    // Board path: the checker's decision is the status, at ANY score. Owner,
+    // 2026-12-13, verbatim: "it's checker's dicision. at any score the room
+    // can be passed or refused. rework can be assigned for the it." So
+    // 'complete' is PASSED even below 70 -- the record must never say failed
+    // while the board says CLEAN -- and 'rework' is NEEDS_REWORK even at 100.
+    // The ticked score is still stored as computed; WorkerOverallRating,
+    // tiers and the leaderboard read `score`, not `status`, so they still
+    // reflect what the checker ticked.
+    const status = outcome === 'rework'
+      ? VerificationStatus.NEEDS_REWORK
+      : board
+        ? VerificationStatus.PASSED
+        : derivedStatus;
 
     const result = await this.prisma.$transaction(async (tx) => {
       // No try/catch: with no unique constraint on this table there is nothing
@@ -1331,7 +1367,7 @@ export class QualityService extends BaseService {
       // on INSPECTION: a second check of the same room throws here and rolls
       // back the whole inspection, rework assignment and notification included.
       if (board) {
-        await markRoomInspected(tx, board.room_day_id, outcome, actor.userId);
+        await markRoomInspected(tx, board, outcome, actor.userId);
       }
 
       // GD-04 single-writer rule: every path that writes a Rating must refresh

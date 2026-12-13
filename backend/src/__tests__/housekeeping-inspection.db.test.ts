@@ -29,6 +29,9 @@ import { HousekeepingService } from '../modules/housekeeping/service.js';
 import { QualityService } from '../modules/quality/service.js';
 import { RecordInspectionSchema } from '../modules/quality/types.js';
 import { todayInCalendarTimezone } from '../lib/utils.js';
+import { ReworkExpiryJob } from '../modules/quality/rework-expiry-job.js';
+import { assignmentService } from '../modules/assignments/service.js';
+import { markRoomInspected } from '../modules/housekeeping/inspection-link.js';
 
 jest.setTimeout(60_000);
 
@@ -66,6 +69,7 @@ async function cleaned(num: string) {
   expect((await rowOf(num))!.cleaning_status).toBe('INSPECTION');
 }
 
+const ROOMS = ['101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112'];
 const ticks = (o: Record<string, number>) => o;
 
 beforeAll(async () => {
@@ -84,10 +88,10 @@ beforeAll(async () => {
   await shift(jonas.userId);
   await shift(kira.userId);
   await shift(otto.userId, otherHotelId);
-  await hk.importRooms(mgr, hotelId, ['101', '102', '103', '104', '105', '106'].map((n) => ({ floor: '1. OG', number: n })));
+  await hk.importRooms(mgr, hotelId, ROOMS.map((n) => ({ floor: '1. OG', number: n })));
   for (const r of await p.hotelRoom.findMany({ where: { hotel_id: hotelId } })) roomId[r.number] = r.id;
-  await hk.setOccupancy(mgr, { hotel_id: hotelId, rooms: ['101', '102', '103', '104', '105', '106'].map((room) => ({ room, occupancy: 'DEPARTURE' as const })) });
-  for (const n of ['101', '102', '103', '104', '105']) await cleaned(n);
+  await hk.setOccupancy(mgr, { hotel_id: hotelId, rooms: ROOMS.map((room) => ({ room, occupancy: 'DEPARTURE' as const })) });
+  for (const n of ROOMS.filter((r) => r !== '106')) await cleaned(n);
 });
 
 afterAll(async () => {
@@ -232,6 +236,99 @@ describe('checker inspections on the room board (real database)', () => {
     expect(v.score).toBe(55);
     expect(v.status).toBe('NEEDS_REWORK');
     expect((await rowOf('104'))!.cleaning_status).toBe('INSPECTION');
+  });
+
+  const sendBack = async (num: string, by: Actor = kira) => {
+    const day = (await rowOf(num))!;
+    return qs.recordInspection({ room_day_id: day.id, criteria_scores: { dust: 0, bathroom: 100 }, outcome: 'rework', comment: 'Bad nochmal' }, by, [photo]);
+  };
+  const events = (rowId: string, to: string, source: string) =>
+    p.roomStatusEvent.count({ where: { room_day_id: rowId, to_status: to as never, source: source as never } });
+
+  it('MEDIUM-1: an expired rework releases the held room so another cleaner can start it', async () => {
+    const res = await sendBack('107');
+    expect((await rowOf('107'))!.cleaned_by_id).toBe(mira.userId);
+    await p.reworkRound.updateMany({ where: { assignment_id: res.rework_assignment!.id }, data: { assigned_at: new Date(Date.now() - 4 * 864e5) } });
+    await new ReworkExpiryJob(p, { intervalMs: 1000, batchSize: 500 }).run();
+    const row = (await rowOf('107'))!;
+    expect(row.cleaning_status).toBe('UNCLEAN');
+    expect(row.cleaned_by_id).toBeNull();
+    expect(await events(row.id, 'UNCLEAN', 'SYSTEM')).toBe(1);
+    expect((await hk.startRoom(jonas, roomId['107']!)).cleaning_status).toBe('IN_PROGRESS');
+  });
+
+  it('MEDIUM-1: cancelling the rework shift (absence/manager/Orla path) releases the room', async () => {
+    const res = await sendBack('108');
+    await assignmentService.update(res.rework_assignment!.id, { status: 'CANCELLED', cancellation_reason: 'krank' } as never, mgr.userId, mgr.role, mgr.scope);
+    const row = (await rowOf('108'))!;
+    expect(row.cleaning_status).toBe('UNCLEAN');
+    expect(row.cleaned_by_id).toBeNull();
+    expect(await events(row.id, 'UNCLEAN', 'SYSTEM')).toBe(1);
+  });
+
+  it('MEDIUM-2: a re-clean by another cleaner never links the first cleaner\'s log; rework still returns the room', async () => {
+    await hk.startRoom(mira, roomId['106']!);
+    await hk.finishRoom(mira, roomId['106']!);
+    await hk.setStatus(mgr, roomId['106']!, { status: 'UNCLEAN' as never });
+    await hk.startRoom(jonas, roomId['106']!);
+    await hk.finishRoom(jonas, roomId['106']!);
+    const before = (await rowOf('106'))!;
+    const miraLog = await p.roomLog.findUniqueOrThrow({ where: { id: before.room_log_id! } });
+    expect(miraLog.worker_id).toBe(mira.userId);
+
+    const res = await sendBack('106');
+    const v = await p.qualityVerification.findUniqueOrThrow({ where: { id: res.verification.id } });
+    expect(v.worker_id).toBe(jonas.userId);
+    expect((await p.roomLog.findUniqueOrThrow({ where: { id: miraLog.id } })).verification_id).toBeNull();
+    const held = (await rowOf('106'))!;
+    expect(held.cleaning_status).toBe('UNCLEAN');
+    expect(held.cleaned_by_id).toBe(jonas.userId);
+
+    await qs.completeRework(res.rework_assignment!.id, [photo], jonas);
+    expect((await rowOf('106'))!.cleaning_status).toBe('INSPECTION');
+  });
+
+  it('LOW-1: the commit-time swap refuses a room whose cleaner changed after it was resolved', async () => {
+    const row = (await rowOf('111'))!;
+    const resolved = { room_day_id: row.id, cleaned_by_id: row.cleaned_by_id, room_log_id: row.room_log_id! };
+    await p.roomDay.update({ where: { id: row.id }, data: { cleaned_by_id: jonas.userId } });
+    await expect(p.$transaction((tx) => markRoomInspected(tx, resolved, 'complete', kira.userId))).rejects.toThrow(/already been checked/);
+    expect((await rowOf('111'))!.cleaning_status).toBe('INSPECTION');
+    await p.roomDay.update({ where: { id: row.id }, data: { cleaned_by_id: row.cleaned_by_id } });
+  });
+
+  it('LOW-2: reopening a board check after a completed round holds the room again; completion returns it', async () => {
+    const res = await sendBack('112');
+    await qs.completeRework(res.rework_assignment!.id, [photo], mira);
+    expect((await rowOf('112'))!.cleaning_status).toBe('INSPECTION');
+    const again = await qs.assignRework({ verification_id: res.verification.id, notes: 'Immer noch Staub' }, kira);
+    let row = (await rowOf('112'))!;
+    expect(row.cleaning_status).toBe('UNCLEAN');
+    expect(row.cleaned_by_id).toBe(mira.userId);
+    await qs.completeRework(again.id, [photo], mira);
+    row = (await rowOf('112'))!;
+    expect(row.cleaning_status).toBe('INSPECTION');
+  });
+
+  it('owner 2026-12-13: complete at a low score is PASSED and CLEAN; rework at 100 is NEEDS_REWORK and UNCLEAN', async () => {
+    const low = await qs.recordInspection({ room_day_id: (await rowOf('109'))!.id, criteria_scores: { dust: 100, bathroom: 0, mirror: 0, floor: 0 }, outcome: 'complete' }, kira, [photo]);
+    const lv = await p.qualityVerification.findUniqueOrThrow({ where: { id: low.verification.id } });
+    expect([lv.score, lv.status]).toEqual([25, 'PASSED']);
+    expect((await rowOf('109'))!.cleaning_status).toBe('CLEAN');
+
+    const hi = await qs.recordInspection({ room_day_id: (await rowOf('110'))!.id, criteria_scores: { dust: 100, bathroom: 100 }, outcome: 'rework', comment: 'Handtuch fehlt' }, kira, [photo]);
+    const hv = await p.qualityVerification.findUniqueOrThrow({ where: { id: hi.verification.id } });
+    expect([hv.score, hv.status]).toEqual([100, 'NEEDS_REWORK']);
+    expect(hi.rework_assignment).not.toBeNull();
+    expect((await rowOf('110'))!.cleaning_status).toBe('UNCLEAN');
+  });
+
+  it('SEC-01: an unknown id and another hotel\'s room get the same 403, before any room state is disclosed', async () => {
+    const clean = (await rowOf('101'))!; // CLEAN: an in-scope checker would hear "not waiting"
+    const msg = /^Checker must have an active assignment at the same hotel on the same day$/;
+    await expect(qs.recordInspection({ room_day_id: clean.id, criteria_scores: { dust: 100 }, outcome: 'complete' }, otto, [photo])).rejects.toThrow(msg);
+    await expect(qs.recordInspection({ room_day_id: 'does-not-exist', criteria_scores: { dust: 100 }, outcome: 'complete' }, otto, [photo])).rejects.toThrow(msg);
+    await expect(qs.recordInspection({ room_day_id: 'does-not-exist', criteria_scores: { dust: 100 }, outcome: 'complete' }, kira, [photo])).rejects.toThrow(msg);
   });
 
   it('schema: legacy fields required without room_day_id, optional with it', () => {

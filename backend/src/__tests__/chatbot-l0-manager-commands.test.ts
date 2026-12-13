@@ -1,4 +1,4 @@
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect, jest } from '@jest/globals';
 
 /**
  * The quick chips: instant, and free of model tokens.
@@ -17,6 +17,13 @@ import { describe, it, expect } from '@jest/globals';
  *    role. Adding manager chips without filtering would have shown a cleaner
  *    a button whose only possible answer is "You do not have access to that".
  */
+
+// Room board cutover switch (step 6): off, as in production today. The
+// registry consults it for retired tools, and this suite loads no env.
+jest.mock('../config/feature-flags.js', () => ({
+  ...(jest.requireActual('../config/feature-flags.js') as Record<string, unknown>),
+  isRoomBoardEnabled: () => false,
+}));
 
 import {
   L0_COMMANDS,

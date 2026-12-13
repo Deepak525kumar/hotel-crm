@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BackLink } from '@/components/BackLink';
+import { InspectionPhotos } from '@/components/InspectionPhotos';
 import { Button, Card, ScreenHeader, SectionHeader } from '@/components/ui';
 import { api } from '@/lib/api';
 import { translateApiError } from '@/lib/api-error-i18n';
@@ -269,33 +270,7 @@ export default function RatingScreen() {
           </Card>
 
           <SectionHeader title={t('quality.photoEvidence')} />
-          <Card>
-            <View style={styles.photoButtons}>
-              <Pressable onPress={picker.takePhoto} style={styles.photoButton}>
-                <ThemedText type="smallBold">{t('documents.takePhoto')}</ThemedText>
-              </Pressable>
-              <Pressable onPress={picker.pickFromLibrary} style={styles.photoButton}>
-                <ThemedText type="smallBold">{t('documents.choosePhoto')}</ThemedText>
-              </Pressable>
-            </View>
-            {picker.error ? (
-              <ThemedText type="small" style={{ color: theme.danger }}>
-                {picker.error}
-              </ThemedText>
-            ) : null}
-            {picker.photos.map((photo, i) => (
-              <View key={`${photo.uri}-${i}`} style={styles.photoRow}>
-                <ThemedText type="small" numberOfLines={1} style={styles.itemLabel}>
-                  {photo.name}
-                </ThemedText>
-                <Pressable onPress={() => picker.removeAt(i)}>
-                  <ThemedText type="small" style={{ color: theme.danger }}>
-                    {t('common.remove')}
-                  </ThemedText>
-                </Pressable>
-              </View>
-            ))}
-          </Card>
+          <InspectionPhotos picker={picker} />
 
           <SectionHeader title={t('fields.commentOptional', 'Comment (optional)')} />
           <Card>
@@ -370,14 +345,6 @@ const styles = StyleSheet.create({
     borderRadius: Spacing.one,
     padding: Spacing.two,
     fontSize: 16,
-  },
-  photoButtons: { flexDirection: 'row', gap: Spacing.two },
-  photoButton: { paddingVertical: Spacing.one },
-  photoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.two,
   },
   comment: {
     minHeight: 72,

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ActorContext } from './actor.js';
+import { isRoomBoardEnabled } from '../../../config/feature-flags.js';
 
 /**
  * Tool registry (ADR-053 items 2, 4, 5, 6).
@@ -71,8 +72,19 @@ export type ChatRole = 'worker' | 'checker' | 'manager' | 'regional_manager' | '
 /** The staff roles that work shifts themselves. */
 export const SHIFT_STAFF: ReadonlyArray<ChatRole> = ['worker', 'checker'];
 
-/** True when the tool is offered to this role (see `audience`). */
-export function offeredTo(tool: { audience?: ReadonlyArray<ChatRole> }, role: string): boolean {
+/**
+ * True when a tool has been retired by the room-board cutover (ROOM_BOARD_PLAN
+ * step 6). Cutover is one switch, FEATURE_ROOM_BOARD: turning it on retires
+ * the typed-room tools together with the apps' typed screens, so Orla never
+ * offers two ways to do one thing; turning it off brings both back.
+ */
+export function isRetired(tool: { retiredByRoomBoard?: boolean }): boolean {
+  return tool.retiredByRoomBoard === true && isRoomBoardEnabled();
+}
+
+/** True when the tool is offered to this role (see `audience`), and not retired. */
+export function offeredTo(tool: { audience?: ReadonlyArray<ChatRole>; retiredByRoomBoard?: boolean }, role: string): boolean {
+  if (isRetired(tool)) return false;
   return !tool.audience || tool.audience.includes(role.toLowerCase() as ChatRole);
 }
 
@@ -151,6 +163,13 @@ export interface ToolRegistration<A extends SafeArgs = SafeArgs> {
    * holds the permission.
    */
   audience?: ReadonlyArray<ChatRole>;
+
+  /**
+   * Retired while FEATURE_ROOM_BOARD is on (step 6 cutover): hidden from every
+   * manifest and refused by the executor, so an older app's chip cannot reach
+   * it either. Only for the typed-room tools the board replaces.
+   */
+  retiredByRoomBoard?: true;
 
   /**
    * Actor is injected by the executor from req.auth. Note there is no

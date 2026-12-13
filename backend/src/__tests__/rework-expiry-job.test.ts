@@ -51,6 +51,8 @@ function makePrisma(rows: any[], claimCount = 1) {
         fn({
           reworkRound: { updateMany: roundUpdateMany },
           workerAssignment: { updateMany: assignmentUpdateMany },
+          // Room board release (MEDIUM-1): no verification row here, so no-op.
+          qualityVerification: { findUnique: async () => null },
         }),
     } as any,
     findMany,
@@ -176,6 +178,7 @@ describe('ReworkExpiryJob', () => {
       return fn({
         reworkRound: { updateMany: async () => ({ count: 1 }) },
         workerAssignment: { updateMany: async () => ({ count: 1 }) },
+        qualityVerification: { findUnique: async () => null },
       });
     };
 

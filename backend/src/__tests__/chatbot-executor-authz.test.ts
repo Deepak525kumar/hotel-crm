@@ -67,6 +67,8 @@ jest.mock('../config/env.js', () => ({
 }));
 
 jest.mock('../config/feature-flags.js', () => ({
+  // Room board cutover switch (step 6): off, as in production today.
+  isRoomBoardEnabled: () => false,
   isChatbotEnabled: () => true,
   isEmploymentRecordEnabled: () => false,
   isJobDispatchPhase2Enabled: () => false,

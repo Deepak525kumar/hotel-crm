@@ -1429,6 +1429,22 @@
     "finishTitle": "Finish room {{room}}?",
     "finishBody": "The room goes to the checker for inspection.",
     "actionFailed": "That did not work",
-    "notFound": "This room is not on today’s board."
+    "notFound": "This room is not on today’s board.",
+    "sentBack": "A checker sent this room back. Redo it through your rework task.",
+    "openRework": "Open my rework tasks"
+  },
+  "roomCheck": {
+    "title": "Rooms to check",
+    "unknownCleaner": "Unknown cleaner",
+    "tileLabel": "Room {{room}}, cleaned by {{name}} at {{time}}",
+    "notListed": "Room not on this list? Use the room picker",
+    "notWaiting": "This room is no longer waiting for a check.",
+    "checklistHint": "Tick every item that is OK.",
+    "liveScore": "Score {{score}} of 100",
+    "notesLabel": "Comment (needed to send back)",
+    "markClean": "Mark clean",
+    "sendBack": "Send back",
+    "doneClean": "Room {{room}} marked clean.",
+    "doneSentBack": "Room {{room}} sent back for rework."
   }
 }

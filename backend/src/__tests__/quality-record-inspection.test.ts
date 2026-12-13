@@ -116,8 +116,10 @@ describe('recordInspection writes one inspection, once', () => {
   it('lets the outcome override the score-derived status', () => {
     // Rework is the checker's decision at any score, and a row that says
     // PASSED while carrying a rework assignment contradicts itself.
-    expect(body()).toContain(
-      "outcome === 'rework' ? VerificationStatus.NEEDS_REWORK : derivedStatus"
+    // Since 2026-12-13 a board check's 'complete' is PASSED at any score
+    // too (owner: "at any score the room can be passed or refused").
+    expect(body()).toMatch(
+      /outcome === 'rework'\s*\?\s*VerificationStatus\.NEEDS_REWORK\s*:\s*board\s*\?\s*VerificationStatus\.PASSED\s*:\s*derivedStatus/
     );
   });
 

@@ -476,6 +476,8 @@ type MyRoomsArgs = z.infer<typeof MyRoomsArgs>;
 
 export const listMyRoomsToday = registerTool<MyRoomsArgs>({
   name: 'rooms.my_rooms',
+  // Replaced by the room board (ROOM_BOARD_PLAN step 6): retired while FEATURE_ROOM_BOARD is on.
+  retiredByRoomBoard: true,
   description:
     'List the rooms the authenticated user has logged as cleaned, for today or a ' +
     'given day. Use for "how many rooms have I done", "which rooms did I log", ' +

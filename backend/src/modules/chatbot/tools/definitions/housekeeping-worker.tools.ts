@@ -289,9 +289,11 @@ export const roomsToCheckTool = registerTool<ToCheckArgs>({
   tier: 'READ_ONLY',
   confirm: false,
   finalAnswer: true,
-  // Checker only. quality:write is held by CHECKER alone, so pairing it with
-  // rooms:read keeps this out of workers' and managers' manifests even if
-  // `audience` were ever dropped.
+  // Checker only, by `audience`. quality:write (held by CHECKER and ADMIN,
+  // never WORKER or MANAGER) additionally keeps it out of workers' and
+  // managers' manifests; an admin would be refused by board() anyway, which
+  // gives on-site scope only to workers and checkers. (Corrected 2026-12-13:
+  // this comment first claimed CHECKER alone held quality:write.)
   audience: ['checker'],
 
   interfaceRef: 'IF-HK-Board (housekeeping/service.ts board(), status INSPECTION, on-site scope)',

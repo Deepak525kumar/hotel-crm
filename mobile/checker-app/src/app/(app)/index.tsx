@@ -174,7 +174,7 @@ export default function HomeScreen() {
                 <Button
                   label={t('home.startChecking')}
                   disabled={!eligibility.allowed}
-                  onPress={() => router.push('/inspection/select-room')}
+                  onPress={() => router.push('/inspection/board' as never)}
                 />
                 {eligibility.reason === 'NOT_CHECKED_IN' ? (
                   <Button

@@ -1429,6 +1429,22 @@
     "finishTitle": "Zimmer {{room}} abschließen?",
     "finishBody": "Das Zimmer geht zur Kontrolle an den Prüfer.",
     "actionFailed": "Das hat nicht geklappt",
-    "notFound": "Dieses Zimmer steht heute nicht auf der Zimmerübersicht."
+    "notFound": "Dieses Zimmer steht heute nicht auf der Zimmerübersicht.",
+    "sentBack": "Eine Kontrolle hat dieses Zimmer zurückgeschickt. Bitte über deine Nacharbeitsaufgabe erneut reinigen.",
+    "openRework": "Meine Nacharbeiten öffnen"
+  },
+  "roomCheck": {
+    "title": "Zu kontrollierende Zimmer",
+    "unknownCleaner": "Unbekannte Reinigungskraft",
+    "tileLabel": "Zimmer {{room}}, um {{time}} von {{name}} gereinigt",
+    "notListed": "Zimmer nicht in der Liste? Zur Zimmerauswahl",
+    "notWaiting": "Dieses Zimmer wartet nicht mehr auf eine Kontrolle.",
+    "checklistHint": "Hake jeden Punkt ab, der in Ordnung ist.",
+    "liveScore": "Punktzahl {{score}} von 100",
+    "notesLabel": "Kommentar (zum Zurückschicken erforderlich)",
+    "markClean": "Als sauber markieren",
+    "sendBack": "Zurückschicken",
+    "doneClean": "Zimmer {{room}} als sauber markiert.",
+    "doneSentBack": "Zimmer {{room}} zur Nacharbeit zurückgeschickt."
   }
 }

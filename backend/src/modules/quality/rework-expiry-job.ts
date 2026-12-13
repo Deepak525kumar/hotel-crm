@@ -4,6 +4,7 @@ import { AssignmentStatus, NotificationType, OutboxSourceModule, OutboxTransport
 import type { ScheduledJob } from '../../lib/scheduler.js';
 import { logger } from '../../lib/logger.js';
 import { notificationService } from '../notifications/service.js';
+import { releaseRoomFromCancelledRework } from '../housekeeping/inspection-link.js';
 
 /**
  * Give up on rework nobody has done after three days, and say so.
@@ -96,6 +97,12 @@ export class ReworkExpiryJob implements ScheduledJob {
           }
 
           const v = round.verification;
+
+          // Room board (review MEDIUM-1, 2026-12-13): a board room held for
+          // this rework would otherwise stay UNCLEAN with a cleaner nobody can
+          // displace, so nobody could Start it. Released in this transaction;
+          // no-op off the board.
+          await releaseRoomFromCancelledRework(tx, v.id, v.worker_id);
 
           // The checker, the manager -- the two who decide what happens to a
           // room that was never put right -- AND the worker.

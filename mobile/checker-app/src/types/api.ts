@@ -748,3 +748,54 @@ export interface GeneratedReportDto {
   truncated: boolean;
 }
 
+// ---------------------------------------------------------------- Room board
+// Mirrors backend/src/modules/housekeeping/types.ts (ADR-076) field for field.
+// Keep the two in step by hand: there is no shared build between them.
+
+export type RoomOccupancy = 'VACANT' | 'DEPARTURE' | 'STAYOVER' | 'ARRIVAL' | 'DEPARTURE_ARRIVAL' | 'OCCUPIED';
+
+export type RoomCleaningStatus =
+  | 'UNCLEAN'
+  | 'IN_PROGRESS'
+  | 'INSPECTION'
+  | 'CLEAN'
+  | 'DND'
+  | 'OUT_OF_ORDER'
+  | 'OUT_OF_SERVICE'
+  | 'NO_SERVICE';
+
+export interface BoardRoom {
+  /** HotelRoom id -- the `:room_id` every board write takes. */
+  room_id: string;
+  room_day_id: string | null;
+  number: string;
+  kind: string;
+  /** null = nothing said about this room today; not "vacant". */
+  occupancy: RoomOccupancy | null;
+  cleaning_status: RoomCleaningStatus | null;
+  from_typed_log: boolean;
+  cleaned_by: { id: string; name: string } | null;
+  cleaning_started_at: string | null;
+  cleaning_finished_at: string | null;
+  room_log_id: string | null;
+  mine: boolean;
+  note: string | null;
+}
+
+export interface BoardFloor {
+  id: string;
+  name: string;
+  counts: { departures: number; stayovers: number; arrivals: number; unclean: number; inspection: number; not_set: number };
+  rooms: BoardRoom[];
+}
+
+export interface Board {
+  hotel: { id: string; name: string } | null;
+  day: string;
+  hotels: { id: string; name: string }[];
+  floors: BoardFloor[];
+}
+
+export interface PublicFeatures {
+  room_board: boolean;
+}

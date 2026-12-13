@@ -257,6 +257,6 @@ export const APPROVED_2026_12_13_ROOM_BOARD_WORKER =
 export const APPROVED_2026_12_13_ROOM_BOARD_CHECKER =
   'APPROVED 2026-12-13 by the commissioning human under ADR-053 item 4 ("yes" to the Orla "rooms to ' +
   'check" tool). Covers, as registered on that date: housekeeping.rooms_to_check (READ_ONLY, rooms:read + ' +
-  'quality:write -- the latter held by CHECKER alone), offered to the checker role only, for the hotel of ' +
+  'quality:write -- held by CHECKER and ADMIN; `audience` is what limits it to checkers), offered to the checker role only, for the hotel of ' +
   'their own checked-in shift. No role gained a permission. A later change to scope, risk tier or ' +
   'permission requires re-approval.';

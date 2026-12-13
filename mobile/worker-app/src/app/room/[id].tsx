@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import { BackLink } from '@/components/BackLink';
@@ -33,6 +33,7 @@ type Action = 'start' | 'cancel' | 'finish' | 'dnd';
 export default function RoomDetailScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
+  const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const rb = useRoomBoard();
   const [busy, setBusy] = useState<Action | null>(null);
@@ -147,6 +148,19 @@ export default function RoomDetailScreen() {
               </ThemedText>
             ) : null}
           </Card>
+
+          {allowed.sentBack ? (
+            // Sent back by a checker: redone through the rework task, which
+            // carries the checker's notes and the photo requirement. Rework
+            // tasks are listed with the shifts (rework_of_assignment_id); the
+            // board row carries no rework id to link to directly.
+            <Card>
+              <ThemedText type="small">
+                {t('roomBoard.sentBack', 'A checker sent this room back. Redo it through your rework task.')}
+              </ThemedText>
+              <Button variant="secondary" label={t('roomBoard.openRework', 'Open my rework tasks')} onPress={() => router.push('/(app)/shifts')} />
+            </Card>
+          ) : null}
 
           <View style={styles.actions}>
             {allowed.start ? (
