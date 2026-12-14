@@ -147,3 +147,11 @@ describe('isSentBackToMe (owner report 2026-12-14)', () => {
     expect(isSentBackToMe(room('1', { cleaning_status: 'UNCLEAN', mine: false }))).toBe(false);
   });
 });
+
+describe('allowedActions on a sent-back room (review 2026-12-14)', () => {
+  const { allowedActions } = jest.requireActual('@/lib/room-board-order') as typeof import('@/lib/room-board-order');
+  it('never offers Start or DND beside the rework panel, even with no cleaner on the row', () => {
+    const a = allowedActions(room('1', { cleaning_status: 'UNCLEAN', cleaned_by: null, rework_assignment_id: 'rw' }));
+    expect(a).toMatchObject({ sentBack: true, start: false, dnd: false });
+  });
+});

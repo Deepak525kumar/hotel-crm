@@ -15,12 +15,10 @@ export const INSPECTION_BOARD_KEY = '/housekeeping/board?status=INSPECTION';
  * use-room-board.ts:
  *  - behind the ROOM_BOARD kill switch; the board is only requested once the
  *    switch is known to be on (mobile data, checker-app CLAUDE.md Network);
- *  - `showBoard` false -> the caller shows the old room picker, unchanged:
- *    switch off or unreadable, no hotel today (the server only opens a board
- *    to a checker checked in at that hotel, or the checker is at several
- *    hotels at once), or nothing waiting for a check. The last case falls
- *    back on purpose until cutover: the old picker also lists rooms logged by
- *    hand on the typed screen, which this board cannot check;
+ *  - which screen to show is `mode` (lib/board-mode.ts). With the switch on
+ *    it is always the board -- empty when nothing is waiting -- never the
+ *    old picker (owner report 2026-12-14). `showBoard` is kept for the room
+ *    screen's "is this room still waiting" check only;
  *  - a first-load failure that is not a 4xx shows a retry rather than
  *    silently swapping screens (worker review L1, 2026-12-13). A 4xx means the
  *    server will not open a board for this checker, so the old picker stands.

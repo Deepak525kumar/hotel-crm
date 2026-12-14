@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useEffect } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -37,8 +37,8 @@ import { resolvePushTapRoute } from '@/lib/push-routes';
  * mark-all-read, and nothing else. Rather than invent a route for one screen,
  * this finds the row in the same list the previous screen already loaded;
  * SWR's cache means the common case costs no request at all. If the id is not
- * in the list (a deep link into a session that never loaded it, or a
- * notification older than the list's window) the fetch still populates it.
+ * in the list (older than the list's 50-row window) the screen says it
+ * could not be loaded; there is no per-id endpoint to fall back to.
  *
  * `resolvePushTapRoute` is deliberately the SAME resolver the push handler
  * uses. Two mappings would drift, and the failure would be silent: tapping
@@ -62,15 +62,21 @@ export default function NotificationDetail() {
    * recoverable and honest — the alternative, a blocking spinner over text
    * that is already on the device, is not.
    */
-  const markRead = useCallback(() => {
-    if (!notification || notification.read_at) return;
+  // An effect keyed on id + read_at. It was onLayout, which fires once on
+  // mount: on a cold push tap the list had not loaded yet, so it returned
+  // early and never ran again, leaving the notification unread (review
+  // 2026-12-14).
+  const nId = notification?.id;
+  const nRead = notification?.read_at ?? null;
+  useEffect(() => {
+    if (!nId || nRead) return;
     void api.notifications
-      .markRead(notification.id)
+      .markRead(nId)
       .then(() => mutate())
       .catch(() => {
         // Swallowed on purpose: see above. The list still shows it unread.
       });
-  }, [notification, mutate]);
+  }, [nId, nRead, mutate]);
 
   const details = notification ? notificationDetails(notification.data ?? undefined, notification.message) : [];
   const target = notification
@@ -78,7 +84,7 @@ export default function NotificationDetail() {
     : null;
 
   return (
-    <ThemedView style={styles.root} onLayout={markRead}>
+    <ThemedView style={styles.root}>
       <SafeAreaView style={styles.safe}>
         <ScrollView contentContainerStyle={styles.content}>
           <BackLink />

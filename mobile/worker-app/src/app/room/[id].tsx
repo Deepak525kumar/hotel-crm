@@ -159,7 +159,7 @@ export default function RoomDetailScreen() {
             <ReworkPanel
               id={room.rework_assignment_id}
               onDone={() => {
-                Alert.alert(t('common.submitted'), t('quality.reworkDone', { when: '' }));
+                Alert.alert(t('common.submitted'), t('quality.reworkDone', { when: '' }).trim());
                 void rb.refresh();
               }}
             />

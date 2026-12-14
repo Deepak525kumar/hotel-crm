@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import useSWR from 'swr';
 
-import { useRoomBoardEnabled } from '@/hooks/use-room-board';
+import { useReworkOnBoard } from '@/hooks/use-room-board';
 import Animated, { FadeInUp } from 'react-native-reanimated';
 import { useTranslation } from 'react-i18next';
 
@@ -71,10 +71,10 @@ export default function HomeScreen() {
     { refreshInterval: POLL_INTERVAL_MS }
   );
 
-  const boardOn = useRoomBoardEnabled();
+  const reworkOnBoard = useReworkOnBoard();
   const upcoming = Array.isArray(assignments)
     ? assignments.filter(
-        (s) => ['CONFIRMED', 'IN_PROGRESS'].includes(s.status) && !(boardOn && s.rework_of_assignment_id)
+        (s) => ['CONFIRMED', 'IN_PROGRESS'].includes(s.status) && !reworkOnBoard.has(s.id)
       )
     : [];
 

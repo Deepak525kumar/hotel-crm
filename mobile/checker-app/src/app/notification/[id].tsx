@@ -36,16 +36,20 @@ export default function NotificationDetail() {
   const { data, isLoading, mutate } = useSWR(NOTIFICATIONS_KEY, () => api.notifications.list());
   const n = (Array.isArray(data) ? data : []).find((x) => x.id === String(id));
 
+  // Keyed on id + read_at, not the object: a list revalidation hands back a
+  // new object and would re-send the mark-read (review 2026-12-14).
+  const nId = n?.id;
+  const nRead = n?.read_at ?? null;
   useEffect(() => {
-    if (!n || n.read_at) return;
+    if (!nId || nRead) return;
     void api.notifications
-      .markAsRead(n.id)
+      .markAsRead(nId)
       .then(() => {
         void mutate();
         void useNotificationStore.getState().refresh();
       })
       .catch(() => undefined);
-  }, [n, mutate]);
+  }, [nId, nRead, mutate]);
 
   if (!n) {
     return (

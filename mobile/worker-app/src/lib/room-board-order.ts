@@ -81,9 +81,11 @@ export function impliedTask(occupancy: RoomOccupancy | null): ImpliedTask | null
 export function allowedActions(r: BoardRoom): { start: boolean; cancel: boolean; finish: boolean; dnd: boolean; sentBack: boolean } {
   // !cleaned_by already excludes a sent-back room (the server keeps the
   // cleaner on it); `sentBack` makes the screen say why there is no Start.
-  const unclaimedUnclean = r.cleaning_status === 'UNCLEAN' && !r.cleaned_by;
+  const sentBack = isSentBackToMe(r);
+  // Never Start/DND beside the rework panel (review 2026-12-14).
+  const unclaimedUnclean = r.cleaning_status === 'UNCLEAN' && !r.cleaned_by && !sentBack;
   return {
-    sentBack: isSentBackToMe(r),
+    sentBack,
     start: unclaimedUnclean,
     cancel: isMineInProgress(r),
     finish: isMineInProgress(r),

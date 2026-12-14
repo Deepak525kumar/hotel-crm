@@ -141,6 +141,10 @@ function compressAssignments(raw: unknown): CompactResult {
     to: row.shift_end_time,
     hotel: row.hotel?.name ?? null,
     status: row.status,
+    // A rework task is a row in the same table, but it is not a shift to
+    // turn up for. The apps hide it from Schedule when the room board is on
+    // (2026-12-14), so Orla says what it is instead of listing it as a shift.
+    rework: Boolean(row.rework_of_assignment_id),
   }));
 
   return {
@@ -154,6 +158,7 @@ function compressAssignments(raw: unknown): CompactResult {
               // JobRequest and there is no request. Say so rather than
               // inventing an hour.
               const when = d.from && d.to ? `${d.from}-${d.to}` : 'time not set';
+              if (d.rework) return `${d.day ?? 'day unknown'} rework task${d.hotel ? ` at ${d.hotel}` : ''} (do it from the room in the Rooms tab)`;
               return `${d.day ?? 'day unknown'} ${when}${d.hotel ? ` at ${d.hotel}` : ''}`;
             })
             .join('; ') + (data.length > 10 ? ` (+${data.length - 10} more)` : ''),

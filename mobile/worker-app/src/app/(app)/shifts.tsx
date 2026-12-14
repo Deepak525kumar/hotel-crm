@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import useSWR from 'swr';
 
-import { useRoomBoardEnabled } from '@/hooks/use-room-board';
+import { useReworkOnBoard } from '@/hooks/use-room-board';
 import { useTranslation } from 'react-i18next';
 import { NotificationBell } from '@/components/NotificationBell';
 import { assignmentStatusTone } from '@/lib/assignment-status-tone';
@@ -118,9 +118,9 @@ export default function ScheduleScreen() {
   // underscores as spaces -- so typing what is on screen finds it. There is no
   // shifts.status* translation key; the badge is not translated either, and
   // inventing a key here would have searched a string no user ever sees.
-  const boardOn = useRoomBoardEnabled();
+  const reworkOnBoard = useReworkOnBoard();
   const visible = items.filter(
-    (i) => !(boardOn && i.rework_of_assignment_id) && matchesShift(i, query, i.status.replace(/_/g, ' '))
+    (i) => !reworkOnBoard.has(i.id) && matchesShift(i, query, i.status.replace(/_/g, ' '))
   );
 
   return (

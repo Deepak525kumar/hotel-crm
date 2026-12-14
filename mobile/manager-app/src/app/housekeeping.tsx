@@ -69,7 +69,9 @@ export default function Housekeeping() {
   const [edits, setEdits] = useState<Record<string, RoomOccupancy>>({});
   const [saving, setSaving] = useState(false);
   const [paste, setPaste] = useState('');
-  const [openRoom, setOpenRoom] = useState<BoardRoom | null>(null);
+  // The open sheet holds a room id, and reads the room from the live board,
+  // so a refetch updates its status/cleaner (review 2026-12-14).
+  const [openRoomId, setOpenRoomId] = useState<string | null>(null);
   const theme = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -137,6 +139,7 @@ export default function Housekeeping() {
   };
 
   const occupancyOf = (r: BoardRoom) => edits[r.room_id] ?? r.occupancy;
+  const openRoom = openRoomId ? (data?.floors.flatMap((f) => f.rooms).find((r) => r.room_id === openRoomId) ?? null) : null;
   const totals = boardTotals(data?.floors ?? []);
   const fills: Record<TileTone, { bg: string; fg: string; border: string }> = {
     danger: { bg: theme.dangerSubtle, fg: theme.danger, border: theme.danger },
@@ -164,7 +167,7 @@ export default function Housekeeping() {
       <Pressable
         key={r.room_id}
         testID={`room-tile-${r.number}`}
-        onPress={() => setOpenRoom(r)}
+        onPress={() => setOpenRoomId(r.room_id)}
         accessibilityRole="button"
         accessibilityLabel={`${r.number}, ${statusLabel(r)}, ${occupancyLabel(r)}`}
         style={({ pressed }) => [styles.tile, { backgroundColor: fill.bg, borderColor: fill.border, opacity: pressed ? 0.7 : 1 }]}
@@ -332,7 +335,7 @@ export default function Housekeeping() {
         </ScrollView>
         <BottomSheet
           visible={openRoom !== null}
-          onClose={() => setOpenRoom(null)}
+          onClose={() => setOpenRoomId(null)}
           title={openRoom ? t('roomBoard.roomTitle', { defaultValue: 'Room {{room}}', room: openRoom.number }) : undefined}
         >
           {openRoom ? (
@@ -345,6 +348,7 @@ export default function Housekeeping() {
                   : ''}
               </ThemedText>
               <ThemedText type="smallBold">{t('housekeeping.occupancyFor', { room: openRoom.number })}</ThemedText>
+              {!editable ? <ThemedText type="small" themeColor="textSecondary">{t('housekeeping.readOnlyDay')}</ThemedText> : null}
               <View style={styles.options}>
                 {OCCUPANCIES.map((o) => {
                   const on = occupancyOf(openRoom) === o;
@@ -354,7 +358,7 @@ export default function Housekeeping() {
                       disabled={!editable}
                       onPress={() => {
                         setEdits((prev) => ({ ...prev, [openRoom.room_id]: o }));
-                        setOpenRoom(null);
+                        setOpenRoomId(null);
                       }}
                       accessibilityRole="radio"
                       accessibilityState={{ selected: on, disabled: !editable }}

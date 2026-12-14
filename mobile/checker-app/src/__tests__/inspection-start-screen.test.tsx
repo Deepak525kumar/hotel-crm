@@ -26,7 +26,9 @@ const InspectionStartScreen = require('@/app/inspection/board').default;
 const emptyBoard = { hotel: { id: 'h1', name: 'Hotel Lindenhof' }, hotels: [], day: '2026-12-14', floors: [] };
 const base = { refresh: jest.fn(), retry: jest.fn() };
 
-beforeEach(() => mockHook.mockReset());
+beforeEach(() => {
+  mockHook.mockReset();
+});
 
 describe('Start checking screen', () => {
   it('keeps the board after the last room is checked', async () => {

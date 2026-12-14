@@ -194,6 +194,10 @@ describe('checker inspections on the room board (real database)', () => {
     await p.workerAssignment.update({ where: { id: miraShiftId }, data: { status: 'COMPLETED' } });
     await expect(qs.completeRework(reworkId, [photo], mira)).rejects.toThrow(/Check in to your shift/);
     expect((await p.reworkRound.findFirstOrThrow({ where: { assignment_id: reworkId } })).completed_at).toBeNull();
+    // Checking in to the rework task itself is not being on shift (review 2026-12-14).
+    await p.workerAssignment.update({ where: { id: reworkId }, data: { status: 'IN_PROGRESS', started_at: new Date() } });
+    await expect(qs.completeRework(reworkId, [photo], mira)).rejects.toThrow(/Check in to your shift/);
+    await p.workerAssignment.update({ where: { id: reworkId }, data: { status: 'CONFIRMED', started_at: null } });
     await p.workerAssignment.update({ where: { id: miraShiftId }, data: { status: 'IN_PROGRESS' } });
     await qs.completeRework(reworkId, [photo], mira);
     expect((await roomOn(mira))?.rework_assignment_id).toBeNull();
@@ -264,6 +268,9 @@ describe('checker inspections on the room board (real database)', () => {
     await p.reworkRound.updateMany({ where: { assignment_id: res.rework_assignment!.id }, data: { assigned_at: new Date(Date.now() - 4 * 864e5) } });
     await new ReworkExpiryJob(p, { intervalMs: 1000, batchSize: 500 }).run();
     const row = (await rowOf('107'))!;
+    // A written-off round is not offered on the board any more (review 2026-12-14).
+    const tile = (await hk.board(mira, {})).floors.flatMap((f) => f.rooms).find((r) => r.number === '107');
+    expect(tile?.rework_assignment_id).toBeNull();
     expect(row.cleaning_status).toBe('UNCLEAN');
     expect(row.cleaned_by_id).toBeNull();
     expect(await events(row.id, 'UNCLEAN', 'SYSTEM')).toBe(1);

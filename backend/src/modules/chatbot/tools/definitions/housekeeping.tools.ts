@@ -489,6 +489,7 @@ export const boardSummaryTool = registerTool<SummaryArgs>({
           occupancy: RoomOccupancy | null;
           cleaning_status: RoomCleaningStatus | null;
           cleaned_by: { name: string } | null;
+          cleaning_started_at: string | null;
           cleaning_finished_at: string | null;
         }>;
       }>;
@@ -504,9 +505,19 @@ export const boardSummaryTool = registerTool<SummaryArgs>({
       if (!found) return { summary: `Room ${r.room} is not on ${r.hotel}'s room list.`, data: { day: r.day } };
       const status = found.cleaning_status ? STATUS_LABEL[found.cleaning_status] : 'not set';
       const occupancy = found.occupancy ? OCCUPANCY_LABEL[found.occupancy] : 'no occupancy set';
+      // Berlin wall-clock, as everywhere else people read a time (CALENDAR_TIMEZONE);
+      // this said "UTC", an hour off for a manager in Germany (review 2026-12-14).
+      const berlin = (iso: string) =>
+        new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+      const took =
+        found.cleaning_started_at && found.cleaning_finished_at
+          ? Math.max(1, Math.round((Date.parse(found.cleaning_finished_at) - Date.parse(found.cleaning_started_at)) / 60000))
+          : null;
       const who = found.cleaned_by
         ? ` ${found.cleaning_status === 'IN_PROGRESS' ? 'Being cleaned by' : 'Cleaned by'} ${found.cleaned_by.name}` +
-          (found.cleaning_finished_at ? ` (finished ${found.cleaning_finished_at.slice(11, 16)} UTC).` : '.')
+          (found.cleaning_finished_at
+            ? ` (finished ${berlin(found.cleaning_finished_at)}${took !== null ? `, took ${took} min` : ''}).`
+            : '.')
         : '';
       return {
         summary: `Room ${found.number} (${found.floor}) ${when} at ${r.hotel}: ${occupancy}, ${status}.${who}`,

@@ -69,16 +69,21 @@ export function useRoomBoard() {
 }
 
 /**
- * True when the ROOM_BOARD switch is on. Shares the switch read with
- * useRoomBoard (same SWR key), so it costs no extra request.
- *
- * Used to hide rework tasks from Schedule and Home (owner, 2026-12-14): with
- * the board on, rework is done from the room screen and the push, so listing
- * it as a shift only sent workers the long way round. With the switch off it
- * stays listed -- there it is the only way in besides the push.
+ * Rework task ids the worker can reach from today's room board. Home and
+ * Schedule hide exactly these (owner, 2026-12-14: rework is done from the
+ * room screen, not as a shift) -- and nothing else. Review 2026-12-14: hiding
+ * every rework whenever the board was on left a rework with no way in when
+ * its room was not on today's board (sent back after midnight, or a hotel
+ * still on the typed log). Shares the board's SWR key, so no extra request;
+ * until the board has loaded nothing is hidden.
  */
-export function useRoomBoardEnabled(): boolean {
+export function useReworkOnBoard(): Set<string> {
   const user = useAuthStore((s) => s.user);
-  const { data } = useSWR(user ? FEATURES_KEY : null, () => api.features(), { revalidateIfStale: false });
-  return data?.room_board === true;
+  const { data: features } = useSWR(user ? FEATURES_KEY : null, () => api.features(), { revalidateIfStale: false });
+  const { data } = useSWR(features?.room_board === true ? BOARD_KEY : null, () => api.housekeeping.board(), {
+    refreshInterval: POLL_INTERVAL_MS,
+  });
+  const ids = new Set<string>();
+  for (const f of data?.floors ?? []) for (const r of f.rooms) if (r.rework_assignment_id) ids.add(r.rework_assignment_id);
+  return ids;
 }

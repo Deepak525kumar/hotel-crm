@@ -859,6 +859,10 @@ export class QualityService extends BaseService {
         day: { gte: yesterday, lte: today },
         status: AssignmentStatus.IN_PROGRESS,
         started_at: { not: null },
+        // A real shift, not the rework task itself: checking in to the
+        // rework row would otherwise satisfy its own guard (review
+        // 2026-12-14). Same predicate as onSiteShifts.
+        rework_of_assignment_id: null,
       },
       select: { id: true },
     });

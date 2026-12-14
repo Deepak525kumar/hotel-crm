@@ -118,8 +118,9 @@ export const myRoomsTodayTool = registerTool<MyRoomsArgs>({
   name: 'housekeeping.my_rooms_today',
   description:
     'Lists, from the room board of the hotel where the cleaner is on shift, the rooms they are cleaning now, the rooms ' +
-    'they have finished today, and which rooms still need cleaning (departures first). Use for "which rooms ' +
-    'are left?", "what should I clean next?", "welche Zimmer sind noch frei?". No arguments.',
+    'they have finished today, rooms a checker sent back to them for rework, and which rooms still need cleaning ' +
+    '(departures first). Use for "which rooms are left?", "what should I clean next?", "do I have rework?", ' +
+    '"welche Zimmer sind noch frei?". No arguments.',
   tier: 'READ_ONLY',
   confirm: false,
   finalAnswer: true,
@@ -137,7 +138,14 @@ export const myRoomsTodayTool = registerTool<MyRoomsArgs>({
     if (!isBoard(board)) return board;
     const mine = board.rooms.filter((r) => r.mine);
     const cleaning = mine.filter((r) => r.cleaning_status === RoomCleaningStatus.IN_PROGRESS).map((r) => r.number);
-    const finished = mine.filter((r) => r.cleaning_status !== RoomCleaningStatus.IN_PROGRESS).map((r) => r.number);
+    // Sent back by a checker (2026-12-14 review): the server names my open
+    // rework task. It used to be listed as "finished", which told the
+    // cleaner the opposite of the truth. Rework is done in the app's room
+    // screen (photo + Done); Orla does not complete it (see self-care.tools.ts).
+    const rework = board.rooms.filter((r) => r.rework_assignment_id).map((r) => r.number);
+    const finished = mine
+      .filter((r) => r.cleaning_status !== RoomCleaningStatus.IN_PROGRESS && !r.rework_assignment_id)
+      .map((r) => r.number);
     const open = board.rooms.filter(
       (r) => r.cleaning_status === RoomCleaningStatus.UNCLEAN && !r.cleaned_by && r.occupancy !== null && NEEDS_CLEAN.has(r.occupancy)
     );
@@ -147,6 +155,7 @@ export const myRoomsTodayTool = registerTool<MyRoomsArgs>({
       hotel: board.hotel,
       cleaning,
       finished,
+      rework,
       open_count: open.length,
       next: open.slice(0, MAX_NEXT).map((r) => ({ number: r.number, stayover: r.occupancy === RoomOccupancy.STAYOVER })),
     };
@@ -155,8 +164,11 @@ export const myRoomsTodayTool = registerTool<MyRoomsArgs>({
   compress: (raw: unknown): CompactResult => {
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
-    const r = raw as { hotel: string; cleaning: string[]; finished: string[]; open_count: number; next: Array<{ number: string; stayover: boolean }> };
+    const r = raw as { hotel: string; cleaning: string[]; finished: string[]; rework?: string[]; open_count: number; next: Array<{ number: string; stayover: boolean }> };
     const parts: string[] = [];
+    if (r.rework?.length) {
+      parts.push(`Sent back for rework: ${r.rework.join(', ')}. Open the room in the Rooms tab, fix it, add a photo and tap Done.`);
+    }
     if (r.cleaning.length) parts.push(`You are cleaning ${r.cleaning.join(', ')}.`);
     if (r.finished.length) parts.push(`Finished today: ${r.finished.join(', ')}.`);
     if (r.open_count === 0) parts.push(`No rooms are waiting to be cleaned at ${r.hotel}.`);
@@ -165,7 +177,7 @@ export const myRoomsTodayTool = registerTool<MyRoomsArgs>({
       const more = r.open_count > r.next.length ? ` and ${r.open_count - r.next.length} more` : '';
       parts.push(`Still to clean at ${r.hotel}: ${list}${more}.`);
     }
-    return { summary: parts.join(' '), data: { cleaning: r.cleaning, finished: r.finished, open_count: r.open_count } };
+    return { summary: parts.join(' '), data: { cleaning: r.cleaning, finished: r.finished, rework: r.rework ?? [], open_count: r.open_count } };
   },
   maxResultTokens: 300,
 });

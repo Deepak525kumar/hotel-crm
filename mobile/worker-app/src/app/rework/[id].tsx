@@ -20,7 +20,7 @@ export default function ReworkScreen() {
   const router = useRouter();
   const { id, notes } = useLocalSearchParams<{ id: string; notes?: string }>();
   const done = () =>
-    Alert.alert(t('common.submitted'), t('quality.reworkDone', { when: '' }), [
+    Alert.alert(t('common.submitted'), t('quality.reworkDone', { when: '' }).trim(), [
       { text: t('common.ok'), onPress: () => (router.canGoBack() ? router.back() : router.replace('/')) },
     ]);
   return (

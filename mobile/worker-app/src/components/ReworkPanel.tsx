@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
@@ -63,12 +63,17 @@ export function ReworkPanel({ id, notes, onDone }: { id: string; notes?: string;
     };
   }, [id, reloadKey]);
 
+  // A double tap must not send twice: `disabled` only applies after the
+  // re-render (review 2026-12-14).
+  const inFlight = useRef(false);
   const submit = async () => {
+    if (inFlight.current) return;
     setError(null);
     if (picker.photos.length === 0) {
       setError(t('quality.reworkPhotoRequired'));
       return;
     }
+    inFlight.current = true;
     setSaving(true);
     try {
       await api.quality.completeRework(id, picker.photos);
@@ -78,6 +83,7 @@ export function ReworkPanel({ id, notes, onDone }: { id: string; notes?: string;
     } catch (e) {
       setError(translateApiError(e, t, 'errors.generic'));
     } finally {
+      inFlight.current = false;
       setSaving(false);
     }
   };

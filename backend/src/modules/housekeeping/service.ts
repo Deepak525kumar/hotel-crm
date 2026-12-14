@@ -437,6 +437,9 @@ export class HousekeepingService extends BaseService {
             rework_completed_at: null,
             room_log: { id: { in: logIds } },
           },
+          // A round the expiry job wrote off is closed: completing it is
+          // refused, so the board must not offer it (review 2026-12-14).
+          rework_round: { some: { completed_at: null, cancelled_at: null } },
         },
         orderBy: { day: 'desc' },
         select: { id: true, rework_verification: { select: { room_log: { select: { id: true } } } } },

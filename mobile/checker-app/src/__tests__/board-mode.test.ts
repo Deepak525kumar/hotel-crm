@@ -15,8 +15,9 @@ describe('boardMode (owner report 2026-12-14: board flipped back to the old scre
     expect(boardMode({ ...base, board: undefined, boardError: new Error('net') })).toBe('failed');
     expect(boardMode({ ...base, features: undefined, featuresError: new Error('net') })).toBe('failed');
   });
-  it('a 4xx means not on site', () => {
+  it('a 403 means not on site; a 401 is a failure, not "check in"', () => {
     expect(boardMode({ ...base, board: undefined, boardError: new Error('403'), boardErrorStatus: 403 })).toBe('checkin');
+    expect(boardMode({ ...base, board: undefined, boardError: new Error('401'), boardErrorStatus: 401 })).toBe('failed');
   });
   it('switch off is the rollback to the old screen', () => {
     expect(boardMode({ ...base, features: { room_board: false } })).toBe('off');

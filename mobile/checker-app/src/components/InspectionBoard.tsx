@@ -55,7 +55,9 @@ export function InspectionBoard({ board, onRefresh }: { board: Board; onRefresh:
         accessibilityLabel={t('roomCheck.tileLabel', { defaultValue: 'Room {{room}}, cleaned by {{name}} at {{time}}', room: r.number, name, time })}
         style={({ pressed }) => [
           styles.tile,
-          { backgroundColor: theme.warningSubtle, borderColor: theme.warning, opacity: pressed ? 0.7 : 1 },
+          // INSPECTION's colour on every board (worker, manager, web): teal, not
+          // amber -- amber means "being cleaned" (review 2026-12-14).
+          { backgroundColor: theme.primarySubtle, borderColor: theme.primary, opacity: pressed ? 0.7 : 1 },
         ]}
       >
         <ThemedText type="smallBold" style={[styles.tileNumber, { color: theme.text }]} numberOfLines={1}>

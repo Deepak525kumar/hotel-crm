@@ -123,12 +123,13 @@ function PersonRow({
 /** Rows an open hotel card shows before "Show all". */
 export const PREVIEW_ROWS = 4;
 
-/** Attention first: absent, then overdue, then late, then everyone else. */
+/** Attention first: absent, overdue, not yet in, late, then everyone in. */
 function rank(p: DayPerson): number {
   if (p.state === 'absent') return 0;
   if (p.overdue) return 1;
-  if (p.late) return 2;
-  return 3;
+  if (p.state === 'notYetIn') return 2;
+  if (p.late) return 3;
+  return 4;
 }
 
 function HotelSection({
