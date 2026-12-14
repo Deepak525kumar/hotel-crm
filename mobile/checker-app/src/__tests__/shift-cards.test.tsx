@@ -3,6 +3,7 @@ import { Linking } from 'react-native';
 
 import { ShiftAttendanceCard } from '@/components/ShiftAttendanceCard';
 import { ShiftLinksCard } from '@/components/ShiftLinksCard';
+import { ShiftInfoCard, shiftLength } from '@/components/ShiftInfoCard';
 import '@/lib/i18n';
 
 // Owner 2026-12-14: "Open in Maps should be better … map icon", and the
@@ -43,5 +44,42 @@ describe('ShiftAttendanceCard', () => {
   it('before check-in: dashes and no status line', async () => {
     await render(<ShiftAttendanceCard att={null} />);
     expect(screen.getAllByText('—')).toHaveLength(2);
+  });
+});
+
+// 2026-12-15, "improve the checks on this shifts section": the action lives
+// in the card, and only the one that applies is offered.
+describe('ShiftAttendanceCard action', () => {
+  it('offers Check in, presses it, and blocks a second press while busy', async () => {
+    const onPress = jest.fn();
+    const { rerender } = await render(<ShiftAttendanceCard att={null} action={{ kind: 'checkIn', onPress }} />);
+    await fireEvent.press(screen.getByRole('button'));
+    expect(onPress).toHaveBeenCalledTimes(1);
+    await rerender(<ShiftAttendanceCard att={null} action={{ kind: 'checkIn', onPress, busy: true }} />);
+    await fireEvent.press(screen.getByRole('button'));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('no button once the shift is finished', async () => {
+    await render(<ShiftAttendanceCard att={{ status: 'PRESENT', check_in_at: '2026-12-14T07:00:00Z', check_out_at: '2026-12-14T15:00:00Z' }} action={null} />);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+});
+
+describe('ShiftInfoCard', () => {
+  it('hotel headline, translated status, start/end and shift length; long address kept whole', async () => {
+    const address = 'Sehr lange Hotelstraße 123, Hinterhof, Aufgang B, 10115 Berlin-Mitte';
+    await render(<ShiftInfoCard status="CONFIRMED" hotelName="Hotel Test" address={address} day="2026-12-15" start="08:00" end="16:30" />);
+    expect(screen.getByText('Hotel Test')).toBeTruthy();
+    expect(screen.getByText(address)).toBeTruthy();
+    expect(screen.queryByText('CONFIRMED')).toBeNull();
+    expect(screen.getByText('08:00')).toBeTruthy();
+    expect(screen.getByText('16:30')).toBeTruthy();
+    expect(screen.getByText('8h 30m')).toBeTruthy();
+  });
+
+  it('shiftLength wraps overnight and refuses junk', () => {
+    expect(shiftLength('22:00', '06:00')).toBe('8h');
+    expect(shiftLength('x', '06:00')).toBeNull();
   });
 });

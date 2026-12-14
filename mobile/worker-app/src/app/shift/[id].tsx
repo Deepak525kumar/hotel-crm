@@ -6,7 +6,9 @@ import { useEffect, useState } from 'react';
 import { getCoordinatesIfAvailable } from '@/lib/optional-location';
 import { ThemedText } from '@/components/themed-text';
 import { ShiftAttendanceCard } from '@/components/ShiftAttendanceCard';
+import { ShiftInfoCard } from '@/components/ShiftInfoCard';
 import { ShiftLinksCard } from '@/components/ShiftLinksCard';
+import { CheckCard } from '@/components/CheckCard';
 import { ThemedView } from '@/components/themed-view';
 import { BOARD_KEY } from '@/hooks/use-room-board';
 import { api } from '@/lib/api';
@@ -19,112 +21,6 @@ import { translateApiError } from '../../lib/api-error-i18n';
 import { formatHotelAddress, hasCoordinates, mapsUrlFor, type MapPlatform } from '@/lib/map-link';
 import { matchesCheck, SEARCH_THRESHOLD } from '@/lib/check-search';
 
-function InfoRow({ label, value }: { label: string; value: string }) {
-  return (
-    <ThemedView style={styles.infoRow} type="backgroundElement">
-      <ThemedText type="small" themeColor="textSecondary">{label}</ThemedText>
-      <ThemedText type="small">{value}</ThemedText>
-    </ThemedView>
-  );
-}
-
-/**
- * The checks a checker recorded against this shift.
- *
- * Owner decision, 2026-08-29: the worker used to see only the shift's own
- * details, with no sign of whether anyone had inspected the rooms or what they
- * found. Tapping one opens the same detail screen the checker sees.
- */
-function CheckRow({ check, onPress }: { check: QualityCheck; onPress: () => void }) {
-  const { t } = useTranslation();
-  const theme = useTheme();
-  // Newest round number, or 0 when the server predates rounds.
-  const rounds = check.rework_rounds?.length ?? 0;
-  const newest = check.rework_rounds?.[check.rework_rounds.length - 1] ?? null;
-  // A round cancelled after three days is closed but was never done. Without
-  // this the row said "round N in progress" forever for work that had been
-  // written off and taken off the schedule.
-  const cancelled = !!newest?.cancelled_at;
-  // ...and one that is waiting for the worker to be back on site is not
-  // "in progress" either: no clock is running.
-  const waiting = !cancelled && !newest?.completed_at && !newest?.timer_started_at;
-
-  const tone =
-    check.status === 'PASSED'
-      ? theme.success
-      : check.status === 'NEEDS_REWORK'
-        ? theme.warning
-        : theme.danger;
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [checkStyles.row, { opacity: pressed ? 0.7 : 1, borderColor: theme.border }]}
-    >
-      <View style={checkStyles.left}>
-        <ThemedText type="smallBold">
-          {t('quality.roomLabel')} {check.room_number}
-        </ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          {check.checked_by
-            ? `${t('quality.checkedBy')} ${check.checked_by.first_name}`
-            : ''}
-        </ThemedText>
-        {/* Rework is the reason a worker opens this list, so it is called out
-            rather than left to be inferred from the status word. */}
-        {/* Rework state, both directions (owner decision, 2026-08-30). This
-            showed only the PENDING case, so a worker who had finished their
-            rework saw the row fall silent -- indistinguishable from a room
-            that was never sent back. The round number is included because a
-            room can now be sent back more than once, and "completed" without
-            it does not say WHICH attempt finished. */}
-        {check.rework_required && cancelled ? (
-          <ThemedText type="small" style={{ color: theme.danger }}>
-            {t('quality.reworkCancelled')}
-          </ThemedText>
-        ) : check.rework_required && waiting ? (
-          <ThemedText type="small" themeColor="textSecondary">
-            {t('quality.reworkWaitingOnSite')}
-          </ThemedText>
-        ) : check.rework_required && !check.rework_completed_at ? (
-          <ThemedText type="small" style={{ color: theme.warning }}>
-            {rounds > 0 ? t('quality.reworkRoundOpenShort', { number: rounds }) : t('quality.reworkPending')}
-          </ThemedText>
-        ) : check.rework_required && check.rework_completed_at ? (
-          <ThemedText type="small" style={{ color: theme.success }}>
-            {rounds > 0
-              ? t('quality.reworkRoundCompletedShort', { number: rounds })
-              : t('quality.reworkCompleted')}
-          </ThemedText>
-        ) : null}
-      </View>
-      <View style={checkStyles.right}>
-        <ThemedText type="smallBold" style={{ color: tone }}>
-          {check.score}
-        </ThemedText>
-        <ThemedText type="small" style={{ color: tone }}>
-          {check.status === 'PASSED' && (check.rework_rounds?.length ?? 0) > 0
-            ? 'Rework completed'
-            : check.status.replace(/_/g, ' ')}
-        </ThemedText>
-      </View>
-    </Pressable>
-  );
-}
-
-const checkStyles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.two,
-    paddingVertical: Spacing.two,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  left: { flex: 1, gap: 2 },
-  right: { alignItems: 'flex-end' },
-});
 
 export default function ShiftDetailScreen() {
   const { t } = useTranslation();
@@ -263,11 +159,6 @@ export default function ShiftDetailScreen() {
   // shift.day is the authoritative calendar day (YYYY-MM-DD, always present);
   // work_request.shift_date only exists for request-backed shifts.
   const dayIso = shift.day ?? wr?.shift_date ?? null;
-  const shiftDay = dayIso
-    ? new Date(dayIso).toLocaleDateString(undefined, {
-        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
-      })
-    : null;
 
   const openDirections = async () => {
     if (!hotel) return;
@@ -291,71 +182,18 @@ export default function ShiftDetailScreen() {
       <SafeAreaView style={styles.safeArea}>
         <BackLink />
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-          <ThemedText type="subtitle" style={styles.title}>
-            {wr?.position ?? t('shifts.detailsTitle')}
-          </ThemedText>
-
-          <ThemedView type="backgroundElement" style={styles.section}>
-            {/* Read from the assignment itself, not from work_request. Every
-                assignment in production is calendar-placed, so work_request is
-                null and this card used to render nothing but the status — the
-                worker could not see where or when their shift was. */}
-            {hotel?.name && (
-              <>
-                <InfoRow label={t('jobs.hotel')} value={hotel.name} />
-                <View style={styles.divider} />
-              </>
-            )}
-            {hotel && (
-              <>
-                <InfoRow label={t('jobs.location')} value={formatHotelAddress(hotel)} />
-                <View style={styles.divider} />
-              </>
-            )}
-            {shiftDay && (
-              <>
-                <InfoRow label={t('fields.date')} value={shiftDay} />
-                <View style={styles.divider} />
-              </>
-            )}
-            {/* Times exist only for JobRequest-backed shifts; a calendar
-                placement has a day and no times, so the row is omitted rather
-                than showing "null – null". */}
-            {shift.shift_start_time && shift.shift_end_time && (
-              <>
-                <InfoRow label={t('fields.time')} value={`${shift.shift_start_time} – ${shift.shift_end_time}`} />
-                <View style={styles.divider} />
-              </>
-            )}
-            {wr?.position && (
-              <>
-                <InfoRow label={t('jobs.position', 'Position')} value={wr.position} />
-                <View style={styles.divider} />
-              </>
-            )}
-            {hotel?.timezone && (
-              <>
-                <InfoRow label={t('fields.timezone', 'Timezone')} value={hotel.timezone} />
-                <View style={styles.divider} />
-              </>
-            )}
-            {shift.assigned_by_name && (
-              <>
-                <InfoRow label={t('shifts.assignedBy', 'Assigned by')} value={shift.assigned_by_name} />
-                <View style={styles.divider} />
-              </>
-            )}
-            {wr?.description && (
-              <>
-                <View style={styles.infoRowColumn}>
-                  <ThemedText type="small" themeColor="textSecondary" style={{ marginBottom: Spacing.one }}>{t('jobs.description')}</ThemedText>
-                  <ThemedText type="small">{wr.description}</ThemedText>
-                </View>
-                <View style={styles.divider} />
-              </>
-            )}
-            <InfoRow label={t('fields.status')} value={shift.status.replace(/_/g, ' ')} />
-          </ThemedView>
+          <ShiftInfoCard
+            status={shift.status}
+            hotelName={hotel?.name}
+            address={hotel ? formatHotelAddress(hotel) : null}
+            day={dayIso}
+            start={shift.shift_start_time}
+            end={shift.shift_end_time}
+            position={wr?.position}
+            assignedBy={shift.assigned_by_name}
+            description={wr?.description}
+            timezone={hotel?.timezone}
+          />
 
           {/* Getting there. An address-based link, because no hotel has
               coordinates yet; mapsUrlFor prefers them automatically once they
@@ -371,31 +209,16 @@ export default function ShiftDetailScreen() {
           )}
 
           <ThemedText type="small" themeColor="textSecondary" style={styles.sectionLabel}>{t("nav.attendance")}</ThemedText>
-          <ShiftAttendanceCard att={att ?? null} />
-
-          {canCheckIn && (
-            <Pressable
-              onPress={handleCheckIn}
-              disabled={acting}
-              style={({ pressed }) => [styles.checkInBtn, { opacity: pressed || acting ? 0.7 : 1 }]}
-            >
-              {acting ? <ActivityIndicator color="#fff" /> : (
-                <ThemedText type="smallBold" style={styles.btnText}>{t('shifts.checkIn')}</ThemedText>
-              )}
-            </Pressable>
-          )}
-
-          {canCheckOut && (
-            <Pressable
-              onPress={handleCheckOut}
-              disabled={acting}
-              style={({ pressed }) => [styles.checkOutBtn, { opacity: pressed || acting ? 0.7 : 1 }]}
-            >
-              {acting ? <ActivityIndicator color="#fff" /> : (
-                <ThemedText type="smallBold" style={styles.btnText}>{t('shifts.checkOut')}</ThemedText>
-              )}
-            </Pressable>
-          )}
+          <ShiftAttendanceCard
+            att={att ?? null}
+            action={
+              canCheckIn
+                ? { kind: 'checkIn', onPress: () => void handleCheckIn(), busy: acting }
+                : canCheckOut
+                  ? { kind: 'checkOut', onPress: () => void handleCheckOut(), busy: acting }
+                  : null
+            }
+          />
 
           {canCheckOut && (
             <Pressable
@@ -443,10 +266,10 @@ export default function ShiftDetailScreen() {
                   clearButtonMode="while-editing"
                 />
               ) : null}
-              <ThemedView type="backgroundElement" style={styles.section}>
+              <View style={styles.checkList}>
                 {visibleChecks.length > 0 ? (
                   visibleChecks.map((check) => (
-                    <CheckRow
+                    <CheckCard
                       key={check.id}
                       check={check}
                       onPress={() => router.push(`/check/${check.id}`)}
@@ -463,7 +286,7 @@ export default function ShiftDetailScreen() {
                     {t('quality.searchChecksNoMatch')}
                   </ThemedText>
                 )}
-              </ThemedView>
+              </View>
             </>
           ) : checks && checks.length === 0 ? (
             <>
@@ -484,6 +307,7 @@ export default function ShiftDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  checkList: { gap: Spacing.two, marginBottom: Spacing.three },
   linkRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -506,12 +330,6 @@ const styles = StyleSheet.create({
   },
   searchEmpty: { padding: Spacing.three },
   section: { borderRadius: Spacing.two, overflow: 'hidden', marginBottom: Spacing.three },
-  infoRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: Spacing.three, paddingVertical: Spacing.three },
-  infoRowColumn: { flexDirection: 'column', paddingHorizontal: Spacing.three, paddingVertical: Spacing.three },
-  divider: { height: 1, backgroundColor: '#E0E1E6', marginHorizontal: Spacing.three },
   sectionLabel: { marginBottom: Spacing.two, textTransform: 'uppercase', letterSpacing: 0.8 },
-  checkInBtn: { backgroundColor: '#3182CE', borderRadius: Spacing.two, height: 48, justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.three },
-  checkOutBtn: { backgroundColor: '#DD6B20', borderRadius: Spacing.two, height: 48, justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.three },
   logRoomBtn: { borderWidth: 2, borderRadius: Spacing.two, height: 48, justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.three },
-  btnText: { color: '#fff' },
 });

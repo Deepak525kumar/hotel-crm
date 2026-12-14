@@ -1,11 +1,12 @@
 import { mutate } from 'swr';
-import { StyleSheet, ScrollView, Pressable, ActivityIndicator, Alert, View, Linking, Platform } from 'react-native';
+import { StyleSheet, ScrollView, ActivityIndicator, Alert, Linking, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { getCoordinatesIfAvailable } from '@/lib/optional-location';
 import { ThemedText } from '@/components/themed-text';
 import { ShiftAttendanceCard } from '@/components/ShiftAttendanceCard';
+import { ShiftInfoCard } from '@/components/ShiftInfoCard';
 import { ShiftLinksCard } from '@/components/ShiftLinksCard';
 import { ThemedView } from '@/components/themed-view';
 import { INSPECTION_BOARD_KEY } from '@/hooks/use-inspection-board';
@@ -17,19 +18,10 @@ import { BackLink } from '@/components/BackLink';
 import { translateApiError } from '../../lib/api-error-i18n';
 import { formatHotelAddress, hasCoordinates, mapsUrlFor, type MapPlatform } from '@/lib/map-link';
 
-function InfoRow({ label, value }: { label: string; value: string }) {
-  return (
-    <ThemedView style={styles.infoRow} type="backgroundElement">
-      <ThemedText type="small" themeColor="textSecondary">{label}</ThemedText>
-      <ThemedText type="small">{value}</ThemedText>
-    </ThemedView>
-  );
-}
 
 export default function ShiftDetailScreen() {
   const { t } = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const router = useRouter();
   const [shift, setShift] = useState<WorkerAssignment | null>(null);
   const [att, setAtt] = useState<AttendanceRecord | null>(null);
   const [loading, setLoading] = useState(true);
@@ -134,11 +126,6 @@ export default function ShiftDetailScreen() {
   // shift.day is the authoritative calendar day (YYYY-MM-DD, always present);
   // work_request.shift_date only exists for request-backed shifts.
   const dayIso = shift.day ?? wr?.shift_date ?? null;
-  const shiftDay = dayIso
-    ? new Date(dayIso).toLocaleDateString(undefined, {
-        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
-      })
-    : null;
 
   const openDirections = async () => {
     if (!hotel) return;
@@ -162,71 +149,18 @@ export default function ShiftDetailScreen() {
       <SafeAreaView style={styles.safeArea}>
         <BackLink />
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-          <ThemedText type="subtitle" style={styles.title}>
-            {wr?.position ?? t('shifts.detailsTitle')}
-          </ThemedText>
-
-          <ThemedView type="backgroundElement" style={styles.section}>
-            {/* Read from the assignment itself, not from work_request. Every
-                assignment in production is calendar-placed, so work_request is
-                null and this card used to render nothing but the status — the
-                worker could not see where or when their shift was. */}
-            {hotel?.name && (
-              <>
-                <InfoRow label={t('jobs.hotel')} value={hotel.name} />
-                <View style={styles.divider} />
-              </>
-            )}
-            {hotel && (
-              <>
-                <InfoRow label={t('jobs.location')} value={formatHotelAddress(hotel)} />
-                <View style={styles.divider} />
-              </>
-            )}
-            {shiftDay && (
-              <>
-                <InfoRow label={t('fields.date')} value={shiftDay} />
-                <View style={styles.divider} />
-              </>
-            )}
-            {/* Times exist only for JobRequest-backed shifts; a calendar
-                placement has a day and no times, so the row is omitted rather
-                than showing "null – null". */}
-            {shift.shift_start_time && shift.shift_end_time && (
-              <>
-                <InfoRow label={t('fields.time')} value={`${shift.shift_start_time} – ${shift.shift_end_time}`} />
-                <View style={styles.divider} />
-              </>
-            )}
-            {wr?.position && (
-              <>
-                <InfoRow label={t('jobs.position', 'Position')} value={wr.position} />
-                <View style={styles.divider} />
-              </>
-            )}
-            {hotel?.timezone && (
-              <>
-                <InfoRow label={t('fields.timezone', 'Timezone')} value={hotel.timezone} />
-                <View style={styles.divider} />
-              </>
-            )}
-            {shift.assigned_by_name && (
-              <>
-                <InfoRow label={t('shifts.assignedBy', 'Assigned by')} value={shift.assigned_by_name} />
-                <View style={styles.divider} />
-              </>
-            )}
-            {wr?.description && (
-              <>
-                <View style={styles.infoRowColumn}>
-                  <ThemedText type="small" themeColor="textSecondary" style={{ marginBottom: Spacing.one }}>{t('jobs.description')}</ThemedText>
-                  <ThemedText type="small">{wr.description}</ThemedText>
-                </View>
-                <View style={styles.divider} />
-              </>
-            )}
-            <InfoRow label={t('fields.status')} value={shift.status.replace(/_/g, ' ')} />
-          </ThemedView>
+          <ShiftInfoCard
+            status={shift.status}
+            hotelName={hotel?.name}
+            address={hotel ? formatHotelAddress(hotel) : null}
+            day={dayIso}
+            start={shift.shift_start_time}
+            end={shift.shift_end_time}
+            position={wr?.position}
+            assignedBy={shift.assigned_by_name}
+            description={wr?.description}
+            timezone={hotel?.timezone}
+          />
 
           {/* Getting there. An address-based link, because no hotel has
               coordinates yet; mapsUrlFor prefers them automatically once they
@@ -242,31 +176,16 @@ export default function ShiftDetailScreen() {
           )}
 
           <ThemedText type="small" themeColor="textSecondary" style={styles.sectionLabel}>{t("nav.attendance")}</ThemedText>
-          <ShiftAttendanceCard att={att ?? null} />
-
-          {canCheckIn && (
-            <Pressable
-              onPress={handleCheckIn}
-              disabled={acting}
-              style={({ pressed }) => [styles.checkInBtn, { opacity: pressed || acting ? 0.7 : 1 }]}
-            >
-              {acting ? <ActivityIndicator color="#fff" /> : (
-                <ThemedText type="smallBold" style={styles.btnText}>{t('shifts.checkIn')}</ThemedText>
-              )}
-            </Pressable>
-          )}
-
-          {canCheckOut && (
-            <Pressable
-              onPress={handleCheckOut}
-              disabled={acting}
-              style={({ pressed }) => [styles.checkOutBtn, { opacity: pressed || acting ? 0.7 : 1 }]}
-            >
-              {acting ? <ActivityIndicator color="#fff" /> : (
-                <ThemedText type="smallBold" style={styles.btnText}>{t('shifts.checkOut')}</ThemedText>
-              )}
-            </Pressable>
-          )}
+          <ShiftAttendanceCard
+            att={att ?? null}
+            action={
+              canCheckIn
+                ? { kind: 'checkIn', onPress: () => void handleCheckIn(), busy: acting }
+                : canCheckOut
+                  ? { kind: 'checkOut', onPress: () => void handleCheckOut(), busy: acting }
+                  : null
+            }
+          />
         </ScrollView>
       </SafeAreaView>
     </ThemedView>
@@ -288,11 +207,5 @@ const styles = StyleSheet.create({
   scroll: { paddingBottom: Spacing.six },
   title: { marginBottom: Spacing.three },
   section: { borderRadius: Spacing.two, overflow: 'hidden', marginBottom: Spacing.three },
-  infoRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: Spacing.three, paddingVertical: Spacing.three },
-  infoRowColumn: { flexDirection: 'column', paddingHorizontal: Spacing.three, paddingVertical: Spacing.three },
-  divider: { height: 1, backgroundColor: '#E0E1E6', marginHorizontal: Spacing.three },
   sectionLabel: { marginBottom: Spacing.two, textTransform: 'uppercase', letterSpacing: 0.8 },
-  checkInBtn: { backgroundColor: '#38A169', borderRadius: Spacing.two, height: 48, justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.two },
-  checkOutBtn: { backgroundColor: '#DD6B20', borderRadius: Spacing.two, height: 48, justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.three },
-  btnText: { color: '#fff' },
 });
