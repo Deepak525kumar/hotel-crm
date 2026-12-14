@@ -10,6 +10,7 @@ import { useAuthStore } from "@/stores/auth";
 import { roomsApi } from "@/lib/api";
 import { dayKeyInCalendarTimezone, todayKeyInCalendarTimezone } from "@/lib/calendar";
 import { RoomStateBadge } from "@/components/rooms/RoomStateBadge";
+import { LiveRoomBoard } from "@/components/rooms/LiveRoomBoard";
 import {
   Button,
   Card,
@@ -51,8 +52,13 @@ export default function RoomsPage() {
   const needsRework = data?.needs_rework ?? [];
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="mx-auto max-w-4xl space-y-6">
       <PageHeader title={t("rooms.title")} />
+
+      {/* The live board (owner, 2026-12-15): rooms given to me, open rooms and
+          Start/Finish, as in the worker app. The typed log below stays for
+          hotels with no room list yet. */}
+      {role === "worker" && <LiveRoomBoard mode="worker" />}
 
       {/* Rooms sent back, from ANY day, above today's list and outside the day
           filter on purpose: a rework raised yesterday is dated today by the

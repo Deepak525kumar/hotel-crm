@@ -92,6 +92,19 @@ describe('room assignment (real database)', () => {
     expect(forBen.assigned_to_me).toBe(false);
   });
 
+  it('the manager board lists exactly the cleaners assignRooms accepts; workers and checkers get none', async () => {
+    // Cleo (checker) and Dora (no shift) are refused by assignRooms, so the
+    // picker must not offer them either.
+    const board = await hk.board(mgr, { hotel_id: hotelId });
+    expect(board.staff).toEqual([
+      { id: ada.userId, name: 'Ada Beispiel' },
+      { id: ben.userId, name: 'Ben Beispiel' },
+    ]);
+    expect(board.default_room_minutes).toBe(30);
+    expect((await hk.board(ada, {})).staff).toEqual([]);
+    expect((await hk.board(cleo, {})).staff).toEqual([]);
+  });
+
   it('only the assignee may start a reserved room; open rooms stay open', async () => {
     await expect(hk.startRoom(ben, roomId['101']!)).rejects.toThrow(/assigned to Ada Beispiel/);
     expect((await rowOf('101'))!.cleaning_status).toBe('UNCLEAN');

@@ -27,6 +27,7 @@ import {
   TextLink,
 } from "@/components/ui";
 import type { Attendance, AttendanceStatus } from "@/lib/types";
+import { earnedOf, formatMinutes } from "@/lib/room-plan";
 import { useTranslation } from "react-i18next";
 
 const STATUS_FILTERS = [
@@ -46,13 +47,15 @@ const VERIFIED_FILTERS = [
 ];
 
 const PER_PAGE = 20;
-const COLUMNS = 6;
+const COLUMNS = 8;
 
 function AttendanceRow({ record: r }: { record: Attendance }) {
   // The list nests `worker`; the per-id lookup is only a fallback for a
   // record served without it.
   const peopleById = useUsersByIds(r.worker ? [] : [r.worker_id]);
   const worker = r.worker ?? peopleById.get(r.worker_id);
+  const { t } = useTranslation();
+  const earned = earnedOf(r);
 
   return (
     <TR>
@@ -67,6 +70,14 @@ function AttendanceRow({ record: r }: { record: Attendance }) {
       </TD>
       <TD>{formatDateTime(r.check_in_at)}</TD>
       <TD>{formatDateTime(r.check_out_at)}</TD>
+      <TD className="tabular-nums">{r.minutes_worked !== null && r.minutes_worked !== undefined ? formatMinutes(r.minutes_worked) : "—"}</TD>
+      <TD className="tabular-nums" data-testid={`earned-${r.id}`}>
+        {earned ? (
+          <span title={earned.breakMinutes ? t("roomPlan.includesBreak", { minutes: earned.breakMinutes }) : undefined}>
+            {formatMinutes(earned.total)} <span className="text-xs text-gray-500">({t("roomPlan.roomsCount", { count: earned.rooms })})</span>
+          </span>
+        ) : "—"}
+      </TD>
       <TD>
         <VerificationBadge verified={r.is_verified} />
       </TD>
@@ -209,6 +220,8 @@ export default function AttendancePage() {
                   <TH>{t("fields.status")}</TH>
                   <TH>{t("assignments.checkInLabel")}</TH>
                   <TH>{t("assignments.checkOutLabel")}</TH>
+                  <TH>{t("roomPlan.clockTime")}</TH>
+                  <TH>{t("roomPlan.earned")}</TH>
                   <TH>{t("assignments.verification")}</TH>
                 </tr>
               </THead>

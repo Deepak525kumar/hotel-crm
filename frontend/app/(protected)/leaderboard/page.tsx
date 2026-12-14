@@ -32,7 +32,7 @@ function ManagerLeaderboardView() {
     <div className="space-y-6">
       <PageHeader
         title={t("nav.leaderboard") || "Leaderboard"}
-        description={t("analytics.leaderboardDescription") || "View top performing workers"}
+        description={t("analytics.leaderboardDescription")}
         actions={
           <HotelFilter
             ariaLabel={t("analytics.scope")}

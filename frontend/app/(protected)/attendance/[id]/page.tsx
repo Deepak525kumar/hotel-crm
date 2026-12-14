@@ -1,5 +1,7 @@
 "use client";
 
+import { earnedOf, formatMinutes } from "@/lib/room-plan";
+
 import { useState } from "react";
 import { UserRef } from "@/components/users/UserRef";
 import { useParams } from "next/navigation";
@@ -147,6 +149,15 @@ export default function AttendanceDetailPage() {
             <DataRow
               label={t("attendance.minutesWorked")}
               value={record.minutes_worked ?? "—"}
+            />
+            {/* Earned time beside clock time, never instead of it (owner, 2026-12-15). */}
+            <DataRow
+              label={t("roomPlan.earned")}
+              value={(() => {
+                const e = earnedOf(record);
+                if (!e) return "—";
+                return `${formatMinutes(e.total)} · ${t("roomPlan.roomsCount", { count: e.rooms })}${e.breakMinutes ? ` · ${t("roomPlan.includesBreak", { minutes: e.breakMinutes })}` : ""}`;
+              })()}
             />
           </DataList>
         </CardContent>

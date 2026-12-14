@@ -1,5 +1,7 @@
 "use client";
 
+import { LiveRoomBoard } from "@/components/rooms/LiveRoomBoard";
+
 import { useState } from "react";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
@@ -67,6 +69,9 @@ function InspectionHistory() {
 
   return (
     <div className="space-y-6">
+      {/* What is waiting to be checked now, with time taken against the ideal
+          (owner, 2026-12-15). Checkers only: it reads their live shift. */}
+      {user?.role === "checker" && <LiveRoomBoard mode="checker" />}
       <PageHeader
         title={t("nav.history")}
         description={t("quality.historySubtitle")}

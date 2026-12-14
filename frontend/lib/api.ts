@@ -112,6 +112,9 @@ import type {
   RoomOccupancy,
   RoomSetup,
   RoomSetupReadiness,
+  AssignRoomsResult,
+  CopyAssignmentsResult,
+  SetRoomMinutesResult,
   SetOccupancyResult,
 } from "@/lib/types";
 
@@ -1600,6 +1603,21 @@ export const housekeepingApi = {
     apiFetch<{ hotel_id: string; rooms: string[] }>(`/housekeeping/setup/seed-from-history${toQuery({ hotel_id: hotelId })}`),
   importRooms: (hotelId: string, rooms: Array<{ floor: string; number: string; kind?: RoomKind }>) =>
     apiFetch<ImportRoomsResult>("/housekeeping/setup/rooms", { method: "POST", body: { hotel_id: hotelId, rooms } }),
-  updateRoom: (roomId: string, patch: { number?: string; floor?: string; kind?: RoomKind; active?: boolean }) =>
-    apiFetch<{ id: string; number: string; kind: RoomKind; active: boolean; floor_id: string }>(`/housekeeping/setup/rooms/${encodeURIComponent(roomId)}`, { method: "PATCH", body: patch }),
+  updateRoom: (roomId: string, patch: { number?: string; floor?: string; kind?: RoomKind; active?: boolean; ideal_minutes?: number | null }) =>
+    apiFetch<{ id: string; number: string; kind: RoomKind; active: boolean; floor_id: string; ideal_minutes?: number | null }>(`/housekeeping/setup/rooms/${encodeURIComponent(roomId)}`, { method: "PATCH", body: patch }),
+  // Room assignment and ideal minutes (owner, 2026-12-15). Managers, RMs and
+  // admins; the server re-checks scope, shift and that nothing was started.
+  assignRooms: (input: { hotel_id: string; day?: string; rooms: string[]; worker_id?: string | null; action?: "assign" | "unassign" }) =>
+    apiFetch<AssignRoomsResult>("/housekeeping/assignments", { method: "PUT", body: input }),
+  copyAssignments: (input: { hotel_id: string; from_day: string; to_day?: string }) =>
+    apiFetch<CopyAssignmentsResult>("/housekeeping/assignments/copy", { method: "POST", body: input }),
+  setRoomMinutes: (input: { hotel_id: string; minutes: number; rooms?: string[]; floor?: string; all_rooms?: boolean; as_default?: boolean }) =>
+    apiFetch<SetRoomMinutesResult>("/housekeeping/setup/minutes", { method: "PUT", body: input }),
+  // Worker-only (server: requireRole('worker')): the web room board.
+  startRoom: (roomId: string) =>
+    apiFetch<{ room_day_id: string; cleaning_status: RoomCleaningStatus }>(`/housekeeping/rooms/${encodeURIComponent(roomId)}/start`, { method: "POST" }),
+  cancelStart: (roomId: string) =>
+    apiFetch<{ room_day_id: string; cleaning_status: RoomCleaningStatus }>(`/housekeeping/rooms/${encodeURIComponent(roomId)}/cancel`, { method: "POST" }),
+  finishRoom: (roomId: string) =>
+    apiFetch<{ room_day_id: string; cleaning_status: RoomCleaningStatus }>(`/housekeeping/rooms/${encodeURIComponent(roomId)}/finish`, { method: "POST" }),
 };

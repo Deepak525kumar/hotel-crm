@@ -457,6 +457,7 @@ export class HousekeepingService extends BaseService {
     ]);
     const assigneeName = new Map(assigneeRows.map((u) => [u.id, fullName(u)]));
     const defaultMinutes = hotelMinutes?.default_room_minutes ?? DEFAULT_ROOM_MINUTES;
+    const staff = onSiteRole ? [] : await this.cleanersOnShift(hotelId, day);
 
     // The caller's own open rework, by the room log the check was made on.
     // Only the caller's: a worker must not open someone else's rework, and a
@@ -543,6 +544,8 @@ export class HousekeepingService extends BaseService {
       hotel,
       day: isoDay(day),
       hotels,
+      staff,
+      default_room_minutes: defaultMinutes,
       floors: floors
         .map((f) => {
           const rooms: BoardRoomDto[] = f.rooms.map((r) => {
@@ -940,6 +943,22 @@ export class HousekeepingService extends BaseService {
     if (!live.has(holder)) return { blockedBy: null, stale: holder };
     const u = await this.prisma.user.findUnique({ where: { id: holder }, select: { first_name: true, last_name: true } });
     return { blockedBy: fullName(u) || 'another cleaner', stale: null };
+  }
+
+  /** Cleaners (WORKER role) with a live normal shift at this hotel that day, by name. */
+  private async cleanersOnShift(hotelId: string, day: Date): Promise<Array<{ id: string; name: string }>> {
+    const rows = await this.prisma.workerAssignment.findMany({
+      where: {
+        hotel_id: hotelId,
+        day,
+        status: { in: [AssignmentStatus.CONFIRMED, AssignmentStatus.IN_PROGRESS] },
+        rework_of_assignment_id: null,
+        worker: { role: 'WORKER' },
+      },
+      select: { worker: { select: { id: true, first_name: true, last_name: true } } },
+    });
+    const byId = new Map(rows.map((r) => [r.worker.id, { id: r.worker.id, name: fullName(r.worker) }]));
+    return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
   }
 
   /** Of these users, who holds a live (confirmed or started) normal shift at this hotel on this day. */

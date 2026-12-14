@@ -149,6 +149,11 @@ export interface BoardDto {
   day: string;
   // Hotels the caller may open, so a client can offer a switcher.
   hotels: Array<{ id: string; name: string }>;
+  // Managers only (empty for workers and checkers): the cleaners who hold a
+  // live shift at this hotel on this day -- exactly who assignRooms accepts,
+  // so a client's "Assign to" picker never offers a name the server refuses.
+  staff?: Array<{ id: string; name: string }>;
+  default_room_minutes?: number;
   floors: Array<{
     id: string;
     name: string;
