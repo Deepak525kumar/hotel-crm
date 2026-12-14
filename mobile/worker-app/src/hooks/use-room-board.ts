@@ -1,3 +1,4 @@
+import type { ReworkBoardState } from '@/lib/rework-visibility';
 import useSWR from 'swr';
 
 import { POLL_INTERVAL_MS } from '@/constants/polling';
@@ -74,16 +75,21 @@ export function useRoomBoard() {
  * room screen, not as a shift) -- and nothing else. Review 2026-12-14: hiding
  * every rework whenever the board was on left a rework with no way in when
  * its room was not on today's board (sent back after midnight, or a hotel
- * still on the typed log). Shares the board's SWR key, so no extra request;
- * until the board has loaded nothing is hidden.
+ * still on the typed log). Shares the board's SWR key, so no extra request.
+ * See lib/rework-visibility.ts for what happens before the board answers.
  */
-export function useReworkOnBoard(): Set<string> {
+export function useReworkOnBoard(): ReworkBoardState {
   const user = useAuthStore((s) => s.user);
-  const { data: features } = useSWR(user ? FEATURES_KEY : null, () => api.features(), { revalidateIfStale: false });
-  const { data } = useSWR(features?.room_board === true ? BOARD_KEY : null, () => api.housekeeping.board(), {
+  const { data: features, error: featuresError } = useSWR(user ? FEATURES_KEY : null, () => api.features(), {
+    revalidateIfStale: false,
+  });
+  const boardOn = features?.room_board === true;
+  const { data, error } = useSWR(boardOn ? BOARD_KEY : null, () => api.housekeeping.board(), {
     refreshInterval: POLL_INTERVAL_MS,
   });
   const ids = new Set<string>();
   for (const f of data?.floors ?? []) for (const r of f.rooms) if (r.rework_assignment_id) ids.add(r.rework_assignment_id);
-  return ids;
+  const featuresKnown = features !== undefined || featuresError !== undefined;
+  const decided = featuresKnown && (!boardOn || data !== undefined || error !== undefined);
+  return { decided, ids };
 }

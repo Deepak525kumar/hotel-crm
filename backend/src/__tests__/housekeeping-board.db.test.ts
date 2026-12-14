@@ -271,3 +271,19 @@ describe('daily reminder: hotels with no occupancy today (real database)', () =>
     await expect(hk.todayPrompt(w1)).rejects.toThrow();
   });
 });
+
+// Review 2026-12-14: a worker checked in at two hotels -- yesterday's shift
+// never checked out, today's started (one shift per worker per day) -- got { hotel: null }, and the worker app read that as "check in
+// first" while they stood in a checked-in shift.
+describe('room board for a worker checked in at two hotels (real database)', () => {
+  it('opens the hotel of today\'s shift, not the one left open yesterday', async () => {
+    const u = await mkUser('WORKER', 'Zweihotel');
+    const two: Actor = { userId: u.id, role: 'worker' };
+    await shift(two.userId, { hotel: otherHotelId, day: yesterday }); // West, never checked out
+    await shift(two.userId); // East, today
+    const board = await hk.board(two, {});
+    expect(board.hotel?.id).toBe(hotelId);
+    expect(board.hotels.map((h) => h.id).sort()).toEqual([hotelId, otherHotelId].sort());
+    expect(board.floors.length).toBeGreaterThan(0);
+  });
+});

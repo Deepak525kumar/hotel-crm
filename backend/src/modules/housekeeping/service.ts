@@ -385,6 +385,13 @@ export class HousekeepingService extends BaseService {
     } else if (hotels.length === 1) {
       // The common case for a cleaner or checker: one hotel today, so open it.
       hotelId = hotels[0]!.id;
+    } else if (onSiteRole && shifts[0]) {
+      // Checked in at two hotels -- typically a shift at the first one never
+      // checked out. This returned no hotel, and the worker app read "no
+      // hotel" as "check in first" while they stood in a checked-in shift
+      // (review 2026-12-14). Open the shift they started most recently
+      // (onSiteShifts is newest first); its day is already the one chosen.
+      hotelId = shifts[0].hotel_id;
     }
     const empty: BoardDto = { hotel: null, day: isoDay(day), hotels, floors: [] };
     if (!hotelId) return empty;

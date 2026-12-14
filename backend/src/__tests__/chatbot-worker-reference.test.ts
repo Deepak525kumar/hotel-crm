@@ -183,9 +183,21 @@ describe('resolveHotelReference', () => {
   });
 
   it('asks an unscoped actor to name a hotel rather than guessing', async () => {
+    mockListHotels.mockResolvedValue({
+      hotels: [{ id: 'h7', name: 'Premier Inn Essen' }, { id: 'h8', name: 'Hotel Muster' }],
+      pagination: {},
+    });
     for (const actor of [admin, groupRm]) {
       const r = await resolveHotelReference(undefined, actor);
-      expect(r.status).toBe('NEEDS_NAME');
+      expect(r).toEqual({ status: 'NEEDS_NAME', choices: ['Premier Inn Essen', 'Hotel Muster'] });
+    }
+  });
+
+  // Review 2026-12-14: an RM whose group has one hotel was asked "Which hotel
+  // do you mean -- Lindenhof?" with Lindenhof the only option.
+  it('takes the only hotel in scope instead of asking', async () => {
+    for (const actor of [admin, groupRm]) {
+      expect(await resolveHotelReference(undefined, actor)).toEqual({ status: 'RESOLVED', hotelId: 'h7', name: 'Premier Inn Essen' });
     }
   });
 

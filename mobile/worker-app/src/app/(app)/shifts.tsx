@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router';
 import useSWR from 'swr';
 
 import { useReworkOnBoard } from '@/hooks/use-room-board';
+import { isHiddenRework } from '@/lib/rework-visibility';
 import { useTranslation } from 'react-i18next';
 import { NotificationBell } from '@/components/NotificationBell';
 import { assignmentStatusTone } from '@/lib/assignment-status-tone';
@@ -120,7 +121,7 @@ export default function ScheduleScreen() {
   // inventing a key here would have searched a string no user ever sees.
   const reworkOnBoard = useReworkOnBoard();
   const visible = items.filter(
-    (i) => !reworkOnBoard.has(i.id) && matchesShift(i, query, i.status.replace(/_/g, ' '))
+    (i) => !isHiddenRework(i, reworkOnBoard) && matchesShift(i, query, i.status.replace(/_/g, ' '))
   );
 
   return (

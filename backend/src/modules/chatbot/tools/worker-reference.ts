@@ -361,9 +361,15 @@ export async function resolveHotelReference(
       actor.userId,
       actor.scope ?? null
     );
-    const names = (hotels ?? [])
-      .map((h: { name?: string }) => h.name)
-      .filter((n): n is string => typeof n === 'string');
+    // ONE HOTEL IN SCOPE IS NOT A CHOICE. A regional manager whose group has
+    // a single hotel was asked "Which hotel do you mean -- Lindenhof?", with
+    // Lindenhof the only option (review 2026-12-14, RM payslip test). Asking
+    // is for when defaulting would be a guess; with one candidate it is not.
+    const own = (hotels ?? []) as Array<{ id?: string; name?: string }>;
+    if (own.length === 1 && own[0]?.id && own[0].name) {
+      return { status: 'RESOLVED', hotelId: own[0].id, name: own[0].name };
+    }
+    const names = own.map((h) => h.name).filter((n): n is string => typeof n === 'string');
     return { status: 'NEEDS_NAME', choices: names.length > 12 ? [] : names };
   }
 

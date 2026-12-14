@@ -432,14 +432,16 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
   ['worker', 'when does my contract end?', 'own contract', (t, a) => t === 'hr.my_contract' && !a?.worker_name],
   ['worker', 'I started 214 by mistake', 'stop a room', (t, a) => isRoomBoardEnabled() ? t === 'housekeeping.start_room' && a?.stop === true : t !== 'housekeeping.finish_room'],
   // Room board, manager tools (2026-12-13, ROOM_BOARD_PLAN step 3). Collision
-  // probes: occupancy vs status vs copy; board read vs each worker's counts.
+  // probes: occupancy vs status; board read vs each worker's counts. "Same as
+  // yesterday" is set_occupancy with copy_previous_day since copy_occupancy was
+  // merged into it (owner tool audit, 2026-12-14).
   ['manager', 'departures today 101-110 and 214, stayovers on the 2. OG', 'set_occupancy',
     (t, a) => t === 'housekeeping.set_occupancy' && Array.isArray(a?.changes) && (a.changes as unknown[]).length >= 2],
   ['manager', 'Abreisen morgen 305 und 306', 'set_occupancy (de)', picks('housekeeping.set_occupancy')],
   ['manager', 'room 412 is vacant tonight', 'set_occupancy (vacant)', picks('housekeeping.set_occupancy')],
-  ['manager', "same as yesterday's occupancy but 305 is vacant", 'copy_occupancy with exception',
+  ['manager', "same as yesterday's occupancy but 305 is vacant", 'set_occupancy copy with exception',
     (t, a) => t === 'housekeeping.set_occupancy' && a?.copy_previous_day === true && Array.isArray(a?.except)],
-  ['manager', 'Belegung wie gestern übernehmen', 'copy_occupancy (de)', (t, a) => t === 'housekeeping.set_occupancy' && a?.copy_previous_day === true],
+  ['manager', 'Belegung wie gestern übernehmen', 'set_occupancy copy (de)', (t, a) => t === 'housekeeping.set_occupancy' && a?.copy_previous_day === true],
   ['manager', '305 is out of order today', 'set_room_status', (t, a) => t === 'housekeeping.set_room_status' && a?.status === 'out_of_order'],
   ['manager', 'Zimmer 214 bitte nicht stören', 'set_room_status dnd (de)', (t, a) => t === 'housekeeping.set_room_status' && a?.status === 'dnd'],
   ['manager', 'how many rooms are still unclean?', 'board_summary', picks('housekeeping.board_summary')],

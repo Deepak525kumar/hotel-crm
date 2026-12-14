@@ -17,6 +17,8 @@ const tag = `mps${Date.now()}`;
 let mgr: ActorContext;
 let otherMgr: ActorContext;
 let annaId: string;
+let rm: ActorContext;
+let otherRm: ActorContext;
 
 const managerOf = (userId: string, hotelId: string) =>
   actorFromRequest({
@@ -45,6 +47,15 @@ beforeAll(async () => {
   await p.payslipRequest.create({ data: { worker_id: anna.id, period_start: new Date('2026-11-01'), period_end: new Date('2026-11-30') } });
   await p.payslipRequest.create({ data: { worker_id: ben.id, period_start: new Date('2026-11-01'), period_end: new Date('2026-11-30') } });
   annaId = anna.id;
+  // A regional manager holds a manager's capability at GROUP scope (ADR-030
+  // D-5); role gates written for 'manager' alone have dropped RM at ~40 sites.
+  const [r1, r2] = await Promise.all([mk('Rita', 'REGIONAL_MANAGER'), mk('Rolf', 'REGIONAL_MANAGER')]);
+  const rmOf = (userId: string, groupId: string) =>
+    actorFromRequest({
+      auth: { userId, role: 'regional_manager', permissions: ROLE_PERMISSIONS.REGIONAL_MANAGER ?? [], scope: { type: 'hotel_group', hotel_group_id: groupId } },
+    } as unknown as Request);
+  rm = rmOf(r1.id, groups[0]!.id);
+  otherRm = rmOf(r2.id, groups[1]!.id);
   mgr = managerOf(m.id, hA.id);
   otherMgr = managerOf(o.id, hB.id);
 });
@@ -70,6 +81,12 @@ describe('hr.mark_payslip_sent (real database)', () => {
     expect(out.args).toBeUndefined();
   });
 
+  it('a regional manager sees their own group only', async () => {
+    expect((await prepare({}, rm)).refused?.message).toMatch(/Waiting for a payslip: .*Anna Braun/);
+    expect((await prepare({}, otherRm)).refused?.message).toBe('Nobody on your team is waiting for a payslip.');
+    expect((await prepare({ worker_name: 'Anna' }, otherRm)).args).toBeUndefined();
+  });
+
   it('confirms the open period, then marks exactly that request sent', async () => {
     const prep = await prepare({ worker_name: 'Anna' }, mgr);
     expect(prep.args).toEqual({ worker_name: 'Anna Braun', periods: ['2026-11-01 to 2026-11-30'] });
@@ -80,6 +97,15 @@ describe('hr.mark_payslip_sent (real database)', () => {
     expect(row.fulfilled_by_id).toBe(mgr.userId);
     // Ben's is untouched.
     expect(await p.payslipRequest.count({ where: { worker: { email: { startsWith: tag } }, status: 'REQUESTED' } })).toBe(1);
+  });
+
+  it('a regional manager can mark one sent, and the row records them', async () => {
+    const prep = await prepare({ worker_name: 'Ben' }, rm);
+    expect(prep.args).toEqual({ worker_name: 'Ben Braun', periods: ['2026-11-01 to 2026-11-30'] });
+    await markPayslipSent.invoke(prep.args as never, rm);
+    const row = await p.payslipRequest.findFirstOrThrow({ where: { worker: { email: `${tag}-Ben@example.invalid` } } });
+    expect(row.status).toBe('FULFILLED');
+    expect(row.fulfilled_by_id).toBe(rm.userId);
   });
 
   it('says so when there is nothing waiting any more', async () => {

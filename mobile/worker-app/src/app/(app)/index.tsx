@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import useSWR from 'swr';
 
 import { useReworkOnBoard } from '@/hooks/use-room-board';
+import { isHiddenRework } from '@/lib/rework-visibility';
 import Animated, { FadeInUp } from 'react-native-reanimated';
 import { useTranslation } from 'react-i18next';
 
@@ -74,7 +75,7 @@ export default function HomeScreen() {
   const reworkOnBoard = useReworkOnBoard();
   const upcoming = Array.isArray(assignments)
     ? assignments.filter(
-        (s) => ['CONFIRMED', 'IN_PROGRESS'].includes(s.status) && !reworkOnBoard.has(s.id)
+        (s) => ['CONFIRMED', 'IN_PROGRESS'].includes(s.status) && !isHiddenRework(s, reworkOnBoard)
       )
     : [];
 
