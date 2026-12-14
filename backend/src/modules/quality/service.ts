@@ -1652,13 +1652,19 @@ export class QualityService extends BaseService {
    * leaking what the other withholds.
    */
   private async assertCanViewVerification(
-    verification: { hotel_id: string; assignment?: { worker_id: string } | null },
+    verification: { hotel_id: string; assignment?: { worker_id: string } | null; verified_by_id?: string | null },
     actor: Actor
   ): Promise<void> {
     const isSubject = verification.assignment?.worker_id === actor.userId;
     const role = actor.role.toLowerCase();
 
     if (isSubject) return; // the worker the inspection is about
+    // The checker who recorded it. Reported 2026-12-14: a checker opening
+    // their own History after checking out got "Cannot view evidence for this
+    // hotel" -- the rule below asks for an ACTIVE assignment at the hotel, and
+    // a finished shift is not one. Their own inspection is theirs to see, as
+    // my-inspections already lists it.
+    if (verification.verified_by_id && verification.verified_by_id === actor.userId) return;
     if (role === 'admin') return; // unscoped by design
 
     if (role === 'checker') {
@@ -2080,7 +2086,7 @@ export class QualityService extends BaseService {
     if (!check) throw new NotFoundError('Check not found');
 
     await this.assertCanViewVerification(
-      { hotel_id: check.hotel?.id ?? '', assignment: { worker_id: check.worker?.id ?? '' } },
+      { hotel_id: check.hotel?.id ?? '', assignment: { worker_id: check.worker?.id ?? '' }, verified_by_id: check.verified_by?.id ?? null },
       actor
     );
 

@@ -91,5 +91,5 @@ export function useReworkOnBoard(): ReworkBoardState {
   for (const f of data?.floors ?? []) for (const r of f.rooms) if (r.rework_assignment_id) ids.add(r.rework_assignment_id);
   const featuresKnown = features !== undefined || featuresError !== undefined;
   const decided = featuresKnown && (!boardOn || data !== undefined || error !== undefined);
-  return { decided, ids };
+  return { decided, boardOn, hasHotel: !!data?.hotel, failed: data === undefined && error !== undefined, ids };
 }

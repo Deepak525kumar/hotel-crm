@@ -357,4 +357,19 @@ describe('checker inspections on the room board (real database)', () => {
     expect(RecordInspectionSchema.safeParse({ ...base, assignment_id: 'a', worker_id: 'w', room_number: '1', score: '80' }).success).toBe(true);
     expect(RecordInspectionSchema.safeParse({ ...base, room_day_id: 'rd', criteria_scores: '{"dust":100}' }).success).toBe(true);
   });
+
+  // Reported 2026-12-14: a checker opening their History after checking out
+  // got "Cannot view evidence for this hotel" for inspections they recorded.
+  // Last in the file: it ends Kira's shift.
+  it('a checker who has checked out can still open their own inspection; others still cannot', async () => {
+    const mine = await p.qualityVerification.findFirstOrThrow({ where: { verified_by_id: kira.userId, hotel_id: hotelId } });
+    await p.workerAssignment.updateMany({
+      where: { worker_id: kira.userId, hotel_id: hotelId },
+      data: { status: 'COMPLETED', completed_at: new Date() },
+    });
+    await expect(qs.getVerification(mine.id, kira)).resolves.toMatchObject({ id: mine.id });
+    await expect(qs.getCheck(mine.id, kira)).resolves.toMatchObject({ id: mine.id });
+    // Otto did not record it and has no shift at this hotel: still refused.
+    await expect(qs.getVerification(mine.id, otto)).rejects.toThrow(/Cannot view evidence for this hotel/);
+  });
 });
