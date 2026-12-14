@@ -48,9 +48,17 @@ export default function RoomCheckScreen() {
   // vanish with the ticks and photos in it -- keep it and say so instead
   // (review #4, 2026-12-13). Set in an effect, never during render.
   const [seen, setSeen] = useState(live);
+  // Keyed on the ROOM record, not on `live`. findRoomDay returns a fresh
+  // { room, floor } wrapper every render, so depending on `live` re-ran this
+  // effect after its own setSeen, forever: "Maximum update depth exceeded"
+  // the moment a checker opened a room (reported 2026-12-14). The room and
+  // floor name come straight from SWR's cached board and only change when
+  // the board does.
+  const liveRoom = live?.room;
+  const liveFloor = live?.floor;
   useEffect(() => {
-    if (live) setSeen(live);
-  }, [live]);
+    if (liveRoom && liveFloor !== undefined) setSeen({ room: liveRoom, floor: liveFloor });
+  }, [liveRoom, liveFloor]);
   const found = live ?? seen;
   const gone = !live && !!seen;
   // Synchronous double-tap guard: `busy` is state, so two taps in one frame
