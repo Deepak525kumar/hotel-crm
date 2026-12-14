@@ -1551,6 +1551,7 @@
     "tookOfIdeal": "{{actual}} min pour {{ideal}} min prévues",
     "unassignedCount": "Chambres rendues libres : {{count}}.",
     "unassignedLeft": "Encore à nettoyer et non attribuées : {{count}}",
-    "waitingTitle": "En attente de contrôle à {{hotel}}"
+    "waitingTitle": "En attente de contrôle à {{hotel}}",
+    "earnedLine": "Acquis {{time}} · chambres : {{count}}"
   }
 }

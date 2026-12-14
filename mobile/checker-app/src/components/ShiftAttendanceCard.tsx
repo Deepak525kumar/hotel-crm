@@ -26,6 +26,9 @@ type Att = {
   check_out_at?: string | null;
   minutes_worked?: number | null;
   minutes_late?: number | null;
+  earned_minutes?: number;
+  earned_break_minutes?: number;
+  rooms_finished?: number;
 };
 
 /**
@@ -50,6 +53,10 @@ export function ShiftAttendanceCard({ att, action }: { att: Att | null; action?:
   const theme = useTheme();
   const minutes = att ? minutesOf(att) : null;
   const late = att?.minutes_late ?? 0;
+  // Earned time (owner, 2026-12-15): ideal minutes of the rooms finished, +30
+  // min once over 4 h. Beside clock time, never instead of it; hidden when the
+  // API sent none (older build) or no room was finished.
+  const earned = att && att.earned_minutes !== undefined && (att.rooms_finished ?? 0) > 0 ? att : null;
   const actionColor = action?.kind === 'checkOut' ? theme.warning : theme.primary;
   return (
     <View style={[styles.card, Elevation.sm, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
@@ -76,6 +83,18 @@ export function ShiftAttendanceCard({ att, action }: { att: Att | null; action?:
             </ThemedText>
           ) : null}
           {late > 0 ? <Badge label={t('attendance.lateBy', { count: late })} tone="warning" /> : null}
+        </View>
+      ) : null}
+      {earned ? (
+        <View testID="earned-time" style={[styles.earned, { backgroundColor: theme.primarySubtle }]}>
+          <ThemedText type="smallBold" style={{ color: theme.primary }}>
+            {t('roomPlan.earnedLine', { time: formatDuration(earned.earned_minutes!), count: earned.rooms_finished })}
+          </ThemedText>
+          {earned.earned_break_minutes ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              {t('roomPlan.includesBreak', { minutes: earned.earned_break_minutes })}
+            </ThemedText>
+          ) : null}
         </View>
       ) : null}
       {action ? (
@@ -135,5 +154,6 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: 'row', gap: Spacing.two },
   tile: { flex: 1, borderRadius: Radius.md, padding: Spacing.three, gap: Spacing.one },
   action: { height: 50, borderRadius: Radius.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.two },
+  earned: { borderRadius: Radius.md, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: 2 },
   footer: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two },
 });

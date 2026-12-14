@@ -98,3 +98,82 @@ describe('manager room board', () => {
     expect(pad).toBeGreaterThanOrEqual(LAUNCHER_CLEARANCE);
   });
 });
+
+// Room assignment and ideal time (owner, 2026-12-15). Fictional names.
+describe('room assignment', () => {
+  const ASSIGNED = {
+    ...BOARD,
+    staff: [{ id: 'w1', name: 'Ada Beispiel' }, { id: 'w2', name: 'Ben Beispiel' }],
+    floors: [{
+      ...BOARD.floors[0]!,
+      rooms: [
+        room('101', { cleaning_status: 'UNCLEAN', assigned_to: { id: 'w1', name: 'Ada Beispiel' }, assignee_on_shift: true, ideal_minutes: 45 }),
+        room('102', { cleaning_status: 'UNCLEAN', ideal_minutes: 30 }),
+      ],
+    }],
+  };
+  async function renderAssigned() {
+    jest.spyOn(api.housekeeping, 'board').mockResolvedValue(ASSIGNED as never);
+    await render(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+          <ToastProvider>
+            <Housekeeping />
+          </ToastProvider>
+        </SWRConfig>
+      </SafeAreaProvider>
+    );
+    await screen.findByTestId('room-tile-101');
+  }
+
+  it('tiles show who has the room and its ideal time; the load card sums it per cleaner', async () => {
+    await renderAssigned();
+    expect(screen.getByTestId('assignee-101')).toHaveTextContent(/Ada Beispiel/);
+    expect(screen.getByTestId('assignee-102')).toHaveTextContent(/Open/);
+    expect(screen.getByTestId('room-tile-101')).toHaveTextContent(/45 min/);
+    expect(screen.getByTestId('load-w1')).toHaveTextContent(/Rooms: 1 · 45m · done: 0/);
+    expect(screen.getByText('Still to clean and not given out: 1')).toBeTruthy();
+  });
+
+  it('gives a room to a cleaner from its sheet, then reloads from the server', async () => {
+    await renderAssigned();
+    const assign = jest.spyOn(api.housekeeping, 'assignRooms').mockResolvedValue({ day, worker: { id: 'w2', name: 'Ben Beispiel' }, action: 'assign', assigned: ['102'], skipped: [], unknown: [] } as never);
+    await fireEvent.press(screen.getByTestId('room-tile-102'));
+    await fireEvent.press(screen.getByTestId('assign-w2'));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(expect.objectContaining({ hotel_id: 'h1', rooms: ['102'], worker_id: 'w2', action: 'assign' })));
+    await waitFor(() => expect((api.housekeeping.board as jest.Mock).mock.calls.length).toBeGreaterThan(1));
+  });
+
+  it('a started room cannot be moved from its sheet', async () => {
+    const started = { ...ASSIGNED, floors: [{ ...ASSIGNED.floors[0]!, rooms: [room('101', { cleaning_status: 'IN_PROGRESS', cleaned_by: { id: 'w2', name: 'Ben Beispiel' } })] }] };
+    jest.spyOn(api.housekeeping, 'board').mockResolvedValue(started as never);
+    await render(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}><ToastProvider><Housekeeping /></ToastProvider></SWRConfig>
+      </SafeAreaProvider>
+    );
+    await fireEvent.press(await screen.findByTestId('room-tile-101'));
+    expect(screen.getByText(/already started/)).toBeTruthy();
+    expect(screen.queryByTestId('assign-w1')).toBeNull();
+  });
+
+  it('the "not given out" filter shows only rooms nobody has', async () => {
+    await renderAssigned();
+    await fireEvent.press(screen.getByTestId('filter-unassigned'));
+    expect(screen.queryByTestId('room-tile-101')).toBeNull();
+    expect(screen.getByTestId('room-tile-102')).toBeTruthy();
+  });
+
+  it('multi-select: picks rooms and sets their minutes at once', async () => {
+    await renderAssigned();
+    const minutes = jest.spyOn(api.housekeeping, 'setRoomMinutes').mockResolvedValue({ minutes: 40, rooms_updated: 2, default_updated: false, unknown: [] } as never);
+    await fireEvent.press(screen.getByText('Select rooms'));
+    await fireEvent.press(screen.getByTestId('room-tile-101'));
+    await fireEvent.press(screen.getByTestId('room-tile-102'));
+    expect(screen.getByText('Selected: 2')).toBeTruthy();
+    const inputs = screen.getAllByLabelText('Ideal minutes');
+    await fireEvent.changeText(inputs[inputs.length - 1]!, '40');
+    await fireEvent.press(screen.getByText('Set minutes'));
+    await waitFor(() => expect(minutes).toHaveBeenCalledWith({ hotel_id: 'h1', minutes: 40, rooms: ['101', '102'] }));
+  });
+});

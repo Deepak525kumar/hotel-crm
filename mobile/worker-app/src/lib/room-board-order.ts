@@ -16,6 +16,8 @@ import type { Board, BoardRoom, RoomOccupancy } from '@/types/api';
 export interface OrderedBoard {
   mine: BoardRoom[];
   toClean: (BoardRoom & { floor: string })[];
+  /** Given to a colleague who is on shift (owner, 2026-12-15): locked for me. */
+  reserved: BoardRoom[];
   floors: { id: string; name: string; rooms: BoardRoom[] }[];
 }
 
@@ -24,6 +26,21 @@ const CLEAN_PRIORITY: Partial<Record<RoomOccupancy, number>> = {
   DEPARTURE_ARRIVAL: 0,
   STAYOVER: 1,
 };
+
+/**
+ * Reserved for a colleague (owner, 2026-12-15, "assigned = reserved"): only
+ * they may Start it, and only while they hold a live shift -- the server
+ * sends assignee_on_shift=false once they are cancelled, absent or checked
+ * out, and the room is then open to anyone again (no stuck rooms).
+ */
+export function isReservedForOther(r: BoardRoom): boolean {
+  return !!r.assigned_to && !r.assigned_to_me && r.assignee_on_shift !== false;
+}
+
+/** Given to me by the manager and not started by anyone yet. */
+export function isGivenToMe(r: BoardRoom): boolean {
+  return !!r.assigned_to_me && r.cleaning_status === 'UNCLEAN' && !r.cleaned_by;
+}
 
 export function isMineInProgress(r: BoardRoom): boolean {
   return r.mine && r.cleaning_status === 'IN_PROGRESS';
@@ -48,13 +65,15 @@ export function isSentBackToMe(r: BoardRoom): boolean {
 
 export function orderBoard(board: Pick<Board, 'floors'>): OrderedBoard {
   const mine: BoardRoom[] = [];
+  const reserved: BoardRoom[] = [];
   const toClean: (BoardRoom & { floor: string; _i: number })[] = [];
   const floors: OrderedBoard['floors'] = [];
   let i = 0;
   for (const floor of board.floors) {
     const rest: BoardRoom[] = [];
     for (const room of floor.rooms) {
-      if (isMineInProgress(room) || isSentBackToMe(room)) mine.push(room);
+      if (isMineInProgress(room) || isSentBackToMe(room) || isGivenToMe(room)) mine.push(room);
+      else if (room.cleaning_status === 'UNCLEAN' && !room.cleaned_by && isReservedForOther(room)) reserved.push(room);
       else if (room.cleaning_status === 'UNCLEAN') toClean.push({ ...room, floor: floor.name, _i: i++ });
       else rest.push(room);
     }
@@ -62,7 +81,7 @@ export function orderBoard(board: Pick<Board, 'floors'>): OrderedBoard {
   }
   const rank = (r: BoardRoom) => (r.occupancy ? CLEAN_PRIORITY[r.occupancy] ?? 2 : 2);
   toClean.sort((a, b) => rank(a) - rank(b) || a._i - b._i);
-  return { mine, toClean: toClean.map(({ _i, ...r }) => r), floors };
+  return { mine, toClean: toClean.map(({ _i, ...r }) => r), reserved, floors };
 }
 
 /** The work a room's occupancy implies. null when occupancy says nothing to do or is unknown. */
@@ -78,13 +97,17 @@ export function impliedTask(occupancy: RoomOccupancy | null): ImpliedTask | null
  * housekeeping/service.ts so the screen never offers a button that is
  * certain to be refused. The server still decides; this is only display.
  */
-export function allowedActions(r: BoardRoom): { start: boolean; cancel: boolean; finish: boolean; dnd: boolean; sentBack: boolean } {
+export function allowedActions(r: BoardRoom): { start: boolean; cancel: boolean; finish: boolean; dnd: boolean; sentBack: boolean; reserved: boolean } {
   // !cleaned_by already excludes a sent-back room (the server keeps the
   // cleaner on it); `sentBack` makes the screen say why there is no Start.
   const sentBack = isSentBackToMe(r);
   // Never Start/DND beside the rework panel (review 2026-12-14).
-  const unclaimedUnclean = r.cleaning_status === 'UNCLEAN' && !r.cleaned_by && !sentBack;
+  // A colleague's reserved room: the server refuses Start (and DND is a
+  // manager's call on someone else's room), so offer neither.
+  const reserved = isReservedForOther(r);
+  const unclaimedUnclean = r.cleaning_status === 'UNCLEAN' && !r.cleaned_by && !sentBack && !reserved;
   return {
+    reserved,
     sentBack,
     start: unclaimedUnclean,
     cancel: isMineInProgress(r),

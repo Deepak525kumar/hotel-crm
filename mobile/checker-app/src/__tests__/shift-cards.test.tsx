@@ -83,3 +83,22 @@ describe('ShiftInfoCard', () => {
     expect(shiftLength('x', '06:00')).toBeNull();
   });
 });
+
+// Earned time beside clock time (owner, 2026-12-15).
+describe('ShiftAttendanceCard earned time', () => {
+  const att = { status: 'PRESENT' as const, check_in_at: '2026-12-15T07:00:00Z', check_out_at: '2026-12-15T15:00:00Z' };
+  it('shows earned time and rooms, and the break when one was added', async () => {
+    await render(<ShiftAttendanceCard att={{ ...att, earned_minutes: 300, earned_break_minutes: 30, rooms_finished: 9 }} />);
+    expect(screen.getByTestId('earned-time')).toBeTruthy();
+    expect(screen.getByText(/Earned 5h 0m · rooms: 9/)).toBeTruthy();
+    expect(screen.getByText('includes 30 min break')).toBeTruthy();
+    // Clock time still shown, not replaced.
+    expect(screen.getByText(/8h 0m/)).toBeTruthy();
+  });
+  it('hides it when no room was finished or the API sent none', async () => {
+    await render(<ShiftAttendanceCard att={{ ...att, earned_minutes: 0, rooms_finished: 0 }} />);
+    expect(screen.queryByTestId('earned-time')).toBeNull();
+    await render(<ShiftAttendanceCard att={att} />);
+    expect(screen.queryByTestId('earned-time')).toBeNull();
+  });
+});

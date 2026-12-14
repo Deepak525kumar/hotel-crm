@@ -1551,6 +1551,7 @@
     "tookOfIdeal": "Took {{actual}} min against an ideal of {{ideal}} min",
     "unassignedCount": "Rooms made open to anyone: {{count}}.",
     "unassignedLeft": "Still to clean and not given out: {{count}}",
-    "waitingTitle": "Waiting for inspection at {{hotel}}"
+    "waitingTitle": "Waiting for inspection at {{hotel}}",
+    "earnedLine": "Earned {{time}} · rooms: {{count}}"
   }
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -10,7 +10,8 @@ import { ThemedView } from '@/components/themed-view';
 import { Card, SectionHeader } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { cleaningMinutes, isSentBackToMe, orderBoard } from '@/lib/room-board-order';
+import { cleaningMinutes, isReservedForOther, isSentBackToMe, orderBoard } from '@/lib/room-board-order';
+import { elapsedMinutes, idealOf, timeTone } from '@/lib/room-plan';
 import { statusTone, type TileTone } from '@/lib/room-board-style';
 import type { Board, BoardRoom } from '@/types/api';
 
@@ -39,6 +40,15 @@ export function RoomBoard({ board, onRefresh }: { board: Board; onRefresh: () =>
   const router = useRouter();
   const [refreshing, setRefreshing] = useState(false);
   const ordered = orderBoard(board);
+  // The live timer on a room I am cleaning moves every 30 s; nothing ticks
+  // when no room of mine is in progress.
+  const cleaning = ordered.mine.some((r) => r.mine && r.cleaning_status === 'IN_PROGRESS');
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!cleaning) return;
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, [cleaning]);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -64,22 +74,37 @@ export function RoomBoard({ board, onRefresh }: { board: Board; onRefresh: () =>
     const fill = fills[rework ? 'danger' : statusTone(r.cleaning_status)];
     const status = rework ? `↺ ${t('roomBoard.reworkNeeded', 'Rework needed')}` : statusText(r, t);
     const occupancy = occupancyText(r, t);
-    const minutes = cleaningMinutes(r);
+    const ideal = idealOf(r);
+    const live = r.mine && r.cleaning_status === 'IN_PROGRESS' ? elapsedMinutes(r.cleaning_started_at, now) : null;
+    const done = r.actual_minutes ?? cleaningMinutes(r);
+    const shown = live ?? done;
+    const over = shown !== null && timeTone(shown, ideal) === 'over';
+    const locked = r.cleaning_status === 'UNCLEAN' && !r.cleaned_by && isReservedForOther(r);
     return (
       <Pressable
-        key={r.room_id}
+        key={r.room_day_id ?? r.room_id}
+        testID={`room-tile-${r.number}`}
         onPress={() => router.push(`/room/${r.room_id}` as never)}
         accessibilityRole="button"
         accessibilityLabel={t('roomBoard.tileLabel', { defaultValue: 'Room {{room}}, {{status}}, {{occupancy}}', room: r.number, status, occupancy })}
         accessibilityHint={t('roomBoard.openHint', 'Opens the room')}
         style={({ pressed }) => [
           styles.tile,
-          { backgroundColor: fill.bg, borderColor: fill.border, opacity: pressed ? 0.7 : 1 },
+          { backgroundColor: fill.bg, borderColor: fill.border, opacity: pressed ? 0.7 : locked ? 0.6 : 1 },
         ]}
       >
-        <ThemedText type="smallBold" style={[styles.tileNumber, { color: theme.text }]} numberOfLines={1}>
-          {r.number}
-        </ThemedText>
+        <View style={styles.tileTop}>
+          <ThemedText type="smallBold" style={[styles.tileNumber, { color: theme.text }]} numberOfLines={1}>
+            {r.number}
+          </ThemedText>
+          {r.assigned_to_me ? (
+            <View style={[styles.mineBadge, { backgroundColor: theme.primary }]}>
+              <ThemedText type="small" style={{ color: theme.onPrimary, fontWeight: '600' }}>{t('roomPlan.mine')}</ThemedText>
+            </View>
+          ) : locked ? (
+            <ThemedText type="small" accessibilityLabel={t('roomPlan.lockedFor', { name: r.assigned_to!.name })}>🔒</ThemedText>
+          ) : null}
+        </View>
         <ThemedText type="small" style={{ color: fill.fg }} numberOfLines={1}>
           {status}
         </ThemedText>
@@ -88,18 +113,22 @@ export function RoomBoard({ board, onRefresh }: { board: Board; onRefresh: () =>
         </ThemedText>
         {r.mine ? (
           <ThemedText type="small" style={{ color: theme.primary }} numberOfLines={1}>
-            {t('roomBoard.you', 'You')}
+            {t('roomBoard.you')}
           </ThemedText>
         ) : r.cleaned_by && r.cleaning_status === 'IN_PROGRESS' ? (
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
             {r.cleaned_by.name}
           </ThemedText>
-        ) : null}
-        {minutes !== null ? (
+        ) : locked ? (
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-            ⏱ {t('roomBoard.minutesShort', { defaultValue: '{{minutes}} min', minutes })}
+            {t('roomPlan.lockedFor', { name: r.assigned_to!.name })}
           </ThemedText>
         ) : null}
+        <View style={[styles.timeChip, { backgroundColor: over ? theme.warningSubtle : theme.backgroundElement }]}>
+          <ThemedText type="small" testID={`time-${r.number}`} style={{ color: over ? theme.warning : theme.textSecondary, fontWeight: over ? '600' : undefined }} numberOfLines={1}>
+            ⏱ {shown !== null ? t('roomPlan.actualOfIdeal', { actual: shown, ideal }) : t('roomBoard.minutesShort', { minutes: ideal })}
+          </ThemedText>
+        </View>
       </Pressable>
     );
   };
@@ -140,6 +169,13 @@ export function RoomBoard({ board, onRefresh }: { board: Board; onRefresh: () =>
             </>
           ) : null}
 
+          {ordered.reserved.length > 0 ? (
+            <>
+              <SectionHeader title={t('roomPlan.othersRooms')} />
+              <View style={styles.grid}>{ordered.reserved.map(tile)}</View>
+            </>
+          ) : null}
+
           {ordered.floors.map((f) => (
             <View key={f.id} style={styles.floor}>
               <SectionHeader title={f.name} />
@@ -172,12 +208,18 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   tile: {
     // >= 44pt in both directions (accessibility target) with room for four lines.
-    width: 88,
-    minHeight: 72,
+    // Two a row on a phone (owner, 2026-12-15: bigger cards with the ideal
+    // time and who the room is for), three or more on a tablet.
+    width: '48%',
+    maxWidth: 200,
+    minHeight: 112,
     borderWidth: 2,
     borderRadius: Radius.md,
     padding: Spacing.two,
     gap: 2,
   },
-  tileNumber: { fontSize: 18 },
+  tileNumber: { fontSize: 22 },
+  tileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.one },
+  mineBadge: { borderRadius: Radius.full, paddingHorizontal: Spacing.two, paddingVertical: 1 },
+  timeChip: { alignSelf: 'flex-start', borderRadius: Radius.full, paddingHorizontal: Spacing.two, paddingVertical: 2, marginTop: 2 },
 });

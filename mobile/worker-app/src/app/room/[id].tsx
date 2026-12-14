@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -9,14 +9,16 @@ import { occupancyText, statusText } from '@/components/RoomBoard';
 import { ReworkPanel } from '@/components/ReworkPanel';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Button, Card } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
+import { Badge, Button, Card } from '@/components/ui';
+import { Radius, Spacing } from '@/constants/theme';
 import { useRoomBoard } from '@/hooks/use-room-board';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { translateApiError } from '@/lib/api-error-i18n';
 import { calendarTimeOf } from '@/lib/calendar-dates';
 import { allowedActions, cleaningMinutes, findRoom, impliedTask } from '@/lib/room-board-order';
+import { statusTone } from '@/lib/room-board-style';
+import { elapsedMinutes, idealOf, timeTone } from '@/lib/room-plan';
 
 type Action = 'start' | 'cancel' | 'finish' | 'dnd';
 
@@ -39,6 +41,14 @@ export default function RoomDetailScreen() {
   const rb = useRoomBoard();
   const [busy, setBusy] = useState<Action | null>(null);
   const found = findRoom(rb.board, String(id));
+  // The live timer moves every 30 s while I am cleaning this room.
+  const cleaningNow = !!found && found.room.mine && found.room.cleaning_status === 'IN_PROGRESS';
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!cleaningNow) return;
+    const id2 = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(id2);
+  }, [cleaningNow]);
 
   const run = async (action: Action) => {
     if (!found) return;
@@ -116,6 +126,11 @@ export default function RoomDetailScreen() {
       : t('roomBoard.cleanedAt', { defaultValue: 'Cleaned by {{name}} at {{time}}', name: by.name, time });
   }
 
+  const ideal = idealOf(room);
+  const live = cleaningNow ? elapsedMinutes(room.cleaning_started_at, now) : null;
+  const done = room.actual_minutes ?? cleaningMinutes(room);
+  const over = (live ?? done) !== null && timeTone((live ?? done)!, ideal) === 'over';
+
   const row = (label: string, value: string) => (
     <View style={styles.row} accessible accessibilityLabel={`${label}: ${value}`}>
       <ThemedText type="small" themeColor="textSecondary">
@@ -130,21 +145,26 @@ export default function RoomDetailScreen() {
       <SafeAreaView style={styles.safeArea}>
         <ScrollView contentContainerStyle={styles.content}>
           <BackLink />
-          <ThemedText type="title" accessibilityRole="header">
-            {t('roomBoard.roomTitle', { defaultValue: 'Room {{room}}', room: room.number })}
-          </ThemedText>
+          {/* Header card (owner, 2026-12-15: a clearer room screen): the
+              number big, its status as a badge, then what to do and for whom. */}
           <Card>
-            {row(t('roomBoard.floor', 'Floor'), floor)}
-            {row(t('roomBoard.occupancy', 'Occupancy'), occupancyText(room, t))}
-            {row(t('roomBoard.task', 'Task'), taskLabel)}
-            {row(t('roomBoard.status', 'Status'), statusText(room, t))}
+            <View style={styles.header}>
+              <ThemedText type="title" accessibilityRole="header">
+                {t('roomBoard.roomTitle', { room: room.number })}
+              </ThemedText>
+              <Badge label={statusText(room, t)} tone={toneOf(statusTone(room.cleaning_status))} />
+            </View>
+            {row(t('roomBoard.floor'), floor)}
+            {row(t('roomBoard.occupancy'), occupancyText(room, t))}
+            {row(t('roomBoard.task'), taskLabel)}
+            {row(
+              t('roomPlan.assignedTo'),
+              room.assigned_to_me ? t('roomBoard.you') : room.assigned_to ? room.assigned_to.name : t('roomPlan.open')
+            )}
             {who ? (
               <ThemedText type="small" themeColor="textSecondary">
                 {who}
               </ThemedText>
-            ) : null}
-            {cleaningMinutes(room) !== null ? (
-              <ThemedText type="smallBold">⏱ {t('roomBoard.tookMinutes', { defaultValue: 'Took {{minutes}} min', minutes: cleaningMinutes(room) })}</ThemedText>
             ) : null}
             {room.note ? (
               <ThemedText type="small" themeColor="textSecondary">
@@ -152,6 +172,28 @@ export default function RoomDetailScreen() {
               </ThemedText>
             ) : null}
           </Card>
+
+          {/* Time card: the ideal the manager set, the live clock against it
+              while cleaning (amber past it, never a block), the result after. */}
+          <View
+            testID="room-time"
+            style={[styles.timeCard, { backgroundColor: over ? theme.warningSubtle : theme.primarySubtle, borderColor: over ? theme.warning : theme.primary }]}
+          >
+            <ThemedText type="small" themeColor="textSecondary">{t('roomPlan.idealTime')}</ThemedText>
+            <ThemedText type="subtitle" style={{ color: over ? theme.warning : theme.primary }}>
+              {live !== null
+                ? t('roomPlan.actualOfIdeal', { actual: live, ideal })
+                : done !== null
+                  ? t('roomPlan.tookOfIdeal', { actual: done, ideal })
+                  : t('roomBoard.minutesShort', { minutes: ideal })}
+            </ThemedText>
+          </View>
+
+          {allowed.reserved && room.assigned_to ? (
+            <Card>
+              <ThemedText type="small">🔒 {t('roomPlan.lockedExplain', { name: room.assigned_to.name })}</ThemedText>
+            </Card>
+          ) : null}
 
           {allowed.sentBack && room.rework_assignment_id ? (
             // Owner 2026-12-14: the rework is done right here, not through
@@ -200,7 +242,14 @@ export default function RoomDetailScreen() {
   );
 }
 
+// The board's tile tones, mapped onto the Badge's tones.
+function toneOf(tone: ReturnType<typeof statusTone>): 'neutral' | 'primary' | 'success' | 'warning' | 'danger' {
+  return tone === 'unknown' ? 'neutral' : tone;
+}
+
 const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two, flexWrap: 'wrap' },
+  timeCard: { borderWidth: 1.5, borderRadius: Radius.lg, padding: Spacing.three, gap: Spacing.one },
   container: { flex: 1 },
   safeArea: { flex: 1 },
   content: { padding: Spacing.three, gap: Spacing.three },

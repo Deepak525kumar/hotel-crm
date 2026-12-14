@@ -36,6 +36,9 @@ import type {
   RoomSetup,
   ImportRoomsResult,
   SetOccupancyResult,
+  AssignRoomsResult,
+  CopyAssignmentsResult,
+  SetRoomMinutesResult,
   WorkerDocument,
   DocumentCategory,
   DocumentCompleteness,
@@ -1187,6 +1190,14 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ hotel_id: hotelId, rooms }),
       }),
+    // Room assignment and ideal minutes (owner, 2026-12-15). The server
+    // re-checks scope, that the cleaner is on shift and that nothing started.
+    assignRooms: (input: { hotel_id: string; day?: string; rooms: string[]; worker_id?: string | null; action?: 'assign' | 'unassign' }) =>
+      request<AssignRoomsResult>('/housekeeping/assignments', { method: 'PUT', body: JSON.stringify(input) }),
+    copyAssignments: (input: { hotel_id: string; from_day: string; to_day?: string }) =>
+      request<CopyAssignmentsResult>('/housekeeping/assignments/copy', { method: 'POST', body: JSON.stringify(input) }),
+    setRoomMinutes: (input: { hotel_id: string; minutes: number; rooms?: string[]; floor?: string; all_rooms?: boolean; as_default?: boolean }) =>
+      request<SetRoomMinutesResult>('/housekeeping/setup/minutes', { method: 'PUT', body: JSON.stringify(input) }),
   },
 
   quality: {

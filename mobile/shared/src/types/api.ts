@@ -252,6 +252,12 @@ export interface Attendance {
   expected_end?: string | null;
   minutes_late?: number | null;
   minutes_worked?: number | null;
+  /** Earned time (owner, 2026-12-15): ideal minutes of rooms finished, plus a
+   * 30-min break once over 4 h. Shown beside clock time, never instead. */
+  earned_minutes?: number;
+  earned_room_minutes?: number;
+  earned_break_minutes?: number;
+  rooms_finished?: number;
   is_verified?: boolean;
   verified_by_id?: string | null;
   verified_at?: string | null;
@@ -1029,6 +1035,15 @@ export interface BoardRoom {
   mine: boolean;
   note: string | null;
   from_typed_log: boolean;
+  /** Room assignment and timing (owner, 2026-12-15). Optional for older APIs. */
+  assigned_to?: { id: string; name: string } | null;
+  /** False when the assignee has no live shift: the room is open to anyone. */
+  assignee_on_shift?: boolean;
+  assigned_to_me?: boolean;
+  ideal_minutes?: number;
+  actual_minutes?: number | null;
+  carried_over_from?: string | null;
+  rework_assignment_id?: string | null;
 }
 
 export interface BoardFloor {
@@ -1042,12 +1057,32 @@ export interface Board {
   hotel: { id: string; name: string } | null;
   day: string;
   hotels: Array<{ id: string; name: string }>;
+  /** Managers only: cleaners on shift here that day (who rooms can go to). */
+  staff?: Array<{ id: string; name: string }>;
+  default_room_minutes?: number;
   floors: BoardFloor[];
 }
 
+export interface AssignRoomsResult {
+  day: string;
+  worker: { id: string; name: string } | null;
+  action: 'assign' | 'unassign';
+  assigned: string[];
+  skipped: Array<{ room: string; reason: string }>;
+  unknown: string[];
+}
+export interface CopyAssignmentsResult {
+  from_day: string;
+  to_day: string;
+  assigned: Array<{ worker_id: string; rooms: string[] }>;
+  skipped: Array<{ room: string; reason: string }>;
+}
+export interface SetRoomMinutesResult { minutes: number; rooms_updated: number; default_updated: boolean; unknown: string[] }
+
 export interface RoomSetup {
   hotel_id: string;
-  floors: Array<{ id: string; name: string; rooms: Array<{ id: string; number: string; kind: RoomKind; active: boolean }> }>;
+  default_room_minutes?: number;
+  floors: Array<{ id: string; name: string; rooms: Array<{ id: string; number: string; kind: RoomKind; active: boolean; ideal_minutes?: number | null }> }>;
 }
 
 export interface RoomSetupReadiness {

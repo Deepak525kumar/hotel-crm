@@ -1552,6 +1552,7 @@
     "tookOfIdeal": "{{ideal}} منٹ کے مقابلے میں {{actual}} منٹ لگے",
     "unassignedCount": "سب کے لیے کھولے گئے کمرے: {{count}}۔",
     "unassignedLeft": "ابھی صاف کرنا ہے اور تفویض نہیں: {{count}}",
-    "waitingTitle": "{{hotel}} میں جانچ کے منتظر"
+    "waitingTitle": "{{hotel}} میں جانچ کے منتظر",
+    "earnedLine": "کمایا گیا {{time}} · کمرے: {{count}}"
   }
 }

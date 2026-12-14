@@ -2,6 +2,8 @@ import { useCallback, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
+
+import { formatMinutes } from '@/lib/room-plan';
 import { router } from 'expo-router';
 import useSWR from 'swr';
 
@@ -171,10 +173,13 @@ export default function AttendanceScreen() {
                 subtitle={[row.hotel?.name ?? row.hotel_id, (row.expected_start ?? row.check_in_at ?? '').slice(0, 10)]
                   .filter(Boolean)
                   .join(' · ')}
-                meta={t('attendance.inOutTimes', {
-                  in: clockTime(row.check_in_at),
-                  out: clockTime(row.check_out_at),
-                })}
+                meta={
+                  t('attendance.inOutTimes', { in: clockTime(row.check_in_at), out: clockTime(row.check_out_at) }) +
+                  // Earned time beside clock time (owner, 2026-12-15).
+                  (row.earned_minutes !== undefined && (row.rooms_finished ?? 0) > 0
+                    ? ` · ${t('roomPlan.earnedLine', { time: formatMinutes(row.earned_minutes), count: row.rooms_finished })}`
+                    : '')
+                }
                 trailing={
                   <View style={styles.trailing}>
                     <Badge

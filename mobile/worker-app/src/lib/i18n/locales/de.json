@@ -1551,6 +1551,7 @@
     "tookOfIdeal": "{{actual}} Min. bei {{ideal}} Min. Sollzeit",
     "unassignedCount": "Für alle geöffnete Zimmer: {{count}}.",
     "unassignedLeft": "Noch zu reinigen und nicht vergeben: {{count}}",
-    "waitingTitle": "Wartet auf Prüfung in {{hotel}}"
+    "waitingTitle": "Wartet auf Prüfung in {{hotel}}",
+    "earnedLine": "Verdient {{time}} · Zimmer: {{count}}"
   }
 }

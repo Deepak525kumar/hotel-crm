@@ -22,17 +22,38 @@ import {
   translateApiError,
   useTheme,
   useToast,
+  type AssignRoomsResult,
   type BoardRoom,
+  type RoomCleaningStatus,
   type RoomOccupancy,
 } from '@hotel-crm/mobile-shared';
 
 import { BackLink } from '@/components/BackLink';
 import { LAUNCHER_CLEARANCE } from '@/components/ChatLauncher';
 import { boardTotals, cleaningMinutes, tileTone, type TileTone } from '@/lib/manager-board';
+import {
+  ROOM_FILTERS,
+  formatMinutes,
+  idealOf,
+  isAssignable,
+  loadByWorker,
+  matchesFilter,
+  timeTone,
+  type RoomFilter,
+} from '@/lib/room-plan';
 import { parseRoomList } from '@/lib/room-list';
 import { todayInBerlin } from '@/lib/today';
 
 const OCCUPANCIES: RoomOccupancy[] = ['DEPARTURE', 'STAYOVER', 'DEPARTURE_ARRIVAL', 'ARRIVAL', 'OCCUPIED', 'VACANT'];
+// What a manager may set by hand; IN_PROGRESS / INSPECTION come only from the
+// cleaning flow and the server refuses them (housekeeping service FLOW_ONLY).
+const MANAGER_STATUSES: RoomCleaningStatus[] = ['UNCLEAN', 'CLEAN', 'DND', 'OUT_OF_ORDER', 'OUT_OF_SERVICE', 'NO_SERVICE'];
+// Assignment writes reach today .. 14 days ahead (server ASSIGN_FUTURE_DAYS).
+const ASSIGN_AHEAD = 14;
+const validMinutes = (v: string) => {
+  const m = Number(v);
+  return Number.isInteger(m) && m >= 1 && m <= 600 ? m : null;
+};
 
 
 // The server's windows (housekeeping service): board reads 400 days back and
@@ -56,9 +77,9 @@ function shiftDay(day: string, by: number): string {
  * same; both talk to /housekeeping, which re-checks hotel scope on every call,
  * so the hotel list here is whatever the server says this caller may see.
  *
- * Status changes and deactivating rooms are left to the web for now: a phone
- * at the front desk needs occupancy first, and every extra control on a
- * hundred-row list is something to mis-tap.
+ * Room assignment and ideal time (owner, 2026-12-15): tap a room for its
+ * sheet (status, who it is given to, ideal minutes), or "Select" to give
+ * many rooms to one cleaner at once. Deactivating rooms stays on the web.
  */
 export default function Housekeeping() {
   const { t } = useTranslation();
@@ -74,6 +95,12 @@ export default function Housekeeping() {
   const [openRoomId, setOpenRoomId] = useState<string | null>(null);
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const [filter, setFilter] = useState<RoomFilter>('all');
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [bulkMinutes, setBulkMinutes] = useState('');
+  const [roomMinutes, setRoomMinutes] = useState('');
+  const [busy, setBusy] = useState(false);
 
   const { data: latest, error, isLoading, mutate } = useSWR(
     ['housekeeping/board', hotelId, day],
@@ -99,8 +126,72 @@ export default function Housekeeping() {
 
   const changeDay = (next: string) => {
     setEdits({});
+    setPicked([]);
     setDay(next);
   };
+  const staff = data?.staff ?? [];
+  const canAssign = editable && day >= today && day <= shiftDay(today, ASSIGN_AHEAD);
+  const allRooms = (data?.floors ?? []).flatMap((f) => f.rooms.filter((r) => !r.carried_over_from));
+  const loads = loadByWorker(data?.floors ?? [], staff);
+  const unassignedLeft = allRooms.filter((r) => matchesFilter(r, 'unassigned')).length;
+
+  // One wrapper for every assignment / minutes / status write: busy flag,
+  // toast on the server's refusal, and a reload so the screen shows what the
+  // server holds -- never an optimistic guess the server refused.
+  const write = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await fn();
+      await mutate();
+    } catch (e) {
+      toast.show(translateApiError(e, t), 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const assignedToast = (r: AssignRoomsResult) => {
+    toast.show(
+      r.action === 'unassign'
+        ? t('roomPlan.unassignedCount', { count: r.assigned.length })
+        : t('roomPlan.assignedCount', { count: r.assigned.length, name: r.worker?.name ?? '' }),
+      'success'
+    );
+    if (r.skipped.length) {
+      toast.show(t('roomPlan.skipped', { list: r.skipped.map((x) => `${x.room} (${x.reason})`).join(', ') }), 'danger');
+    }
+  };
+  const assign = (rooms: string[], workerId: string | null) =>
+    write(async () => {
+      if (!activeHotel) return;
+      const r = await api.housekeeping.assignRooms({
+        hotel_id: activeHotel, day, rooms,
+        ...(workerId ? { worker_id: workerId, action: 'assign' as const } : { action: 'unassign' as const }),
+      });
+      assignedToast(r);
+      setPicked([]);
+    });
+  const saveMinutes = (rooms: string[], minutes: number) =>
+    write(async () => {
+      if (!activeHotel) return;
+      const r = await api.housekeeping.setRoomMinutes({ hotel_id: activeHotel, minutes, rooms });
+      toast.show(t('roomPlan.minutesSaved', { count: r.rooms_updated, minutes }), 'success');
+      setPicked([]);
+      setBulkMinutes('');
+    });
+  const setStatus = (roomId: string, status: RoomCleaningStatus) =>
+    write(() => api.housekeeping.setStatus(roomId, { status, day }));
+  const copyAssignments = () =>
+    write(async () => {
+      if (!activeHotel) return;
+      const r = await api.housekeeping.copyAssignments({ hotel_id: activeHotel, from_day: shiftDay(day, -1), to_day: day });
+      const count = r.assigned.reduce((n, a) => n + a.rooms.length, 0);
+      toast.show(count === 0 && r.skipped.length === 0 ? t('roomPlan.copyNothing') : t('roomPlan.copied', { count }), 'success');
+      if (r.skipped.length) {
+        toast.show(t('roomPlan.skipped', { list: r.skipped.map((x) => `${x.room} (${x.reason})`).join(', ') }), 'danger');
+      }
+    });
+  const togglePick = (num: string) =>
+    setPicked((cur) => (cur.includes(num) ? cur.filter((n) => n !== num) : [...cur, num]));
 
   const save = async () => {
     if (!activeHotel || !data) return;
@@ -161,16 +252,25 @@ export default function Housekeeping() {
   // occupancy change. Tapping opens the room sheet.
   const tile = (r: BoardRoom) => {
     const fill = fills[tileTone(r.cleaning_status)];
-    const minutes = cleaningMinutes(r);
+    const actual = r.actual_minutes ?? cleaningMinutes(r);
+    const ideal = idealOf(r);
+    const over = actual !== null && timeTone(actual, ideal) === 'over';
     const changedHere = edits[r.room_id] !== undefined;
+    const isPicked = picked.includes(r.number);
+    const who = r.assigned_to ? r.assigned_to.name : t('roomPlan.open');
     return (
       <Pressable
-        key={r.room_id}
+        key={r.room_day_id ?? r.room_id}
         testID={`room-tile-${r.number}`}
-        onPress={() => setOpenRoomId(r.room_id)}
-        accessibilityRole="button"
-        accessibilityLabel={`${r.number}, ${statusLabel(r)}, ${occupancyLabel(r)}`}
-        style={({ pressed }) => [styles.tile, { backgroundColor: fill.bg, borderColor: fill.border, opacity: pressed ? 0.7 : 1 }]}
+        onPress={() => (selecting ? togglePick(r.number) : (setRoomMinutes(String(ideal)), setOpenRoomId(r.room_id)))}
+        accessibilityRole={selecting ? 'checkbox' : 'button'}
+        accessibilityState={selecting ? { checked: isPicked } : undefined}
+        accessibilityLabel={`${r.number}, ${statusLabel(r)}, ${occupancyLabel(r)}, ${who}`}
+        style={({ pressed }) => [
+          styles.tile,
+          { backgroundColor: fill.bg, borderColor: isPicked ? theme.text : fill.border, opacity: pressed ? 0.7 : 1 },
+          isPicked && styles.tilePicked,
+        ]}
       >
         <View style={styles.tileTop}>
           <ThemedText type="smallBold" style={styles.tileNumber} numberOfLines={1}>
@@ -189,11 +289,17 @@ export default function Housekeeping() {
             {r.cleaned_by.name}
           </ThemedText>
         ) : null}
-        {minutes !== null ? (
-          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-            ⏱ {t('roomBoard.minutesShort', { defaultValue: '{{minutes}} min', minutes })}
-          </ThemedText>
-        ) : null}
+        <ThemedText
+          type="small"
+          numberOfLines={1}
+          testID={`assignee-${r.number}`}
+          style={{ color: r.assigned_to ? (r.assignee_on_shift === false ? theme.warning : theme.text) : theme.textSecondary }}
+        >
+          👤 {who}
+        </ThemedText>
+        <ThemedText type="small" numberOfLines={1} style={{ color: over ? theme.warning : theme.textSecondary }}>
+          ⏱ {actual !== null ? t('roomPlan.actualOfIdeal', { actual, ideal }) : t('roomBoard.minutesShort', { minutes: ideal })}
+        </ThemedText>
       </Pressable>
     );
   };
@@ -282,28 +388,80 @@ export default function Housekeeping() {
             </Card>
           ) : (
             <>
-              {/* Whole-hotel summary, as chips in the board's own colours. */}
-              <View style={styles.chips}>
-                {(
-                  [
-                    ['danger', 'UNCLEAN', totals.unclean],
-                    ['warning', 'IN_PROGRESS', totals.inProgress],
-                    ['primary', 'INSPECTION', totals.inspection],
-                    ['success', 'CLEAN', totals.clean],
-                  ] as const
-                ).map(([tone, status, n]) => (
-                  <View key={status} style={[styles.chip, { backgroundColor: fills[tone].bg, borderColor: fills[tone].border }]}>
-                    <ThemedText type="smallBold" style={{ color: fills[tone].fg }}>
-                      {n}
-                    </ThemedText>
-                    <ThemedText type="small" style={{ color: fills[tone].fg }}>
-                      {t(`housekeeping.status.${status}`)}
-                    </ThemedText>
-                  </View>
-                ))}
-              </View>
+              {/* Who has what (owner, 2026-12-15): rooms, planned time and
+                  done per cleaner -- "Ada has 3h of rooms on an 8h shift". */}
+              {loads.length > 0 || unassignedLeft > 0 ? (
+                <Card>
+                  <ThemedText type="smallBold">{t('roomPlan.loadTitle')}</ThemedText>
+                  {loads.length === 0 ? (
+                    <ThemedText type="small" themeColor="textSecondary">{t('roomPlan.nobodyOnShift')}</ThemedText>
+                  ) : null}
+                  {loads.map((l) => {
+                    const max = Math.max(60, ...loads.map((x) => x.planned_minutes));
+                    return (
+                      <View key={l.id} testID={`load-${l.id}`} style={styles.loadRow}>
+                        <View style={styles.loadHead}>
+                          <ThemedText type="small" style={styles.loadName} numberOfLines={1}>{l.name}</ThemedText>
+                          <ThemedText type="small" themeColor="textSecondary">
+                            {t('roomPlan.loadLine', { rooms: l.rooms, time: formatMinutes(l.planned_minutes), done: l.finished })}
+                          </ThemedText>
+                        </View>
+                        <View style={[styles.bar, { backgroundColor: theme.backgroundSelected }]}>
+                          <View style={[styles.barFill, { backgroundColor: theme.primary, width: `${Math.round((l.planned_minutes / max) * 100)}%` }]} />
+                        </View>
+                        {l.off_shift ? <ThemedText type="small" style={{ color: theme.warning }}>{t('roomPlan.offShift')}</ThemedText> : null}
+                      </View>
+                    );
+                  })}
+                  <ThemedText type="small" themeColor="textSecondary">{t('roomPlan.unassignedLeft', { count: unassignedLeft })}</ThemedText>
+                </Card>
+              ) : null}
 
-              {data.floors.map((floor) => (
+              {/* Filters, as chips in the board's own colours; the count is
+                  the whole hotel's, the floors below show only matches. */}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+                {ROOM_FILTERS.map((f) => {
+                  const tone: TileTone | null =
+                    f === 'UNCLEAN' ? 'danger' : f === 'IN_PROGRESS' ? 'warning' : f === 'INSPECTION' ? 'primary' : f === 'CLEAN' ? 'success' : null;
+                  const on = filter === f;
+                  const colors = tone ? fills[tone] : { bg: theme.backgroundElement, fg: theme.text, border: theme.border };
+                  const n =
+                    f === 'UNCLEAN' ? totals.unclean : f === 'IN_PROGRESS' ? totals.inProgress : f === 'INSPECTION' ? totals.inspection
+                      : f === 'CLEAN' ? totals.clean : allRooms.filter((r) => matchesFilter(r, f)).length;
+                  return (
+                    <Pressable
+                      key={f}
+                      testID={`filter-${f}`}
+                      onPress={() => setFilter(f)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: on }}
+                      style={[styles.chip, { backgroundColor: on ? colors.fg : colors.bg, borderColor: colors.border }]}
+                    >
+                      <ThemedText type="smallBold" style={{ color: on ? theme.background : colors.fg }}>{n}</ThemedText>
+                      <ThemedText type="small" style={{ color: on ? theme.background : colors.fg }}>{t(`roomPlan.filter.${f}`)}</ThemedText>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
+              <View style={styles.toolbar}>
+                <Button
+                  label={selecting ? t('roomPlan.doneSelecting') : t('roomPlan.select')}
+                  variant="secondary"
+                  disabled={!editable}
+                  onPress={() => { setSelecting((v) => !v); setPicked([]); }}
+                />
+                <Button
+                  label={t('roomPlan.copyAssignments')}
+                  variant="secondary"
+                  disabled={!canAssign || busy}
+                  accessibilityHint={t('roomPlan.copyAssignmentsHint')}
+                  onPress={() => void copyAssignments()}
+                />
+              </View>
+              {selecting && !canAssign ? <ThemedText type="small" themeColor="textSecondary">{t('roomPlan.assignWindow')}</ThemedText> : null}
+
+              {data.floors.filter((floor) => filter === 'all' || floor.rooms.some((r) => matchesFilter(r, filter))).map((floor) => (
                 <View key={floor.id} style={styles.floor}>
                   <View style={styles.floorHead}>
                     <ThemedText type="smallBold">{floor.name}</ThemedText>
@@ -327,7 +485,7 @@ export default function Housekeeping() {
                       setEdits((prev) => ({ ...prev, ...Object.fromEntries(floor.rooms.map((r) => [r.room_id, o])) }))
                     }
                   />
-                  <View style={styles.grid}>{floor.rooms.map(tile)}</View>
+                  <View style={styles.grid}>{floor.rooms.filter((r) => matchesFilter(r, filter)).map(tile)}</View>
                 </View>
               ))}
             </>
@@ -347,6 +505,79 @@ export default function Housekeeping() {
                   ? ` · ⏱ ${t('roomBoard.minutesShort', { defaultValue: '{{minutes}} min', minutes: cleaningMinutes(openRoom) })}`
                   : ''}
               </ThemedText>
+              <ThemedText type="smallBold">{t('roomBoard.status')}</ThemedText>
+              {openRoom.cleaning_status === 'IN_PROGRESS' || openRoom.cleaning_status === 'INSPECTION' ? (
+                <ThemedText type="small" themeColor="textSecondary">{statusLabel(openRoom)} · {t('roomPlan.flowOnly')}</ThemedText>
+              ) : (
+                <View style={styles.options}>
+                  {MANAGER_STATUSES.map((st) => {
+                    const on = openRoom.cleaning_status === st;
+                    return (
+                      <Pressable
+                        key={st}
+                        testID={`status-${st}`}
+                        disabled={!editable || busy || on}
+                        onPress={() => void setStatus(openRoom.room_id, st)}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: on, disabled: !editable || busy }}
+                        style={[styles.option, { borderColor: on ? theme.primary : theme.border, backgroundColor: on ? theme.primarySubtle : theme.backgroundElement }, (!editable || busy) && styles.disabled]}
+                      >
+                        <ThemedText type="small" style={on ? { color: theme.primary, fontWeight: '600' } : undefined}>{t(`housekeeping.status.${st}`)}</ThemedText>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+
+              <ThemedText type="smallBold">{t('roomPlan.assignedTo')}</ThemedText>
+              {!isAssignable(openRoom) ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {openRoom.assigned_to ? `${openRoom.assigned_to.name} · ` : ''}{t('roomPlan.startedCannotMove')}
+                </ThemedText>
+              ) : (
+                <View style={styles.options}>
+                  {[{ id: null as string | null, name: t('roomPlan.open') }, ...staff].map((s2) => {
+                    const on = (openRoom.assigned_to?.id ?? null) === s2.id;
+                    return (
+                      <Pressable
+                        key={s2.id ?? 'open'}
+                        testID={`assign-${s2.id ?? 'open'}`}
+                        disabled={!canAssign || busy || on}
+                        onPress={() => void assign([openRoom.number], s2.id)}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: on, disabled: !canAssign || busy }}
+                        style={[styles.option, { borderColor: on ? theme.primary : theme.border, backgroundColor: on ? theme.primarySubtle : theme.backgroundElement }, (!canAssign || busy) && styles.disabled]}
+                      >
+                        <ThemedText type="small" style={on ? { color: theme.primary, fontWeight: '600' } : undefined}>{s2.name}</ThemedText>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+              {openRoom.assigned_to && openRoom.assignee_on_shift === false ? (
+                <ThemedText type="small" style={{ color: theme.warning }}>{t('roomPlan.assigneeOffShift', { name: openRoom.assigned_to.name })}</ThemedText>
+              ) : null}
+              {staff.length === 0 && isAssignable(openRoom) ? (
+                <ThemedText type="small" themeColor="textSecondary">{t('roomPlan.nobodyOnShift')}</ThemedText>
+              ) : null}
+
+              <ThemedText type="smallBold">{t('roomPlan.time')}</ThemedText>
+              {openRoom.actual_minutes !== null && openRoom.actual_minutes !== undefined ? (
+                <ThemedText type="small">{t('roomPlan.tookOfIdeal', { actual: openRoom.actual_minutes, ideal: idealOf(openRoom) })}</ThemedText>
+              ) : null}
+              <View style={styles.minutesRow}>
+                <View style={styles.minutesInput}>
+                  <Input label={t('roomPlan.idealMinutes')} value={roomMinutes} onChangeText={setRoomMinutes} keyboardType="number-pad" />
+                </View>
+                <Button
+                  label={t('common.save')}
+                  variant="secondary"
+                  disabled={busy || validMinutes(roomMinutes) === null || validMinutes(roomMinutes) === idealOf(openRoom)}
+                  onPress={() => void saveMinutes([openRoom.number], validMinutes(roomMinutes)!)}
+                />
+              </View>
+              <ThemedText type="small" themeColor="textSecondary">{t('roomPlan.minutesHint')}</ThemedText>
+
               <ThemedText type="smallBold">{t('housekeeping.occupancyFor', { room: openRoom.number })}</ThemedText>
               {!editable ? <ThemedText type="small" themeColor="textSecondary">{t('housekeeping.readOnlyDay')}</ThemedText> : null}
               <View style={styles.options}>
@@ -378,7 +609,38 @@ export default function Housekeeping() {
             </View>
           ) : null}
         </BottomSheet>
-        {changed > 0 && editable ? (
+        {selecting ? (
+          <View style={[styles.selectBar, { backgroundColor: theme.backgroundElement, borderColor: theme.primary, paddingBottom: LAUNCHER_CLEARANCE + insets.bottom }]}>
+            <View style={styles.toolbar}>
+              <ThemedText type="smallBold">{t('roomPlan.selectedCount', { count: picked.length })}</ThemedText>
+              <Button
+                label={t('roomPlan.selectShown')}
+                variant="ghost"
+                onPress={() => setPicked(allRooms.filter((r) => matchesFilter(r, filter)).map((r) => r.number))}
+              />
+              {picked.length ? <Button label={t('roomPlan.clear')} variant="ghost" onPress={() => setPicked([])} /> : null}
+            </View>
+            <SelectSheet
+              label={t('roomPlan.assignTo')}
+              placeholder={staff.length ? t('roomPlan.pickCleaner') : t('roomPlan.nobodyOnShift')}
+              value={null}
+              disabled={!picked.length || busy || !canAssign}
+              options={[...staff.map((s2) => ({ value: s2.id, label: s2.name })), { value: '__open', label: t('roomPlan.makeOpen') }]}
+              onChange={(v) => void assign(picked, v === '__open' ? null : v)}
+            />
+            <View style={styles.minutesRow}>
+              <View style={styles.minutesInput}>
+                <Input label={t('roomPlan.idealMinutes')} value={bulkMinutes} onChangeText={setBulkMinutes} keyboardType="number-pad" />
+              </View>
+              <Button
+                label={t('roomPlan.setMinutes')}
+                disabled={!picked.length || busy || validMinutes(bulkMinutes) === null}
+                onPress={() => void saveMinutes(picked, validMinutes(bulkMinutes)!)}
+              />
+            </View>
+          </View>
+        ) : null}
+        {changed > 0 && editable && !selecting ? (
           <View style={[styles.footer, { paddingBottom: LAUNCHER_CLEARANCE + insets.bottom }]}>
             <Button label={t('housekeeping.discard')} variant="ghost" onPress={() => setEdits({})} />
             <Button
@@ -412,9 +674,19 @@ const styles = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one, borderWidth: 1, borderRadius: Radius.full, paddingHorizontal: Spacing.three, paddingVertical: Spacing.one },
   // Same geometry as the worker/checker tiles: a wrapping grid, >= 44pt.
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  tile: { width: 96, minHeight: 80, borderWidth: 2, borderRadius: Radius.md, padding: Spacing.two, gap: 2 },
+  tile: { width: 112, minHeight: 96, borderWidth: 2, borderRadius: Radius.md, padding: Spacing.two, gap: 2 },
   tileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   tileNumber: { fontSize: 18 },
+  tilePicked: { borderWidth: 3 },
+  loadRow: { gap: 4 },
+  loadHead: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.two },
+  loadName: { flexShrink: 1, fontWeight: '600' },
+  bar: { height: 8, borderRadius: 4, overflow: 'hidden' },
+  barFill: { height: '100%', borderRadius: 4 },
+  toolbar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two },
+  minutesRow: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two },
+  minutesInput: { width: 140 },
+  selectBar: { gap: Spacing.two, padding: Spacing.three, borderTopWidth: 2 },
   changedDot: { width: 8, height: 8, borderRadius: 4 },
   sheet: { gap: Spacing.three },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },

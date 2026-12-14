@@ -1552,6 +1552,7 @@
     "tookOfIdeal": "استغرقت {{actual}} د مقابل {{ideal}} د مثالية",
     "unassignedCount": "الغرف التي أصبحت متاحة للجميع: {{count}}.",
     "unassignedLeft": "لم تُنظف بعد وغير مسندة: {{count}}",
-    "waitingTitle": "بانتظار الفحص في {{hotel}}"
+    "waitingTitle": "بانتظار الفحص في {{hotel}}",
+    "earnedLine": "المكتسب {{time}} · الغرف: {{count}}"
   }
 }

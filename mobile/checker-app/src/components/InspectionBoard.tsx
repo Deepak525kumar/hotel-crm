@@ -11,6 +11,7 @@ import { SectionHeader } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { cleaningMinutes, isBoardCheckable, orderInspectionBoard } from '@/lib/board-inspection';
+import { idealOf } from '@/lib/room-plan';
 import { calendarTimeOf } from '@/lib/calendar-dates';
 import type { Board, BoardRoom } from '@/types/api';
 
@@ -82,7 +83,10 @@ export function InspectionBoard({ board, onRefresh }: { board: Board; onRefresh:
         {time ? (
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
             {time}
-            {cleaningMinutes(r) !== null ? ` · ⏱ ${t('roomBoard.minutesShort', { defaultValue: '{{minutes}} min', minutes: cleaningMinutes(r) })}` : ''}
+            {/* Time taken against the manager's ideal (owner, 2026-12-15). */}
+            {(r.actual_minutes ?? cleaningMinutes(r)) !== null
+              ? ` · ⏱ ${t('roomPlan.actualOfIdeal', { actual: r.actual_minutes ?? cleaningMinutes(r), ideal: idealOf(r) })}`
+              : ''}
           </ThemedText>
         ) : null}
       </Pressable>

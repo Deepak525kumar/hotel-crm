@@ -171,6 +171,12 @@ export interface Attendance {
   expected_end?: string | null;
   minutes_late?: number | null;
   minutes_worked?: number | null;
+  /** Earned time (owner, 2026-12-15): ideal minutes of rooms finished, plus a
+   * 30-min break once over 4 h. Shown beside clock time, never instead. */
+  earned_minutes?: number;
+  earned_room_minutes?: number;
+  earned_break_minutes?: number;
+  rooms_finished?: number;
   is_verified?: boolean;
 }
 
@@ -671,6 +677,14 @@ export interface BoardRoom {
   note: string | null;
   /** The worker's own open rework task for this room; absent on older servers. */
   rework_assignment_id?: string | null;
+  /** Room assignment and timing (owner, 2026-12-15). Optional for older APIs. */
+  assigned_to?: { id: string; name: string } | null;
+  /** False when the assignee has no live shift: the room is open to anyone. */
+  assignee_on_shift?: boolean;
+  assigned_to_me?: boolean;
+  ideal_minutes?: number;
+  actual_minutes?: number | null;
+  carried_over_from?: string | null;
 }
 
 export interface BoardFloor {

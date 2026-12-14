@@ -71,6 +71,12 @@ export interface AttendanceRecord {
   expected_end: string | null;
   minutes_late: number | null;
   minutes_worked: number | null;
+  /** Earned time (owner, 2026-12-15): ideal minutes of rooms finished, plus a
+   * 30-min break once over 4 h. Shown beside clock time, never instead. */
+  earned_minutes?: number;
+  earned_room_minutes?: number;
+  earned_break_minutes?: number;
+  rooms_finished?: number;
   notes: string | null;
   is_verified: boolean;
   verified_by_id: string | null;
@@ -784,6 +790,14 @@ export interface BoardRoom {
   note: string | null;
   /** Cleaned on this earlier day (YYYY-MM-DD) and still not inspected; see the backend's INSPECTION_CARRY_DAYS. */
   carried_over_from?: string | null;
+  /** Room assignment and timing (owner, 2026-12-15). Optional for older APIs. */
+  assigned_to?: { id: string; name: string } | null;
+  /** False when the assignee has no live shift: the room is open to anyone. */
+  assignee_on_shift?: boolean;
+  assigned_to_me?: boolean;
+  ideal_minutes?: number;
+  actual_minutes?: number | null;
+  rework_assignment_id?: string | null;
 }
 
 export interface BoardFloor {

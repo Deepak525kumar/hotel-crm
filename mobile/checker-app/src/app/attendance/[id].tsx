@@ -14,6 +14,7 @@ import { api } from '@/lib/api';
 import type { AttendanceRecord } from '@/types/api';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from 'react-i18next';
+import { formatMinutes } from '@/lib/room-plan';
 import { Badge, Button } from '@/components/ui';
 import { attendanceStatusTone } from '@/lib/attendance-status-tone';
 
@@ -177,11 +178,17 @@ export default function AttendanceDetailScreen() {
           {record.minutes_worked !== null && (
             <InfoRow label={t("attendance.minutesWorked")} value={`${record.minutes_worked}m`} />
           )}
+          {record.earned_minutes !== undefined && (record.rooms_finished ?? 0) > 0 && (
+            <InfoRow
+              label={t('roomPlan.earned')}
+              value={`${formatMinutes(record.earned_minutes)} · ${t('roomPlan.roomsCount', { count: record.rooms_finished })}${record.earned_break_minutes ? ` · ${t('roomPlan.includesBreak', { minutes: record.earned_break_minutes })}` : ''}`}
+            />
+          )}
         </View>
 
         {record.is_verified ? (
           <View style={styles.verifiedBanner}>
-            <Text style={styles.verifiedText}>✓ Attendance Verified</Text>
+            <Text style={styles.verifiedText}>{t('attendance.verifiedMark')}</Text>
           </View>
         ) : (
           <View style={styles.card}>

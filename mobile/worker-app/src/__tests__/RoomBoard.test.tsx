@@ -71,3 +71,33 @@ describe('RoomBoard', () => {
 afterAll(async () => {
   await changeLanguage('en');
 });
+
+// Room assignment and ideal time (owner, 2026-12-15). Fictional names.
+describe('RoomBoard: assigned rooms and ideal time', () => {
+  const assigned: Board = {
+    ...board,
+    floors: [{
+      id: 'f1', name: '1. OG', counts,
+      rooms: [
+        room('201', { cleaning_status: 'UNCLEAN', assigned_to: { id: 'me', name: 'Ada' }, assigned_to_me: true, assignee_on_shift: true, ideal_minutes: 45 }),
+        room('202', { cleaning_status: 'UNCLEAN', assigned_to: { id: 'b', name: 'Ben Beispiel' }, assignee_on_shift: true }),
+        room('203', { cleaning_status: 'INSPECTION', mine: true, cleaned_by: { id: 'me', name: 'Ada' }, actual_minutes: 38, ideal_minutes: 30 }),
+      ],
+    }],
+  };
+
+  it('my given room shows Mine and its ideal time; a colleague\'s is locked with their name', async () => {
+    await changeLanguage('en');
+    const { getByTestId, getByText } = await render(<RoomBoard board={assigned} onRefresh={async () => undefined} />);
+    expect(getByText('Mine')).toBeTruthy();
+    expect(getByTestId('time-201')).toHaveTextContent('⏱ 45 min');
+    expect(getByText('For Ben Beispiel')).toBeTruthy();
+    expect(getByText('GIVEN TO COLLEAGUES')).toBeTruthy();
+  });
+
+  it('a finished room shows actual against ideal, amber when over', async () => {
+    await changeLanguage('en');
+    const { getByTestId } = await render(<RoomBoard board={assigned} onRefresh={async () => undefined} />);
+    expect(getByTestId('time-203')).toHaveTextContent(/38 \/ 30 min/);
+  });
+});

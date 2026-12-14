@@ -1551,6 +1551,7 @@
     "tookOfIdeal": "{{actual}} хв при нормі {{ideal}} хв",
     "unassignedCount": "Номерів відкрито для всіх: {{count}}.",
     "unassignedLeft": "Ще прибрати й не призначено: {{count}}",
-    "waitingTitle": "Чекають перевірки в {{hotel}}"
+    "waitingTitle": "Чекають перевірки в {{hotel}}",
+    "earnedLine": "Зароблено {{time}} · номерів: {{count}}"
   }
 }
