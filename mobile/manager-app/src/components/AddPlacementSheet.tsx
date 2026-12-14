@@ -12,13 +12,14 @@ import {
   ThemedText,
   api,
 } from '@hotel-crm/mobile-shared';
+import { listShiftStaff } from '@/lib/shift-staff';
 
 import { MAX_OCCURRENCES } from '@/lib/recurring';
 
 /**
  * Place a worker on a day, optionally repeating weekly.
  *
- * The worker list is `role=worker`, scoped server-side — a manager receives
+ * The list is workers and checkers (listShiftStaff), scoped server-side — a manager receives
  * their hotel's workers and nobody else's, so this cannot offer someone they
  * may not place.
  */
@@ -50,9 +51,7 @@ export function AddPlacementSheet({
     if (visible && initialHotelId) setHotelId(initialHotelId);
   }, [visible, initialHotelId]);
 
-  const workers = useSWR(visible ? ['users', 'worker'] : null, () =>
-    api.users.list({ role: 'worker', limit: 100 })
-  );
+  const workers = useSWR(visible ? ['users', 'shift-staff'] : null, listShiftStaff);
   const hotels = useSWR(visible ? 'crm/hotels' : null, () => api.crm.hotels());
 
   const parsedWeeks = Number(weeks.trim());

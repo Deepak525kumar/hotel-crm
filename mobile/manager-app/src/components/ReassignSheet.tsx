@@ -9,8 +9,8 @@ import {
   SelectSheet,
   Spacing,
   ThemedText,
-  api,
 } from '@hotel-crm/mobile-shared';
+import { listShiftStaff } from '@/lib/shift-staff';
 
 /**
  * Move an assignment to a different worker.
@@ -37,9 +37,7 @@ export function ReassignSheet({
   const { t } = useTranslation();
   const [workerId, setWorkerId] = useState<string | null>(null);
 
-  const workers = useSWR(visible ? ['users', 'worker'] : null, () =>
-    api.users.list({ role: 'worker', limit: 100 })
-  );
+  const workers = useSWR(visible ? ['users', 'shift-staff'] : null, listShiftStaff);
 
   return (
     <BottomSheet

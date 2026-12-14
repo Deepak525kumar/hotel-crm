@@ -10,9 +10,9 @@ import {
   SelectSheet,
   Spacing,
   ThemedText,
-  api,
   type CalendarAbsenceKind,
 } from '@hotel-crm/mobile-shared';
+import { listShiftStaff } from '@/lib/shift-staff';
 
 /**
  * Mark a worker sick or on vacation for a day.
@@ -43,9 +43,7 @@ export function MarkAbsenceSheet({
   const [kind, setKind] = useState<CalendarAbsenceKind>('SICK');
   const [reason, setReason] = useState('');
 
-  const workers = useSWR(visible ? ['users', 'worker'] : null, () =>
-    api.users.list({ role: 'worker', limit: 100 })
-  );
+  const workers = useSWR(visible ? ['users', 'shift-staff'] : null, listShiftStaff);
 
   const reasonRequired = kind === 'VACATION';
   const ready = workerId !== null && (!reasonRequired || reason.trim().length > 0);
