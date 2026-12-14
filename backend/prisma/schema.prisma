@@ -605,29 +605,33 @@ model RegionalManagerAssignmentHistory {
 }
 
 model Hotel {
-  id             String    @id @default(cuid())
-  name           String
-  city           String
-  country        String    @default("Germany")
-  address        String
-  timezone       String    @default("Europe/Berlin")
-  contact_email  String?
-  contact_phone  String?
-  is_active      Boolean   @default(true)
+  id                   String    @id @default(cuid())
+  name                 String
+  city                 String
+  country              String    @default("Germany")
+  address              String
+  timezone             String    @default("Europe/Berlin")
+  // Ideal cleaning minutes for a board room that has none of its own
+  // (owner, 2026-12-15). Frozen onto RoomDay at Finish; see
+  // RoomDay.ideal_minutes_snapshot.
+  default_room_minutes Int       @default(30)
+  contact_email        String?
+  contact_phone        String?
+  is_active            Boolean   @default(true)
   // GD-05: per-hotel "pause new jobs" toggle (REQ-CRM-008). Enforced at
   // work-request creation, not a role/scope gate — checked in addition to
   // is_active/deleted_at, not instead of them.
-  accepting_jobs Boolean   @default(true)
+  accepting_jobs       Boolean   @default(true)
   // GD-14/OD-GEO-001 (SPEC-GEO-001): the hotel-coordinate source of truth,
   // kept as columns on Hotel (state-hotel, backend-crm-owned), not a
   // separate backend-geo-owned domain. Nullable: most hotels have none set
   // yet; backend-geo's distance-check fails closed (OD-GEO-003) when either
   // is null. Admin-only manual entry (OD-GEO-004) — no geocoding service.
-  latitude       Float?
-  longitude      Float?
-  deleted_at     DateTime?
-  created_at     DateTime  @default(now())
-  updated_at     DateTime  @updatedAt
+  latitude             Float?
+  longitude            Float?
+  deleted_at           DateTime?
+  created_at           DateTime  @default(now())
+  updated_at           DateTime  @updatedAt
 
   // ADR-023: nullable until assigned ("after a hotel is created, it is assigned" — CRR §11).
   // ADR-025: nullable — dedicated Hotel Manager assigned after hotel creation (CRR §11).
@@ -2314,24 +2318,27 @@ model HotelFloor {
 }
 
 model HotelRoom {
-  id         String     @id @default(cuid())
-  hotel_id   String
-  hotel      Hotel      @relation(fields: [hotel_id], references: [id], onDelete: Cascade)
-  floor_id   String
-  floor      HotelFloor @relation(fields: [floor_id], references: [id], onDelete: Cascade)
+  id            String     @id @default(cuid())
+  hotel_id      String
+  hotel         Hotel      @relation(fields: [hotel_id], references: [id], onDelete: Cascade)
+  floor_id      String
+  floor         HotelFloor @relation(fields: [floor_id], references: [id], onDelete: Cascade)
   // As displayed ("412a", "Lobby").
-  number     String
+  number        String
   // RoomLog's exact normalisation (rooms/types.ts roomKey: trim + upper-case),
   // so a board room and a typed log of the same room are the same key.
-  room_key   String
-  kind       RoomKind   @default(ROOM)
+  room_key      String
+  kind          RoomKind   @default(ROOM)
   // Deactivated, never deleted: past RoomDay rows and their logs keep
   // pointing at it.
-  active     Boolean    @default(true)
-  sort_order Int        @default(0)
-  days       RoomDay[]
-  created_at DateTime   @default(now())
-  updated_at DateTime   @updatedAt
+  active        Boolean    @default(true)
+  sort_order    Int        @default(0)
+  // Ideal cleaning minutes set by the manager (owner, 2026-12-15); null
+  // = the hotel's default_room_minutes.
+  ideal_minutes Int?
+  days          RoomDay[]
+  created_at    DateTime   @default(now())
+  updated_at    DateTime   @updatedAt
 
   @@unique([hotel_id, room_key])
   @@index([floor_id])
@@ -2340,38 +2347,54 @@ model HotelRoom {
 /// One room on one Berlin calendar day. Created lazily (board opened,
 /// occupancy saved, room started), so an untouched room has no row.
 model RoomDay {
-  id                   String             @id @default(cuid())
-  room_id              String
-  room                 HotelRoom          @relation(fields: [room_id], references: [id], onDelete: Cascade)
+  id                     String             @id @default(cuid())
+  room_id                String
+  room                   HotelRoom          @relation(fields: [room_id], references: [id], onDelete: Cascade)
   // Denormalised so the board for a hotel and day is one indexed read.
-  hotel_id             String
-  hotel                Hotel              @relation(fields: [hotel_id], references: [id], onDelete: Cascade)
-  day                  DateTime           @db.Date
-  occupancy            RoomOccupancy      @default(VACANT)
-  cleaning_status      RoomCleaningStatus @default(CLEAN)
+  hotel_id               String
+  hotel                  Hotel              @relation(fields: [hotel_id], references: [id], onDelete: Cascade)
+  day                    DateTime           @db.Date
+  occupancy              RoomOccupancy      @default(VACANT)
+  cleaning_status        RoomCleaningStatus @default(CLEAN)
   // Set by Start: the cleaner claims the room (owner decision: cleaners pick,
   // there is no manager assignment).
-  cleaned_by_id        String?
-  cleaned_by           User?              @relation("room_day_cleaner", fields: [cleaned_by_id], references: [id], onDelete: SetNull)
-  cleaning_started_at  DateTime?
-  cleaning_finished_at DateTime?
+  cleaned_by_id          String?
+  cleaned_by             User?              @relation("room_day_cleaner", fields: [cleaned_by_id], references: [id], onDelete: SetNull)
+  cleaning_started_at    DateTime?
+  cleaning_finished_at   DateTime?
   // The RoomLog Finish wrote through RoomService.logRoom -- the record every
   // count, report and the checker queue already read.
-  room_log_id          String?            @unique
-  room_log             RoomLog?           @relation(fields: [room_log_id], references: [id], onDelete: SetNull)
+  room_log_id            String?            @unique
+  room_log               RoomLog?           @relation(fields: [room_log_id], references: [id], onDelete: SetNull)
   // Who/when, kept as plain ids like the audit log: they must survive the
   // user being removed.
-  occupancy_set_by_id  String?
-  occupancy_set_at     DateTime?
-  status_changed_by_id String?
-  status_changed_at    DateTime?
-  note                 String?
-  events               RoomStatusEvent[]
-  created_at           DateTime           @default(now())
-  updated_at           DateTime           @updatedAt
+  occupancy_set_by_id    String?
+  occupancy_set_at       DateTime?
+  status_changed_by_id   String?
+  status_changed_at      DateTime?
+  note                   String?
+  // The manager reserved this room for one cleaner for this day (owner,
+  // 2026-12-15). Only they may Start it; null = any cleaner on shift.
+  // Binds only while they hold a live shift here that day (housekeeping
+  // reservationBlock), so a cancelled or checked-out assignee never locks
+  // a room. A plain id like the audit fields: a foreign key on this existing
+  // table is refused by migration-reversibility.test.ts.
+  assigned_to_id         String?
+  assigned_by_id         String?
+  assigned_at            DateTime?
+  // Written once, at the first Finish, and never rewritten: the room's
+  // ideal minutes (else the hotel default) as they were then. Earned time
+  // sums this, so a later edit or a rework re-clean never changes it.
+  ideal_minutes_snapshot Int?
+  // Whole minutes Start -> Finish, server clock, at least 1.
+  actual_minutes         Int?
+  events                 RoomStatusEvent[]
+  created_at             DateTime           @default(now())
+  updated_at             DateTime           @updatedAt
 
   @@unique([room_id, day])
   @@index([hotel_id, day])
+  @@index([assigned_to_id, day])
   @@index([cleaned_by_id, day])
 }
 

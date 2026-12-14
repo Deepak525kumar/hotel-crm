@@ -70,6 +70,12 @@ const FLOW_ONLY = new Set<RoomCleaningStatus>([RoomCleaningStatus.IN_PROGRESS, R
 const OCCUPANCY_PAST_DAYS = 7;
 const OCCUPANCY_FUTURE_DAYS = 60;
 const BOARD_PAST_DAYS = 400;
+/** Used when a hotel row cannot be read; the column default is the same. */
+export const DEFAULT_ROOM_MINUTES = 30;
+export const MIN_ROOM_MINUTES = 1;
+export const MAX_ROOM_MINUTES = 600;
+/** Rooms can be assigned up to this many days ahead (and today). */
+const ASSIGN_FUTURE_DAYS = 14;
 
 // Bulk writes run as a handful of set-based statements, but a 2000-room hotel
 // still needs headroom over Prisma's 5 s interactive-transaction default.
@@ -89,6 +95,15 @@ function daysFromToday(day: Date): number {
 
 function fullName(u: { first_name: string | null; last_name: string | null } | null | undefined): string {
   return u ? [u.first_name, u.last_name].filter(Boolean).join(' ').trim() : '';
+}
+
+/** Why a room cannot be (re)assigned now, or null. */
+function notAssignable(row: { cleaning_status: RoomCleaningStatus; cleaned_by_id: string | null; room_log_id: string | null; cleaned_by?: { first_name: string | null; last_name: string | null } | null }): string | null {
+  const who = fullName(row.cleaned_by);
+  if (row.cleaning_status === RoomCleaningStatus.IN_PROGRESS) return who ? `${who} is cleaning it` : 'it is being cleaned';
+  if (row.cleaning_status === RoomCleaningStatus.INSPECTION) return 'it is waiting for inspection';
+  if (row.room_log_id || row.cleaned_by_id) return who ? `${who} already cleaned it` : 'it was already cleaned';
+  return null;
 }
 
 function isUniqueViolation(error: unknown): boolean {
@@ -159,17 +174,21 @@ export class HousekeepingService extends BaseService {
 
   async getSetup(actor: Actor, hotelId: string) {
     await this.assertManagerOf(actor, hotelId);
-    const floors = await this.prisma.hotelFloor.findMany({
-      where: { hotel_id: hotelId },
-      orderBy: [{ sort_order: 'asc' }, { name: 'asc' }],
-      include: { rooms: { orderBy: [{ sort_order: 'asc' }, { number: 'asc' }] } },
-    });
+    const [floors, hotel] = await Promise.all([
+      this.prisma.hotelFloor.findMany({
+        where: { hotel_id: hotelId },
+        orderBy: [{ sort_order: 'asc' }, { name: 'asc' }],
+        include: { rooms: { orderBy: [{ sort_order: 'asc' }, { number: 'asc' }] } },
+      }),
+      this.prisma.hotel.findUnique({ where: { id: hotelId }, select: { default_room_minutes: true } }),
+    ]);
     return {
       hotel_id: hotelId,
+      default_room_minutes: hotel?.default_room_minutes ?? DEFAULT_ROOM_MINUTES,
       floors: floors.map((f) => ({
         id: f.id,
         name: f.name,
-        rooms: f.rooms.map((r) => ({ id: r.id, number: r.number, kind: r.kind, active: r.active })),
+        rooms: f.rooms.map((r) => ({ id: r.id, number: r.number, kind: r.kind, active: r.active, ideal_minutes: r.ideal_minutes })),
       })),
     };
   }
@@ -264,7 +283,7 @@ export class HousekeepingService extends BaseService {
   async updateHotelRoom(
     actor: Actor,
     roomId: string,
-    patch: { number?: string; floor?: string; kind?: RoomKind; active?: boolean },
+    patch: { number?: string; floor?: string; kind?: RoomKind; active?: boolean; ideal_minutes?: number | null },
     ip?: string
   ) {
     const room = await this.prisma.hotelRoom.findUnique({ where: { id: roomId } });
@@ -277,6 +296,7 @@ export class HousekeepingService extends BaseService {
     }
     if (patch.kind !== undefined) data.kind = patch.kind;
     if (patch.active !== undefined) data.active = patch.active;
+    if (patch.ideal_minutes !== undefined) data.ideal_minutes = patch.ideal_minutes;
     try {
       if (patch.floor !== undefined) {
         // Upserted by name within THIS room's hotel, so a room can never be
@@ -291,7 +311,7 @@ export class HousekeepingService extends BaseService {
       const updated = await this.prisma.hotelRoom.update({ where: { id: roomId }, data });
       await this.logAudit(actor.userId, actor.role, 'MODIFY', 'HOTEL_ROOM', roomId, { action: 'update_room' }, ip,
         { number: room.number, active: room.active }, { number: updated.number, active: updated.active });
-      return { id: updated.id, number: updated.number, kind: updated.kind, active: updated.active, floor_id: updated.floor_id };
+      return { id: updated.id, number: updated.number, kind: updated.kind, active: updated.active, floor_id: updated.floor_id, ideal_minutes: updated.ideal_minutes };
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ConflictError(patch.number !== undefined ? 'Another room at this hotel already has that number' : 'Please try again');
@@ -427,6 +447,17 @@ export class HousekeepingService extends BaseService {
     ]);
     const typedByKey = new Map(typedLogs.map((l) => [l.room_key, l]));
 
+    const assigneeIds = [...new Set(floors.flatMap((f) => f.rooms.map((r) => r.days[0]?.assigned_to_id).filter((x): x is string => !!x)))];
+    const [liveAssignees, hotelMinutes, assigneeRows] = await Promise.all([
+      this.liveShiftHolders(hotelId, day, assigneeIds),
+      this.prisma.hotel.findUnique({ where: { id: hotelId }, select: { default_room_minutes: true } }),
+      assigneeIds.length
+        ? this.prisma.user.findMany({ where: { id: { in: assigneeIds } }, select: { id: true, first_name: true, last_name: true } })
+        : Promise.resolve([]),
+    ]);
+    const assigneeName = new Map(assigneeRows.map((u) => [u.id, fullName(u)]));
+    const defaultMinutes = hotelMinutes?.default_room_minutes ?? DEFAULT_ROOM_MINUTES;
+
     // The caller's own open rework, by the room log the check was made on.
     // Only the caller's: a worker must not open someone else's rework, and a
     // manager's board does not need it. One query for the whole board.
@@ -498,6 +529,11 @@ export class HousekeepingService extends BaseService {
           from_typed_log: false,
           rework_assignment_id: null,
           carried_over_from: isoDay(d.day),
+          assigned_to: null,
+          assignee_on_shift: false,
+          assigned_to_me: false,
+          ideal_minutes: d.ideal_minutes_snapshot ?? DEFAULT_ROOM_MINUTES,
+          actual_minutes: d.actual_minutes,
         });
         carried.set(d.room.floor_id, list);
       }
@@ -534,6 +570,11 @@ export class HousekeepingService extends BaseService {
               note: d?.note ?? null,
               from_typed_log: viaTyped,
               rework_assignment_id: reworkByLog.get((viaTyped ? typed!.id : d?.room_log_id) ?? '') ?? null,
+              assigned_to: d?.assigned_to_id ? { id: d.assigned_to_id, name: assigneeName.get(d.assigned_to_id) ?? '' } : null,
+              assignee_on_shift: !!d?.assigned_to_id && liveAssignees.has(d.assigned_to_id),
+              assigned_to_me: d?.assigned_to_id === actor.userId,
+              ideal_minutes: d?.ideal_minutes_snapshot ?? r.ideal_minutes ?? defaultMinutes,
+              actual_minutes: d?.actual_minutes ?? null,
             };
           });
           const earlier = carried.get(f.id) ?? [];
@@ -704,10 +745,24 @@ export class HousekeepingService extends BaseService {
       throw new ConflictError(name ? `Room ${room.number} was already logged today by ${name}` : `Room ${room.number} was already logged today`);
     }
 
+    // Reserved for someone else (owner, 2026-12-15): refused while the
+    // assignee is on a live shift here that day. A reservation whose holder's
+    // shift was cancelled, reassigned, a no-show or checked out no longer
+    // binds -- otherwise the room could never be cleaned (no release hook in
+    // the dozen places a shift changes status could keep up). The claim
+    // below only accepts the assignee it was checked against, so a manager
+    // re-assigning in between makes this Start miss rather than win.
+    const reservation = await this.reservationBlock(row0, actor, room.hotel_id, day);
+    if (reservation.blockedBy) {
+      throw new ConflictError(`Room ${room.number} is assigned to ${reservation.blockedBy}`);
+    }
+    const assigneeOk: Prisma.RoomDayWhereInput[] = [{ assigned_to_id: null }, { assigned_to_id: actor.userId }];
+    if (reservation.stale) assigneeOk.push({ assigned_to_id: reservation.stale });
+
     const now = new Date();
     const claimedId = await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.roomDay.updateMany({
-        where: { room_id: room.id, day, cleaning_status: RoomCleaningStatus.UNCLEAN, cleaned_by_id: null },
+        where: { room_id: room.id, day, cleaning_status: RoomCleaningStatus.UNCLEAN, cleaned_by_id: null, OR: assigneeOk },
         data: {
           cleaning_status: RoomCleaningStatus.IN_PROGRESS,
           cleaned_by_id: actor.userId,
@@ -735,6 +790,9 @@ export class HousekeepingService extends BaseService {
         const name = fullName(row.cleaned_by);
         throw new ConflictError(name ? `Room ${room.number} is already being cleaned by ${name}` : `Room ${room.number} is already being cleaned`);
       }
+      // Assigned to someone else between the check above and the claim.
+      const again = await this.reservationBlock(row, actor, room.hotel_id, day);
+      if (again.blockedBy) throw new ConflictError(`Room ${room.number} is assigned to ${again.blockedBy}`);
       throw new ConflictError(`Room ${room.number} does not need cleaning right now`);
     }
     await this.logAudit(actor.userId, actor.role, 'MODIFY', 'ROOM_DAY', claimedId, { action: 'start_room', room: room.number, day: isoDay(day), source }, ip);
@@ -817,12 +875,32 @@ export class HousekeepingService extends BaseService {
     }
 
     const now = new Date();
+    // Ideal vs actual (owner, 2026-12-15). The ideal minutes are frozen at
+    // the FIRST finish only: a rework re-clean keeps the snapshot it already
+    // has, so it earns nothing extra and a later edit changes no past shift.
+    // Actual is server time Start -> Finish, at least one minute.
+    const actualMinutes = claim.cleaning_started_at
+      ? Math.max(1, Math.round((now.getTime() - claim.cleaning_started_at.getTime()) / 60_000))
+      : null;
+    let snapshot: number | undefined;
+    if (claim.ideal_minutes_snapshot === null) {
+      const hotel = await this.prisma.hotel.findUnique({ where: { id: room.hotel_id }, select: { default_room_minutes: true } });
+      snapshot = room.ideal_minutes ?? hotel?.default_room_minutes ?? DEFAULT_ROOM_MINUTES;
+    }
     const moved = await this.prisma.$transaction(async (tx) => {
       const r = await tx.roomDay.updateMany({
-        where: { id: claim.id, cleaning_status: RoomCleaningStatus.IN_PROGRESS, cleaned_by_id: actor.userId },
+        where: {
+          id: claim.id,
+          cleaning_status: RoomCleaningStatus.IN_PROGRESS,
+          cleaned_by_id: actor.userId,
+          // Written only while still empty, even if two finishes race.
+          ...(snapshot !== undefined ? { ideal_minutes_snapshot: null } : {}),
+        },
         data: {
           cleaning_status: RoomCleaningStatus.INSPECTION,
           cleaning_finished_at: now,
+          actual_minutes: actualMinutes,
+          ...(snapshot !== undefined ? { ideal_minutes_snapshot: snapshot } : {}),
           room_log_id: logId,
           status_changed_by_id: actor.userId,
           status_changed_at: now,
@@ -840,6 +918,228 @@ export class HousekeepingService extends BaseService {
     }
     await this.logAudit(actor.userId, actor.role, 'MODIFY', 'ROOM_DAY', claim.id, { action: 'finish_room', room: room.number, room_log_id: logId, source }, ip);
     return { room_day_id: claim.id, cleaning_status: RoomCleaningStatus.INSPECTION, room_log_id: logId };
+  }
+
+  // ----------------------------------------------------------- assignment --
+
+  /**
+   * Is someone else's reservation stopping this actor from starting the room?
+   * blockedBy = the assignee's name while they hold a live shift at this
+   * hotel on this day; stale = an assignee who no longer does (their
+   * reservation is void and the claim may take it over).
+   */
+  private async reservationBlock(
+    row: { assigned_to_id: string | null } | null,
+    actor: Actor,
+    hotelId: string,
+    day: Date
+  ): Promise<{ blockedBy: string | null; stale: string | null }> {
+    const holder = row?.assigned_to_id;
+    if (!holder || holder === actor.userId) return { blockedBy: null, stale: null };
+    const live = await this.liveShiftHolders(hotelId, day, [holder]);
+    if (!live.has(holder)) return { blockedBy: null, stale: holder };
+    const u = await this.prisma.user.findUnique({ where: { id: holder }, select: { first_name: true, last_name: true } });
+    return { blockedBy: fullName(u) || 'another cleaner', stale: null };
+  }
+
+  /** Of these users, who holds a live (confirmed or started) normal shift at this hotel on this day. */
+  private async liveShiftHolders(hotelId: string, day: Date, userIds: string[]): Promise<Set<string>> {
+    if (userIds.length === 0) return new Set();
+    const rows = await this.prisma.workerAssignment.findMany({
+      where: {
+        worker_id: { in: userIds },
+        hotel_id: hotelId,
+        day,
+        status: { in: [AssignmentStatus.CONFIRMED, AssignmentStatus.IN_PROGRESS] },
+        rework_of_assignment_id: null,
+      },
+      select: { worker_id: true },
+    });
+    return new Set(rows.map((r) => r.worker_id));
+  }
+
+  private assignDay(dayIso?: string): Date {
+    const day = toDayDate(dayIso);
+    const offset = daysFromToday(day);
+    if (offset < 0 || offset > ASSIGN_FUTURE_DAYS) {
+      throw new ValidationError(`Rooms can be assigned for today up to ${ASSIGN_FUTURE_DAYS} days ahead`);
+    }
+    return day;
+  }
+
+  /**
+   * Assign, unassign or move rooms for one day (owner, 2026-12-15).
+   *
+   * - assign / move: to `worker_id`, who must be a cleaner (WORKER role --
+   *   only workers can Start a room) with a live shift at this hotel that day.
+   * - unassign: back to open, any cleaner on shift may take it.
+   * - A room already started, waiting for inspection or done today is NOT
+   *   changed and comes back in `skipped` with the reason. Each change is a
+   *   compare-and-swap on "nobody has started it", so a worker pressing
+   *   Start at the same moment either wins (the room is skipped here) or
+   *   loses (and is told it is assigned) -- never both.
+   * - A room with no row for the day gets one, marked to be cleaned:
+   *   assigning a room says it needs doing.
+   */
+  async assignRooms(
+    actor: Actor,
+    input: { hotel_id: string; day?: string; rooms: string[]; worker_id?: string | null; action?: 'assign' | 'unassign' },
+    source: RoomStatusSource = RoomStatusSource.APP,
+    ip?: string
+  ) {
+    await this.assertManagerOf(actor, input.hotel_id);
+    const day = this.assignDay(input.day);
+    const action = input.action ?? (input.worker_id ? 'assign' : 'unassign');
+    let worker: { id: string; name: string } | null = null;
+    if (action === 'assign') {
+      if (!input.worker_id) throw new ValidationError('Say who the rooms are for');
+      const u = await this.prisma.user.findUnique({ where: { id: input.worker_id }, select: { id: true, role: true, first_name: true, last_name: true } });
+      if (!u || u.role !== 'WORKER') throw new ValidationError('Rooms can only be assigned to a cleaner');
+      worker = { id: u.id, name: fullName(u) };
+      if (!(await this.liveShiftHolders(input.hotel_id, day, [u.id])).has(u.id)) {
+        throw new ValidationError(`${worker.name} has no shift at this hotel on ${isoDay(day)}. Put them on the calendar first.`);
+      }
+    }
+    const keys = [...new Set(input.rooms.map((r) => roomKey(r)).filter(Boolean))];
+    if (keys.length === 0) throw new ValidationError('Name at least one room');
+    const rooms = await this.prisma.hotelRoom.findMany({
+      where: { hotel_id: input.hotel_id, active: true, room_key: { in: keys } },
+      select: { id: true, number: true, room_key: true },
+    });
+    const found = new Set(rooms.map((r) => r.room_key));
+    const unknown = input.rooms.filter((r) => !found.has(roomKey(r)));
+    const now = new Date();
+    const target = worker?.id ?? null;
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      // Lazily create the day's rows (to be cleaned). skipDuplicates: a row
+      // made concurrently by an occupancy save or a Start just stands.
+      if (action === 'assign') {
+        await tx.roomDay.createMany({
+          data: rooms.map((r) => ({ room_id: r.id, hotel_id: input.hotel_id, day, cleaning_status: RoomCleaningStatus.UNCLEAN, occupancy: RoomOccupancy.VACANT, status_changed_at: now })),
+          skipDuplicates: true,
+        });
+      }
+      const rows = await tx.roomDay.findMany({
+        where: { day, room_id: { in: rooms.map((r) => r.id) } },
+        include: { cleaned_by: { select: { first_name: true, last_name: true } } },
+      });
+      const byRoom = new Map(rows.map((r) => [r.room_id, r]));
+      const changed: string[] = [];
+      const skipped: Array<{ room: string; reason: string }> = [];
+      for (const room of rooms) {
+        const row = byRoom.get(room.id);
+        if (!row) continue; // unassign of a room with no row: nothing to clear
+        if (row.assigned_to_id === target) continue;
+        const why = notAssignable(row);
+        if (why) {
+          skipped.push({ room: room.number, reason: why });
+          continue;
+        }
+        const r = await tx.roomDay.updateMany({
+          where: { id: row.id, cleaned_by_id: null, cleaning_status: { notIn: [RoomCleaningStatus.IN_PROGRESS, RoomCleaningStatus.INSPECTION] }, room_log_id: null },
+          data: target ? { assigned_to_id: target, assigned_by_id: actor.userId, assigned_at: now } : { assigned_to_id: null, assigned_by_id: actor.userId, assigned_at: now },
+        });
+        if (r.count === 1) changed.push(room.number);
+        else skipped.push({ room: room.number, reason: 'someone started it just now' });
+      }
+      return { changed, skipped };
+    });
+
+    await this.logAudit(actor.userId, actor.role, 'MODIFY', 'ROOM_ASSIGNMENT', input.hotel_id,
+      { action, day: isoDay(day), worker_id: target, rooms: result.changed, skipped: result.skipped.length, source }, ip);
+    return { day: isoDay(day), worker, action, assigned: result.changed, skipped: result.skipped, unknown };
+  }
+
+  /**
+   * Copy one day's room assignments to another (owner: "copy yesterday").
+   * Only to cleaners on shift at this hotel on the target day; the rest come
+   * back in `skipped` with the reason. Never overwrites a room already
+   * assigned or started on the target day.
+   */
+  async copyAssignments(
+    actor: Actor,
+    input: { hotel_id: string; from_day: string; to_day?: string },
+    source: RoomStatusSource = RoomStatusSource.APP,
+    ip?: string
+  ) {
+    await this.assertManagerOf(actor, input.hotel_id);
+    const to = this.assignDay(input.to_day);
+    const from = toDayDate(input.from_day);
+    if (isoDay(from) === isoDay(to)) throw new ValidationError('Pick a different day to copy from');
+    const source0 = await this.prisma.roomDay.findMany({
+      where: { hotel_id: input.hotel_id, day: from, assigned_to_id: { not: null }, room: { active: true } },
+      select: { assigned_to_id: true, room: { select: { number: true } } },
+    });
+    const byWorker = new Map<string, string[]>();
+    for (const r of source0) byWorker.set(r.assigned_to_id!, [...(byWorker.get(r.assigned_to_id!) ?? []), r.room.number]);
+    const live = await this.liveShiftHolders(input.hotel_id, to, [...byWorker.keys()]);
+    const assigned: Array<{ worker_id: string; rooms: string[] }> = [];
+    const skipped: Array<{ room: string; reason: string }> = [];
+    const names = new Map((await this.prisma.user.findMany({ where: { id: { in: [...byWorker.keys()] } }, select: { id: true, first_name: true, last_name: true } })).map((u) => [u.id, fullName(u)]));
+    for (const [workerId, numbers] of byWorker) {
+      if (!live.has(workerId)) {
+        for (const n of numbers) skipped.push({ room: n, reason: `${names.get(workerId) ?? 'the cleaner'} has no shift that day` });
+        continue;
+      }
+      // Rooms already assigned on the target day keep their assignee.
+      const taken = new Set(
+        (await this.prisma.roomDay.findMany({
+          where: { hotel_id: input.hotel_id, day: to, assigned_to_id: { not: null }, room: { number: { in: numbers } } },
+          select: { room: { select: { number: true } } },
+        })).map((r) => r.room.number)
+      );
+      for (const n of numbers.filter((x) => taken.has(x))) skipped.push({ room: n, reason: 'already assigned that day' });
+      const todo = numbers.filter((x) => !taken.has(x));
+      if (todo.length === 0) continue;
+      const r = await this.assignRooms(actor, { hotel_id: input.hotel_id, day: isoDay(to), rooms: todo, worker_id: workerId, action: 'assign' }, source, ip);
+      assigned.push({ worker_id: workerId, rooms: r.assigned });
+      skipped.push(...r.skipped);
+    }
+    return { from_day: isoDay(from), to_day: isoDay(to), assigned, skipped };
+  }
+
+  /**
+   * Ideal cleaning minutes (owner, 2026-12-15): for named rooms, a floor,
+   * every room, and/or the hotel default. Rooms already finished keep the
+   * minutes frozen at their finish, so past shifts never change.
+   */
+  async setRoomMinutes(
+    actor: Actor,
+    input: { hotel_id: string; minutes: number; rooms?: string[]; floor?: string; all_rooms?: boolean; as_default?: boolean },
+    ip?: string
+  ) {
+    await this.assertManagerOf(actor, input.hotel_id);
+    const minutes = input.minutes;
+    if (!Number.isInteger(minutes) || minutes < MIN_ROOM_MINUTES || minutes > MAX_ROOM_MINUTES) {
+      throw new ValidationError(`Minutes must be a whole number from ${MIN_ROOM_MINUTES} to ${MAX_ROOM_MINUTES}`);
+    }
+    const picks = (input.rooms?.length ? 1 : 0) + (input.floor ? 1 : 0) + (input.all_rooms ? 1 : 0);
+    if (picks > 1) throw new ValidationError('Choose rooms, a floor or all rooms -- one of them');
+    if (picks === 0 && !input.as_default) throw new ValidationError('Say which rooms, or set the hotel default');
+
+    let where: Prisma.HotelRoomWhereInput | null = null;
+    let unknown: string[] = [];
+    if (input.rooms?.length) {
+      const keys = input.rooms.map((r) => roomKey(r));
+      where = { hotel_id: input.hotel_id, active: true, room_key: { in: keys } };
+      const found = new Set((await this.prisma.hotelRoom.findMany({ where, select: { room_key: true } })).map((r) => r.room_key));
+      unknown = input.rooms.filter((r) => !found.has(roomKey(r)));
+    } else if (input.floor) {
+      const floor = await this.prisma.hotelFloor.findFirst({ where: { hotel_id: input.hotel_id, name: { equals: input.floor.trim(), mode: 'insensitive' } } });
+      if (!floor) throw new ValidationError(`There is no floor called "${input.floor}"`);
+      where = { hotel_id: input.hotel_id, active: true, floor_id: floor.id };
+    } else if (input.all_rooms) {
+      where = { hotel_id: input.hotel_id, active: true };
+    }
+    const result = await this.prisma.$transaction(async (tx) => {
+      const updated = where ? (await tx.hotelRoom.updateMany({ where, data: { ideal_minutes: minutes } })).count : 0;
+      if (input.as_default) await tx.hotel.update({ where: { id: input.hotel_id }, data: { default_room_minutes: minutes } });
+      return updated;
+    });
+    await this.logAudit(actor.userId, actor.role, 'MODIFY', 'HOTEL_ROOMS', input.hotel_id,
+      { action: 'set_room_minutes', minutes, rooms: result, as_default: !!input.as_default }, ip);
+    return { minutes, rooms_updated: result, default_updated: !!input.as_default, unknown };
   }
 
   // --------------------------------------------------------------- status --

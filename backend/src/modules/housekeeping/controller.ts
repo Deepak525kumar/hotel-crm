@@ -1,7 +1,10 @@
 import { Request, Response, NextFunction } from 'express';
 import { housekeepingService } from './service.js';
 import {
+  AssignRoomsSchema,
   BoardQuerySchema,
+  CopyAssignmentsSchema,
+  SetRoomMinutesSchema,
   HotelParamQuerySchema,
   ImportRoomsSchema,
   SetOccupancySchema,
@@ -48,6 +51,18 @@ export const housekeepingController = {
   board: [
     validateQuery(BoardQuerySchema),
     handle((req) => housekeepingService.board(req.auth!, req.query as never)),
+  ],
+  assignRooms: [
+    validateBody(AssignRoomsSchema),
+    handle((req) => housekeepingService.assignRooms(req.auth!, req.body, undefined, req.ip)),
+  ],
+  copyAssignments: [
+    validateBody(CopyAssignmentsSchema),
+    handle((req) => housekeepingService.copyAssignments(req.auth!, req.body, undefined, req.ip)),
+  ],
+  setRoomMinutes: [
+    validateBody(SetRoomMinutesSchema),
+    handle((req) => housekeepingService.setRoomMinutes(req.auth!, req.body, req.ip)),
   ],
   setOccupancy: [
     validateBody(SetOccupancySchema),

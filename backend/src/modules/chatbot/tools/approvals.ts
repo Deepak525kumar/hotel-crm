@@ -273,3 +273,17 @@ export const APPROVED_2026_12_14_TOOL_AUDIT =
   'roles only): marks a team member\'s open payslip requests as sent through ' +
   'hrService.fulfilPayslipRequest, which re-checks group scope per request and notifies the worker. ' +
   'No role gained a permission. A later change to scope, risk tier or permission requires re-approval.';
+
+/**
+ * Room assignment and ideal cleaning minutes (owner, 2026-12-15): "Approve
+ * both" in the session that built the feature.
+ */
+export const APPROVED_2026_12_15_ROOM_ASSIGNMENT =
+  'APPROVED 2026-12-15 by the commissioning human under ADR-053 item 4 ("Approve both"). Covers, as ' +
+  'registered on that date: housekeeping.assign_rooms (assign, move, unassign or copy the previous ' +
+  "day's room assignments to a cleaner on shift) and housekeeping.set_room_minutes (ideal cleaning " +
+  'minutes for rooms, a floor, all rooms or the hotel default) -- HIGH_RISK_WRITE, confirmed with an ' +
+  'exact preview, rooms:write + staffing:write, offered to admin, manager and regional manager only. ' +
+  'Also extends board_summary, my_rooms_today, attendance.my_hours and reports.work_summary with ' +
+  'assignment, minutes and earned time (reads only). No role gained a permission. A later change to ' +
+  'scope, risk tier or permission requires re-approval.';

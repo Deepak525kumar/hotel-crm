@@ -91,7 +91,7 @@ const dbMock = {
   },
   user: { findMany: async () => [], findUnique: async () => null },
   auditLog: { create: async () => undefined },
-  workerAssignment: { findUnique: async () => ({ assigned_by_id: 'mgr_1' }) },
+  workerAssignment: { findUnique: async () => ({ assigned_by_id: 'mgr_1' }), findMany: async () => [] },
   // ADR-029 (GD-01, Epic 7 PR 7.3): AttendanceService.update() now wraps its
   // write + notification enqueue in $transaction; hand the same mock object
   // back as `tx` so tx.attendance.update / tx.workerAssignment.findUnique hit

@@ -9,7 +9,9 @@ import { toServiceActor, type ActorContext } from '../actor.js';
 import { registerTool, type ChatRole, type CompactResult } from '../registry.js';
 import { asRefusal, refuse } from '../tool-errors.js';
 import { compactRooms, resolveRoomSpec, type SpecRoom } from '../room-spec.js';
-import { APPROVED_2026_12_13_ROOM_BOARD_MANAGER } from '../approvals.js';
+import { APPROVED_2026_12_13_ROOM_BOARD_MANAGER, APPROVED_2026_12_15_ROOM_ASSIGNMENT } from '../approvals.js';
+import { formatMinutes } from '../duration.js';
+import { applyBreak } from '../../../housekeeping/earned-time.js';
 
 /**
  * ROOM BOARD -- THE MANAGER'S TOOLS (ADR-076, ROOM_BOARD_PLAN step 3).
@@ -447,18 +449,25 @@ const MAX_LISTED = 40;
 export const boardSummaryTool = registerTool<SummaryArgs>({
   name: 'housekeeping.board_summary',
   description:
-    'How many rooms are still unclean, being cleaned, waiting for a check or clean today, and how many are ' +
-    'departures, stayovers and arrivals, per floor -- or, with room, one room\'s state and who cleaned it. Use ' +
-    'for "how many rooms are still unclean?", "what is left to clean", "who cleaned 214?", "wie viele Zimmer ' +
-    'sind noch schmutzig". Answer it directly: hotel_name only if the manager names a hotel, day (YYYY-MM-DD) ' +
-    "only if not today, room for one room. For each worker's count of rooms use rooms.team_today.",
+    'The room board for a day: how many rooms are unclean, being cleaned, waiting for a check or clean, and how many ' +
+    'are departures, stayovers and arrivals, per floor; who has which rooms assigned, each cleaner\'s planned load ' +
+    '(rooms and ideal minutes), how many they finished and the time earned; which rooms are unassigned -- or, with ' +
+    'room, one room\'s state, who it is assigned to, who cleaned it, and how long it took against its ideal time. ' +
+    'Use for "how many rooms are still unclean?", "what is left to clean", "who has room 214?", "who cleaned 214?", ' +
+    '"how long did 214 take?", "how much work has Ben got today?", "which rooms are unassigned?", "how many hours ' +
+    'has Ada earned today?", "wer hat Zimmer 214?", "wie viele Zimmer sind noch schmutzig". Answer it directly: ' +
+    'hotel_name only if the manager names a hotel, day (YYYY-MM-DD) only if not today, room for one room. To ' +
+    'CHANGE who has rooms use housekeeping.assign_rooms; for hours over several days use reports.work_summary.',
   tier: 'READ_ONLY',
   confirm: false,
   finalAnswer: true,
   audience: MANAGERS,
 
   interfaceRef: 'IF-HK-Board (housekeeping/service.ts board())',
-  approvalRef: APPROVED_2026_12_13_ROOM_BOARD_MANAGER + " Registration note: read-only, one hotel-day, within the caller's own hotels.",
+  approvalRef:
+    APPROVED_2026_12_13_ROOM_BOARD_MANAGER +
+    " Registration note: read-only, one hotel-day, within the caller's own hotels. Extended under " +
+    APPROVED_2026_12_15_ROOM_ASSIGNMENT,
 
   args: SummaryArgs,
   permission: ['rooms:read', 'staffing:read'],
@@ -488,9 +497,14 @@ export const boardSummaryTool = registerTool<SummaryArgs>({
           number: string;
           occupancy: RoomOccupancy | null;
           cleaning_status: RoomCleaningStatus | null;
-          cleaned_by: { name: string } | null;
+          cleaned_by: { id: string; name: string } | null;
           cleaning_started_at: string | null;
           cleaning_finished_at: string | null;
+          assigned_to?: { id: string; name: string } | null;
+          assignee_on_shift?: boolean;
+          ideal_minutes?: number;
+          actual_minutes?: number | null;
+          room_log_id?: string | null;
         }>;
       }>;
     };
@@ -519,8 +533,17 @@ export const boardSummaryTool = registerTool<SummaryArgs>({
             ? ` (finished ${berlin(found.cleaning_finished_at)}${took !== null ? `, took ${took} min` : ''}).`
             : '.')
         : '';
+      const assigned = found.assigned_to
+        ? ` Assigned to ${found.assigned_to.name}${found.assignee_on_shift === false ? ' (not on shift, so open to anyone)' : ''}.`
+        : found.cleaned_by ? '' : ' Not assigned to anyone.';
+      const timing =
+        found.ideal_minutes !== undefined
+          ? found.actual_minutes != null
+            ? ` Took ${formatMinutes(found.actual_minutes)} against an ideal of ${formatMinutes(found.ideal_minutes)}.`
+            : ` Ideal time ${formatMinutes(found.ideal_minutes)}.`
+          : '';
       return {
-        summary: `Room ${found.number} (${found.floor}) ${when} at ${r.hotel}: ${occupancy}, ${status}.${who}`,
+        summary: `Room ${found.number} (${found.floor}) ${when} at ${r.hotel}: ${occupancy}, ${status}.${who}${assigned}${timing}`,
         data: { day: r.day, room: found.number },
       };
     }
@@ -536,6 +559,43 @@ export const boardSummaryTool = registerTool<SummaryArgs>({
       `To clean: ${sum('unclean')}${sum('unclean') ? ` (${list('UNCLEAN')})` : ''}. Being cleaned: ${all.filter((x) => x.cleaning_status === 'IN_PROGRESS').length}. Waiting for check: ${sum('inspection')}${sum('inspection') ? ` (${list('INSPECTION')})` : ''}. Clean: ${all.filter((x) => x.cleaning_status === 'CLEAN').length}.`,
     ];
     if (sum('not_set')) lines.push(`${sum('not_set')} rooms have no occupancy set ${when}.`);
+    // Who has what (owner, 2026-12-15): each cleaner's assigned load in rooms
+    // and ideal minutes, what they finished, and the time that earned them
+    // (finished rooms' ideal minutes, +30 min break over 4 h). Rooms finished
+    // by someone without an assignment still count toward their earned time.
+    const people = new Map<string, { name: string; assigned: number; planned: number; finished: number; earned: number; offShift: boolean }>();
+    const person = (p: { id: string; name: string }) => {
+      const x = people.get(p.id) ?? { name: p.name, assigned: 0, planned: 0, finished: 0, earned: 0, offShift: false };
+      people.set(p.id, x);
+      return x;
+    };
+    for (const room of all) {
+      if (room.assigned_to) {
+        const x = person(room.assigned_to);
+        x.assigned += 1;
+        x.planned += room.ideal_minutes ?? 0;
+        if (room.assignee_on_shift === false) x.offShift = true;
+      }
+      if (room.cleaned_by && room.cleaning_finished_at) {
+        const x = person(room.cleaned_by);
+        x.finished += 1;
+        x.earned += room.ideal_minutes ?? 0;
+      }
+    }
+    for (const x of people.values()) {
+      const earned = applyBreak(x.earned);
+      const bits: string[] = [];
+      if (x.assigned) bits.push(`${x.assigned} room${x.assigned === 1 ? '' : 's'} assigned (${formatMinutes(x.planned)} planned)`);
+      bits.push(`${x.finished} finished`);
+      if (x.earned) bits.push(`${formatMinutes(earned.total)} earned${earned.break_minutes ? ' incl. 30 min break' : ''}`);
+      lines.push(`${x.name}: ${bits.join(', ')}${x.offShift ? ' -- not on shift, so their rooms are open to anyone' : ''}.`);
+    }
+    if (people.size) {
+      const unassigned = all.filter((x) => !x.assigned_to && x.cleaning_status === 'UNCLEAN' && !x.cleaned_by).map((x) => x.number);
+      if (unassigned.length) {
+        lines.push(`Unassigned and still to clean: ${unassigned.length > MAX_LISTED ? `${unassigned.slice(0, MAX_LISTED).join(', ')} and ${unassigned.length - MAX_LISTED} more` : unassigned.join(', ')}.`);
+      }
+    }
     if (r.floors.length > 1) {
       lines.push(...r.floors.map((f) => `${f.name}: ${f.counts.unclean} to clean, ${f.counts.inspection} to check.`));
     }

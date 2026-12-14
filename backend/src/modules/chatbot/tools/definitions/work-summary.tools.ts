@@ -111,6 +111,8 @@ interface WorkSummary {
   cancelled: number;
   people: number;
   hours: number;
+  /** Rooms' ideal minutes (+ break), in hours (owner, 2026-12-15). */
+  earned_hours: number;
   late: number;
   absent: number;
   rooms: number | null;
@@ -121,7 +123,7 @@ export const teamWorkSummary = registerTool<WorkSummaryArgs>({
   name: 'reports.work_summary',
   description:
     "Summarises how much work the caller's TEAM did over a date range, in one answer: shifts " +
-    'planned, finished and cancelled, how many people worked, hours clocked, late arrivals, ' +
+    'planned, finished and cancelled, how many people worked, hours clocked and hours earned for rooms (the ideal minutes of finished rooms), late arrivals, ' +
     'no-shows and rooms logged. Use when a manager asks how much work was done or to SEE team numbers ' +
     'on screen: "how much work did we do last week", "give me the data for 07.09.2026", "show me ' +
     'attendance from 2026-08-01 to 2026-08-31", "wie viel haben wir im August geschafft". Dates are YYYY-MM-DD, at most 92 days apart; leave them out for the last two weeks, ' +
@@ -171,7 +173,7 @@ export const teamWorkSummary = registerTool<WorkSummaryArgs>({
           { from: args.from, to: args.to, ...hotelFilter, page, per_page: 100 } as never,
           serviceActor
         ) as Promise<{
-          data: Array<{ status: string; minutes_worked: number | null; minutes_late: number | null }>;
+          data: Array<{ status: string; minutes_worked: number | null; minutes_late: number | null; earned_minutes?: number; rooms_finished?: number }>;
           total: number;
         }>
       ),
@@ -211,6 +213,8 @@ export const teamWorkSummary = registerTool<WorkSummaryArgs>({
       cancelled: assignments.rows.filter((a) => a.status === 'CANCELLED').length,
       people: new Set(live.map((a) => a.worker_id)).size,
       hours: Math.round((minutes / 60) * 10) / 10,
+      // Earned for rooms (owner, 2026-12-15), beside clock hours.
+      earned_hours: Math.round((attendance.rows.reduce((n, a) => n + (a.earned_minutes ?? 0), 0) / 60) * 10) / 10,
       late: attendance.rows.filter((a) => a.status === 'LATE' || (a.minutes_late ?? 0) > 0).length,
       absent: attendance.rows.filter((a) => a.status === 'ABSENT').length,
       rooms,
@@ -242,6 +246,7 @@ export const teamWorkSummary = registerTool<WorkSummaryArgs>({
     const parts = [
       `${plural(s.shifts, 'shift')} (${s.finished} finished${s.cancelled ? `, ${s.cancelled} cancelled` : ''}) worked by ${plural(s.people, 'person').replace('persons', 'people')}`,
       `${s.hours} hours clocked`,
+      ...(s.earned_hours ? [`${s.earned_hours} hours earned for rooms`] : []),
       ...(s.late ? [plural(s.late, 'late arrival')] : []),
       ...(s.absent ? [plural(s.absent, 'no-show')] : []),
       s.rooms === null ? 'rooms are counted for ranges of up to 31 days' : `${plural(s.rooms, 'room')} logged`,

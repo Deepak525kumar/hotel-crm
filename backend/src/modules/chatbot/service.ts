@@ -28,6 +28,7 @@ import './tools/definitions/free-staff.tools.js';
 import './tools/definitions/everyday.tools.js';
 import './tools/definitions/housekeeping.tools.js';
 import './tools/definitions/housekeeping-worker.tools.js';
+import './tools/definitions/housekeeping-assignment.tools.js';
 import './tools/definitions/hr-team.tools.js';
 
 /**

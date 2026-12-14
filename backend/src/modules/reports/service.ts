@@ -169,6 +169,11 @@ export class ReportService extends BaseService {
       check_in_at: a.check_in_at ?? null,
       check_out_at: a.check_out_at ?? null,
       minutes_late: a.minutes_late ?? null,
+      // Clock time and earned time side by side (owner, 2026-12-15): earned
+      // = the finished rooms' ideal minutes (+30 min break over 4 h).
+      minutes_worked: a.minutes_worked ?? null,
+      earned_minutes: a.earned_minutes ?? 0,
+      rooms_finished: a.rooms_finished ?? 0,
     }));
   }
 
@@ -513,7 +518,7 @@ export async function buildPdf(sheets: Sheet[], title: string): Promise<Buffer> 
 
 const COLUMNS: Record<ReportDataset, string[]> = {
   assignments: ['day', 'worker', 'hotel', 'status', 'started_at', 'completed_at'],
-  attendance: ['date', 'worker', 'hotel', 'status', 'check_in_at', 'check_out_at', 'minutes_late'],
+  attendance: ['date', 'worker', 'hotel', 'status', 'check_in_at', 'check_out_at', 'minutes_late', 'minutes_worked', 'earned_minutes', 'rooms_finished'],
   absences: ['day', 'worker', 'kind', 'reason', 'marked_by'],
   rooms: ['day', 'worker', 'room_number', 'logged_at', 'hotel'],
 };

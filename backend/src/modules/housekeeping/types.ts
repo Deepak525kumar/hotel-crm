@@ -43,9 +43,39 @@ export const UpdateHotelRoomSchema = z
     floor: FLOOR_NAME.optional(),
     kind: z.nativeEnum(RoomKind).optional(),
     active: z.boolean().optional(),
+    // Ideal cleaning minutes (owner, 2026-12-15); null = use the hotel default.
+    ideal_minutes: z.number().int().min(1).max(600).nullable().optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, 'Nothing to change');
+
+// Assign / unassign / move rooms for one day (owner, 2026-12-15). By room
+// NUMBER as people say it; worker by id (the app picks from today's staff).
+export const AssignRoomsSchema = z
+  .object({
+    hotel_id: z.string().min(1),
+    day: DAY.optional(),
+    rooms: z.array(ROOM_NUMBER).min(1).max(2000),
+    worker_id: z.string().min(1).nullable().optional(),
+    action: z.enum(['assign', 'unassign']).optional(),
+  })
+  .strict()
+  .refine((v) => v.action !== 'assign' || !!v.worker_id, 'Say who the rooms are for');
+
+export const CopyAssignmentsSchema = z
+  .object({ hotel_id: z.string().min(1), from_day: DAY, to_day: DAY.optional() })
+  .strict();
+
+export const SetRoomMinutesSchema = z
+  .object({
+    hotel_id: z.string().min(1),
+    minutes: z.number().int().min(1).max(600),
+    rooms: z.array(ROOM_NUMBER).min(1).max(2000).optional(),
+    floor: FLOOR_NAME.optional(),
+    all_rooms: z.boolean().optional(),
+    as_default: z.boolean().optional(),
+  })
+  .strict();
 
 export const BoardQuerySchema = z.object({
   hotel_id: z.string().min(1).optional(),
@@ -101,6 +131,17 @@ export interface BoardRoomDto {
   // cleaned on an earlier day and still not inspected (YYYY-MM-DD). See
   // INSPECTION_CARRY_DAYS. Optional so older clients ignore it.
   carried_over_from?: string | null;
+  // Room assignment and timing (owner, 2026-12-15).
+  // Who the manager reserved this room for today; null = open to anyone.
+  assigned_to: { id: string; name: string } | null;
+  // False when the assignee has no live shift here today (cancelled, no-show,
+  // checked out): the reservation no longer binds and anyone may start it.
+  assignee_on_shift: boolean;
+  assigned_to_me: boolean;
+  // The ideal minutes the worker is shown: frozen at finish once finished,
+  // else the room's own, else the hotel default.
+  ideal_minutes: number;
+  actual_minutes: number | null;
 }
 
 export interface BoardDto {

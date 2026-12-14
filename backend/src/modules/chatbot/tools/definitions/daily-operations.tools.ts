@@ -592,7 +592,10 @@ export const myHours = registerTool<MyHoursArgs>({
     "summary of today's attendance\", \"my attendance\", \"was I on time\". Asking about " +
     'attendance is a READ -- it never means clock me in (attendance.check_in is only ' +
     'for someone announcing they have just arrived).\n\n' +
-    'This is TIME WORKED. For how many shifts or rooms were completed, or a ' +
+    'This is TIME WORKED. It gives both the clock time (check-in to check-out) and the EARNED ' +
+    'time: the ideal minutes of the rooms they finished, plus a 30-minute break once over 4 hours ' +
+    '(owner, 2026-12-15). Also for "how much time have I earned", "how many hours do my rooms ' +
+    'count for", "Arbeitszeit diese Woche". For how many shifts or rooms were completed, or a ' +
     'rating, use analytics.my_stats instead -- that one does not report hours.',
   tier: 'READ_ONLY',
   confirm: false,
@@ -620,19 +623,24 @@ export const myHours = registerTool<MyHoursArgs>({
       toServiceActor(actor)
     );
 
-    const rows = (data ?? []) as Array<{ minutes_worked?: number | null }>;
+    const rows = (data ?? []) as Array<{ minutes_worked?: number | null; earned_minutes?: number; earned_break_minutes?: number; rooms_finished?: number }>;
+    // Earned time (owner, 2026-12-15): per shift, rooms' ideal minutes with
+    // the break already applied per shift by the attendance record.
+    const earned = rows.reduce((sum, r) => sum + (r.earned_minutes ?? 0), 0);
+    const earnedBreaks = rows.reduce((sum, r) => sum + (r.earned_break_minutes ?? 0), 0);
+    const roomsFinished = rows.reduce((sum, r) => sum + (r.rooms_finished ?? 0), 0);
     // Only rows that actually recorded time. A no-show or a shift still in
     // progress has no minutes, and counting it as zero would be honest about
     // the total but misleading about the shift count.
     const worked = rows.filter((r) => typeof r.minutes_worked === 'number' && r.minutes_worked > 0);
     const minutes = worked.reduce((sum, r) => sum + (r.minutes_worked ?? 0), 0);
 
-    return { from: day, to, minutes, shifts: worked.length, open: rows.length - worked.length };
+    return { from: day, to, minutes, shifts: worked.length, open: rows.length - worked.length, earned, earned_breaks: earnedBreaks, rooms_finished: roomsFinished };
   },
 
   compress: (raw: unknown): CompactResult => {
     const result = raw as
-      | { from?: string; to?: string; minutes?: number; shifts?: number; open?: number }
+      | { from?: string; to?: string; minutes?: number; shifts?: number; open?: number; earned?: number; earned_breaks?: number; rooms_finished?: number }
       | null;
     if (!result) return { summary: 'Nothing was found.', data: null };
     const refusal = asRefusal(result);
@@ -642,7 +650,18 @@ export const myHours = registerTool<MyHoursArgs>({
     const period =
       result.from === result.to ? `on ${result.from}` : `between ${result.from} and ${result.to}`;
 
+    const earnedLine =
+      (result.rooms_finished ?? 0) > 0
+        ? ` Earned for rooms: ${formatEarned(result.earned ?? 0)} for ${result.rooms_finished} room${result.rooms_finished === 1 ? '' : 's'}` +
+          `${(result.earned_breaks ?? 0) > 0 ? ' (includes the 30-min break)' : ''}.`
+        : '';
     if ((result.shifts ?? 0) === 0) {
+      if (earnedLine) {
+        return {
+          summary: `No shift is clocked out ${period} yet.${earnedLine}`,
+          data: { from: result.from, to: result.to, hours: 0, shifts: 0, earned_minutes: result.earned ?? 0, rooms_finished: result.rooms_finished ?? 0 },
+        };
+      }
       return {
         summary: `No finished shifts ${period}, so no hours are recorded yet.`,
         data: { from: result.from, to: result.to, hours: 0, shifts: 0 },
@@ -660,9 +679,16 @@ export const myHours = registerTool<MyHoursArgs>({
     return {
       summary:
         `${hours} hours across ${result.shifts} shift${result.shifts === 1 ? '' : 's'} ` +
-        `${period}.${stillOpen}`,
-      data: { from: result.from, to: result.to, hours, minutes, shifts: result.shifts },
+        `${period}.${earnedLine}${stillOpen}`,
+      data: { from: result.from, to: result.to, hours, minutes, shifts: result.shifts, earned_minutes: result.earned ?? 0, rooms_finished: result.rooms_finished ?? 0 },
     };
   },
-  maxResultTokens: 120,
+  maxResultTokens: 180,
 });
+
+/** 150 -> "2h 30m". */
+function formatEarned(total: number): string {
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m} min`;
+}

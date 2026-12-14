@@ -156,6 +156,13 @@ const ARG_LABELS: Record<string, string> = {
   changes: 'Rooms',
   except: 'Except',
   occupancy: 'Occupancy',
+  // Room assignment and minutes (2026-12-15).
+  summary: 'In short',
+  action: 'Action',
+  copy_previous_day: 'Copy the day before',
+  duration: 'Time per room',
+  all_rooms: 'All rooms',
+  as_default: 'Hotel default',
 };
 
 /**
@@ -198,6 +205,8 @@ const TOOL_ACTIONS: Record<string, string> = {
   'housekeeping.set_occupancy': "Save the rooms' occupancy",
   'housekeeping.copy_occupancy': "Copy the previous day's occupancy",
   'housekeeping.set_room_status': 'Change the status of rooms',
+  'housekeeping.assign_rooms': 'Give rooms to a cleaner',
+  'housekeeping.set_room_minutes': 'Set how long rooms take to clean',
   'housekeeping.finish_room': 'Finish this room (it then waits for a check)',
   'hr.mark_payslip_sent': 'Mark a payslip as sent',
 };

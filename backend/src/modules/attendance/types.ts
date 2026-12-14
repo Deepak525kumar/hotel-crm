@@ -93,6 +93,15 @@ export interface AttendanceDto {
   expected_end: string | null;
   minutes_late: number | null;
   minutes_worked: number | null;
+  /**
+   * Earned time (owner, 2026-12-15): the ideal minutes of the rooms this
+   * person finished on the shift, plus a 30-min break once over 4 h. Shown
+   * beside clock time (minutes_worked), which is unchanged.
+   */
+  earned_minutes: number;
+  earned_room_minutes: number;
+  earned_break_minutes: number;
+  rooms_finished: number;
   notes: string | null;
   is_verified: boolean;
   verified_by_id: string | null;

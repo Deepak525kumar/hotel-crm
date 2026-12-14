@@ -1,3 +1,4 @@
+import { earnedFor, earnedKey, type EarnedTime } from '../housekeeping/earned-time.js';
 import { Attendance, AttendanceStatus, OutboxSourceModule, OutboxTransport, Prisma } from '@prisma/client';
 import { escapeLikeTerm } from '../../lib/like-escape.js';
 import { BaseService } from '../../lib/base-service.js';
@@ -32,6 +33,7 @@ export class AttendanceService extends BaseService {
       worker?: AttendancePersonDto | null;
       hotel?: AttendanceHotelDto | null;
       verifiedByName?: string | null;
+      earned?: EarnedTime | null;
     } = {}
   ): AttendanceDto {
     return {
@@ -46,6 +48,10 @@ export class AttendanceService extends BaseService {
       expected_end: a.expected_end?.toISOString() ?? null,
       minutes_late: a.minutes_late,
       minutes_worked: a.minutes_worked,
+      earned_minutes: context.earned?.earned_minutes ?? 0,
+      earned_room_minutes: context.earned?.room_minutes ?? 0,
+      earned_break_minutes: context.earned?.break_minutes ?? 0,
+      rooms_finished: context.earned?.rooms_finished ?? 0,
       notes: a.notes,
       is_verified: a.is_verified,
       verified_by_id: a.verified_by_id,
@@ -63,6 +69,29 @@ export class AttendanceService extends BaseService {
   private static readonly HOTEL_SELECT = { id: true, name: true, city: true } as const;
 
   /**
+   * Earned time per record (owner, 2026-12-15), for a whole page at once:
+   * one assignment read for the days, then two grouped reads in earnedFor.
+   */
+  private async earnedByRecord(records: Attendance[]): Promise<Map<string, EarnedTime>> {
+    const out = new Map<string, EarnedTime>();
+    if (records.length === 0) return out;
+    const shifts = await this.prisma.workerAssignment.findMany({
+      where: { id: { in: records.map((r) => r.assignment_id) } },
+      select: { id: true, day: true },
+    });
+    const dayOf = new Map(shifts.map((s) => [s.id, s.day]));
+    const keyed = records
+      .filter((r) => dayOf.has(r.assignment_id))
+      .map((r) => ({ id: r.id, worker_id: r.worker_id, hotel_id: r.hotel_id, day: dayOf.get(r.assignment_id)! }));
+    const earned = await earnedFor(this.prisma, keyed);
+    for (const k of keyed) {
+      const e = earned.get(earnedKey(k));
+      if (e) out.set(k.id, e);
+    }
+    return out;
+  }
+
+  /**
    * Resolves the names for one record.
    *
    * Used by the mutation paths as well as getById, deliberately. Leaving writes
@@ -76,6 +105,7 @@ export class AttendanceService extends BaseService {
     worker: AttendancePersonDto | null;
     hotel: AttendanceHotelDto | null;
     verifiedByName: string | null;
+    earned: EarnedTime | null;
   }> {
     const [worker, hotel, verifier] = await Promise.all([
       this.prisma.user.findUnique({ where: { id: record.worker_id }, select: AttendanceService.PERSON_SELECT }),
@@ -88,6 +118,7 @@ export class AttendanceService extends BaseService {
       worker,
       hotel,
       verifiedByName: verifier ? `${verifier.first_name} ${verifier.last_name}`.trim() : null,
+      earned: (await this.earnedByRecord([record])).get(record.id) ?? null,
     };
   }
 
@@ -437,6 +468,7 @@ export class AttendanceService extends BaseService {
     const workerById = new Map(workers.map((w) => [w.id, w]));
     const hotelById = new Map(hotels.map((h) => [h.id, h]));
     const verifierById = new Map(verifiers.map((v) => [v.id, v]));
+    const earnedById = await this.earnedByRecord(records);
 
     return {
       data: records.map((r) => {
@@ -445,6 +477,7 @@ export class AttendanceService extends BaseService {
           worker: workerById.get(r.worker_id) ?? null,
           hotel: hotelById.get(r.hotel_id) ?? null,
           verifiedByName: verifier ? `${verifier.first_name} ${verifier.last_name}`.trim() : null,
+          earned: earnedById.get(r.id) ?? null,
         });
       }),
       total,

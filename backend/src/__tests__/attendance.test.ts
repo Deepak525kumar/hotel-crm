@@ -11,6 +11,9 @@ const mockAttendance = {
 
 const mockWorkerAssignment = {
   findUnique: jest.fn() as jest.MockedFunction<(...args: any[]) => any>,
+  // Earned time (2026-12-15) reads the shift's day for every DTO; no day here
+  // means no earned time, which these tests do not exercise.
+  findMany: async () => [],
 };
 
 const mockNotification = {

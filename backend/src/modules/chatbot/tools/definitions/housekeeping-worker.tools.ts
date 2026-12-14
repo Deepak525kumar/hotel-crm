@@ -6,7 +6,8 @@ import { toServiceActor, type ActorContext } from '../actor.js';
 import { registerTool, type ChatRole, type CompactResult } from '../registry.js';
 import { asRefusal, refuse } from '../tool-errors.js';
 import { resolveRoomSpec } from '../room-spec.js';
-import { APPROVED_2026_12_13_ROOM_BOARD_CHECKER, APPROVED_2026_12_13_ROOM_BOARD_WORKER } from '../approvals.js';
+import { APPROVED_2026_12_13_ROOM_BOARD_CHECKER, APPROVED_2026_12_13_ROOM_BOARD_WORKER, APPROVED_2026_12_15_ROOM_ASSIGNMENT } from '../approvals.js';
+import { formatMinutes } from '../duration.js';
 
 /**
  * ROOM BOARD -- THE CLEANER'S TOOLS (ADR-076, ROOM_BOARD_PLAN step 4).
@@ -117,17 +118,19 @@ const MAX_NEXT = 10;
 export const myRoomsTodayTool = registerTool<MyRoomsArgs>({
   name: 'housekeeping.my_rooms_today',
   description:
-    'Lists, from the room board of the hotel where the cleaner is on shift, the rooms they are cleaning now, the rooms ' +
-    'they have finished today, rooms a checker sent back to them for rework, and which rooms still need cleaning ' +
-    '(departures first). Use for "which rooms are left?", "what should I clean next?", "do I have rework?", ' +
-    '"welche Zimmer sind noch frei?". No arguments.',
+    'Lists, from the room board of the hotel where the cleaner is on shift, the rooms the manager assigned to them ' +
+    'with how long each should take, the rooms they are cleaning now, the rooms they finished today (with the time ' +
+    'taken against the ideal time), rooms a checker sent back to them for rework, and which open rooms still need ' +
+    'cleaning (departures first). Use for "which rooms are mine?", "which rooms are left?", "what should I clean ' +
+    'next?", "how long should 214 take?", "do I have rework?", "welche Zimmer habe ich heute?", "welche Zimmer sind ' +
+    'noch frei?". No arguments. For hours worked or earned use attendance.my_hours.',
   tier: 'READ_ONLY',
   confirm: false,
   finalAnswer: true,
   audience: WORKER_ONLY,
 
   interfaceRef: 'IF-HK-Board (housekeeping/service.ts board(), on-site scope)',
-  approvalRef: APPROVED_2026_12_13_ROOM_BOARD_WORKER,
+  approvalRef: APPROVED_2026_12_13_ROOM_BOARD_WORKER + ' Extended under ' + APPROVED_2026_12_15_ROOM_ASSIGNMENT,
 
   args: MyRoomsArgs,
   permission: 'rooms:read',
@@ -146,8 +149,22 @@ export const myRoomsTodayTool = registerTool<MyRoomsArgs>({
     const finished = mine
       .filter((r) => r.cleaning_status !== RoomCleaningStatus.IN_PROGRESS && !r.rework_assignment_id)
       .map((r) => r.number);
+    // Assigned to me and not started yet (owner, 2026-12-15): these come
+    // first. Rooms reserved for a colleague still on shift are never offered
+    // as "next" -- the app would refuse the Start.
+    const assigned = board.rooms
+      .filter((r) => r.assigned_to_me && r.cleaning_status === RoomCleaningStatus.UNCLEAN && !r.cleaned_by)
+      .map((r) => ({ number: r.number, minutes: r.ideal_minutes }));
+    const timing = mine
+      .filter((r) => r.actual_minutes != null && r.cleaning_status !== RoomCleaningStatus.IN_PROGRESS)
+      .map((r) => ({ number: r.number, actual: r.actual_minutes!, ideal: r.ideal_minutes }));
     const open = board.rooms.filter(
-      (r) => r.cleaning_status === RoomCleaningStatus.UNCLEAN && !r.cleaned_by && r.occupancy !== null && NEEDS_CLEAN.has(r.occupancy)
+      (r) =>
+        r.cleaning_status === RoomCleaningStatus.UNCLEAN &&
+        !r.cleaned_by &&
+        !(r.assigned_to && r.assignee_on_shift) &&
+        r.occupancy !== null &&
+        NEEDS_CLEAN.has(r.occupancy)
     );
     // Departures (full clean) before stayovers, as on the app's board.
     open.sort((a, b) => Number(a.occupancy === RoomOccupancy.STAYOVER) - Number(b.occupancy === RoomOccupancy.STAYOVER));
@@ -158,28 +175,55 @@ export const myRoomsTodayTool = registerTool<MyRoomsArgs>({
       rework,
       open_count: open.length,
       next: open.slice(0, MAX_NEXT).map((r) => ({ number: r.number, stayover: r.occupancy === RoomOccupancy.STAYOVER })),
+      assigned,
+      timing,
     };
   },
 
   compress: (raw: unknown): CompactResult => {
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
-    const r = raw as { hotel: string; cleaning: string[]; finished: string[]; rework?: string[]; open_count: number; next: Array<{ number: string; stayover: boolean }> };
+    const r = raw as {
+      hotel: string;
+      cleaning: string[];
+      finished: string[];
+      rework?: string[];
+      open_count: number;
+      next: Array<{ number: string; stayover: boolean }>;
+      assigned?: Array<{ number: string; minutes: number }>;
+      timing?: Array<{ number: string; actual: number; ideal: number }>;
+    };
     const parts: string[] = [];
+    if (r.assigned?.length) {
+      const total = r.assigned.reduce((n, a) => n + a.minutes, 0);
+      parts.push(
+        `Your rooms to clean: ${r.assigned.map((a) => `${a.number} (${formatMinutes(a.minutes)})`).join(', ')} -- ${formatMinutes(total)} in all.`
+      );
+    }
     if (r.rework?.length) {
       parts.push(`Sent back for rework: ${r.rework.join(', ')}. Open the room in the Rooms tab, fix it, add a photo and tap Done.`);
     }
     if (r.cleaning.length) parts.push(`You are cleaning ${r.cleaning.join(', ')}.`);
-    if (r.finished.length) parts.push(`Finished today: ${r.finished.join(', ')}.`);
+    if (r.finished.length) {
+      const t = new Map((r.timing ?? []).map((x) => [x.number, x]));
+      parts.push(
+        `Finished today: ${r.finished
+          .map((n) => (t.get(n) ? `${n} (${formatMinutes(t.get(n)!.actual)} of ${formatMinutes(t.get(n)!.ideal)})` : n))
+          .join(', ')}.`
+      );
+    }
     if (r.open_count === 0) parts.push(`No rooms are waiting to be cleaned at ${r.hotel}.`);
     else {
       const list = r.next.map((n) => (n.stayover ? `${n.number} (stayover)` : n.number)).join(', ');
       const more = r.open_count > r.next.length ? ` and ${r.open_count - r.next.length} more` : '';
-      parts.push(`Still to clean at ${r.hotel}: ${list}${more}.`);
+      parts.push(`${r.assigned?.length ? 'Open rooms anyone can take' : 'Still to clean'} at ${r.hotel}: ${list}${more}.`);
     }
-    return { summary: parts.join(' '), data: { cleaning: r.cleaning, finished: r.finished, rework: r.rework ?? [], open_count: r.open_count } };
+    return {
+      summary: parts.join(' '),
+      data: { cleaning: r.cleaning, finished: r.finished, rework: r.rework ?? [], open_count: r.open_count, assigned: (r.assigned ?? []).map((a) => a.number) },
+    };
   },
-  maxResultTokens: 300,
+  maxResultTokens: 400,
 });
 
 /* ------------------------------------------------------------------ *

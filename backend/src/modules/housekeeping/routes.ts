@@ -35,6 +35,12 @@ router.get('/board', requirePermission('rooms:read'), ...c.board);
 // Occupancy (managers).
 router.put('/occupancy', requireRole(MANAGERS), requirePermission('rooms:write'), ...c.setOccupancy);
 
+// Room assignment and ideal minutes (owner, 2026-12-15). Managers only;
+// the service re-checks scope (assertManagerOf) on every call.
+router.put('/assignments', requireRole(MANAGERS), requirePermission('rooms:write'), ...c.assignRooms);
+router.post('/assignments/copy', requireRole(MANAGERS), requirePermission('rooms:write'), ...c.copyAssignments);
+router.put('/setup/minutes', requireRole(MANAGERS), requirePermission('rooms:write'), ...c.setRoomMinutes);
+
 // Cleaning (workers only, as only workers log rooms -- rooms/routes.ts).
 router.post('/rooms/:room_id/start', requireRole('worker'), requirePermission('rooms:write'), ...c.startRoom);
 router.post('/rooms/:room_id/cancel', requireRole('worker'), requirePermission('rooms:write'), ...c.cancelStart);
