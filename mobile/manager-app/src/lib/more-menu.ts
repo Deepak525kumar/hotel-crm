@@ -1,9 +1,21 @@
+import type { SymbolViewProps } from 'expo-symbols';
+
+/** Colour family of a row's icon tile; resolved against the theme, never a literal. */
+export type MenuTone = 'primary' | 'success' | 'warning' | 'danger' | 'neutral';
+
 export type MenuItem = {
   route: string;
   label: string;
   hint?: string;
-  /** A single character, not an icon component — these apps ship no vector library. */
-  glyph: string;
+  /**
+   * SF Symbol name on iOS, Material icon name on Android. Replaced the
+   * one-character glyphs (2026-12-14, owner: the More tab looked "a little
+   * boring"); expo-symbols was already used by the tab bar.
+   */
+  symbol: Extract<SymbolViewProps['name'], object>;
+  tone: MenuTone;
+  /** One of the large tiles at the top: the places a manager opens every shift. */
+  quick?: boolean;
   /** Searchable terms beyond the label, so "rota" finds Calendar. */
   keywords?: string[];
 };
@@ -60,31 +72,31 @@ export function buildMenu(context: {
         {
           route: '/assignments',
           label: t('nav.assignments'),
-          glyph: '▤',
+          symbol: { ios: 'rectangle.stack', android: 'assignment' }, tone: 'primary', quick: true,
           keywords: ['shift', 'shifts', 'work'],
         },
         {
           route: '/(app)/attendance',
           label: t('nav.attendance'),
-          glyph: '◉',
+          symbol: { ios: 'person.badge.clock', android: 'how_to_reg' }, tone: 'success', quick: true,
           keywords: ['check in', 'check out', 'checked in', 'late', 'absent', 'no show', 'verify', 'timesheet'],
         },
         {
           route: '/housekeeping',
           label: t('nav.housekeeping'),
-          glyph: '▦',
+          symbol: { ios: 'bed.double', android: 'bed' }, tone: 'primary', quick: true,
           keywords: ['rooms', 'room board', 'occupancy', 'departure', 'stayover', 'zimmer', 'belegung'],
         },
         {
           route: '/requests',
           label: t('nav.requests'),
-          glyph: '✚',
+          symbol: { ios: 'megaphone', android: 'campaign' }, tone: 'warning', quick: true,
           keywords: ['job', 'broadcast', 'vacancy', 'open'],
         },
         {
           route: '/review-queue',
           label: t('nav.reviewQueue'),
-          glyph: '◷',
+          symbol: { ios: 'checkmark.seal', android: 'verified' }, tone: 'warning',
           keywords: ['approve', 'application', 'onboarding'],
         },
       ],
@@ -98,10 +110,10 @@ export function buildMenu(context: {
         {
           route: '/payslips',
           label: t('hr.payslipRequests'),
-          glyph: '€',
+          symbol: { ios: 'eurosign.circle', android: 'euro' }, tone: 'success',
           keywords: ['pay', 'payroll', 'salary', 'hr'],
         },
-        { route: '/documents', label: t('nav.docs'), glyph: '▣', keywords: ['file', 'upload', 'contract'] },
+        { route: '/documents', label: t('nav.docs'), symbol: { ios: 'doc.text', android: 'description' }, tone: 'neutral', keywords: ['file', 'upload', 'contract'] },
       ],
     },
     {
@@ -112,11 +124,11 @@ export function buildMenu(context: {
         // 2026-09-23, which sent the org-chart row to the hotels screen and
         // made React warn about two children with the same key — the duplicate
         // route was the key.
-        { route: '/hotels', label: t('nav.hotels'), glyph: '⌂', keywords: ['property', 'site'] },
+        { route: '/hotels', label: t('nav.hotels'), symbol: { ios: 'building.2', android: 'apartment' }, tone: 'primary', keywords: ['property', 'site'] },
         {
           route: '/hotel-groups',
           label: t('nav.hotelGroups'),
-          glyph: '⌗',
+          symbol: { ios: 'square.grid.3x3', android: 'domain' }, tone: 'neutral',
           keywords: ['group', 'region', 'portfolio'],
         },
       ],
@@ -125,11 +137,11 @@ export function buildMenu(context: {
       key: 'insight',
       title: t('nav.analytics'),
       items: [
-        { route: '/analytics', label: t('nav.analytics'), glyph: '◲', keywords: ['stats', 'report', 'kpi'] },
+        { route: '/analytics', label: t('nav.analytics'), symbol: { ios: 'chart.bar', android: 'bar_chart' }, tone: 'primary', keywords: ['stats', 'report', 'kpi'] },
         {
           route: '/leaderboard',
           label: t('nav.leaderboard'),
-          glyph: '★',
+          symbol: { ios: 'star', android: 'star' }, tone: 'warning',
           keywords: ['ranking', 'top', 'quality', 'rating'],
         },
         // S-37. The only way to reach three of the four report datasets:
@@ -137,7 +149,7 @@ export function buildMenu(context: {
         {
           route: '/reports',
           label: t('nav.reports'),
-          glyph: '⎙',
+          symbol: { ios: 'square.and.arrow.down', android: 'download' }, tone: 'neutral',
           keywords: ['export', 'xlsx', 'pdf', 'download', 'csv'],
         },
       ],
@@ -146,18 +158,18 @@ export function buildMenu(context: {
       key: 'account',
       title: t('nav.account'),
       items: [
-        { route: '/notifications', label: t('nav.notifications'), glyph: '◔', keywords: ['alert'] },
+        { route: '/notifications', label: t('nav.notifications'), symbol: { ios: 'bell', android: 'notifications' }, tone: 'danger', keywords: ['alert'] },
         // Gated on the live probe, exactly as `ChatLauncher` is -- see
         // `chatbotAvailable` above for the disagreement this closes.
         ...(chatbotAvailable
-          ? [
+          ? ([
               {
                 route: '/assistant',
                 label: t('chatbot.title'),
-                glyph: '✳',
+                symbol: { ios: 'sparkles', android: 'auto_awesome' }, tone: 'primary',
                 keywords: ['orla', 'ai', 'ask', 'help'],
               },
-            ]
+            ] satisfies MenuItem[])
           : []),
         // Settings lives on the Profile tab now, and is not duplicated here.
         //
@@ -179,7 +191,7 @@ export function buildMenu(context: {
         {
           route: '/admin/archive',
           label: t('nav.archive'),
-          glyph: '⎌',
+          symbol: { ios: 'archivebox', android: 'archive' }, tone: 'neutral',
           keywords: ['deleted', 'restore', 'archived'],
         },
       ],
@@ -212,4 +224,16 @@ export function filterMenu(groups: readonly MenuGroup[], query: string): MenuGro
       }),
     }))
     .filter((group) => group.items.length > 0);
+}
+
+/**
+ * The quick tiles, then the remaining groups without them. A quick item is
+ * not listed twice; a group left empty drops out.
+ */
+export function splitQuick(groups: readonly MenuGroup[]): { quick: MenuItem[]; rest: MenuGroup[] } {
+  const quick = groups.flatMap((g) => g.items.filter((i) => i.quick));
+  const rest = groups
+    .map((g) => ({ ...g, items: g.items.filter((i) => !i.quick) }))
+    .filter((g) => g.items.length > 0);
+  return { quick, rest };
 }

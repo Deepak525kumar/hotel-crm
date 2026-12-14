@@ -340,7 +340,8 @@
     "searchPlaceholder": "Mitarbeiter, Hotel oder Stadt",
     "searchNoMatch": "Keine Einsätze entsprechen dieser Suche.",
     "filterNoMatch": "Passen Sie Ihre Filter an.",
-    "noneYet": "Einsätze erscheinen, sobald Mitarbeiter einer Schicht zugewiesen sind."
+    "noneYet": "Einsätze erscheinen, sobald Mitarbeiter einer Schicht zugewiesen sind.",
+    "searchHint": "Mitarbeiter, Hotel oder Stadt suchen"
   },
   "settings": {
     "language": {
@@ -996,7 +997,15 @@
     "inOutTimes": "Ein: {{in}} · Aus: {{out}}",
     "searchPlaceholder": "Name oder Hotel",
     "last7Days": "Letzte 7 Tage",
-    "stillCheckedIn": "Noch eingecheckt"
+    "stillCheckedIn": "Noch eingecheckt",
+    "summaryTitle": "Letzte 30 Tage",
+    "summaryShifts": "Schichten",
+    "summaryHours": "Stunden",
+    "summaryLate": "Verspätet",
+    "lateBy": "{{count}} Min. zu spät",
+    "planned": "Geplant {{from}}–{{to}}",
+    "worked": "Gearbeitet {{time}}",
+    "verified": "Bestätigt"
   },
   "employees": {
     "noBlocked": "Keine gesperrten Mitarbeiter",

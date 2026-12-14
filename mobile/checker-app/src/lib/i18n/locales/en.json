@@ -340,7 +340,8 @@
     "searchPlaceholder": "Worker, hotel or city",
     "searchNoMatch": "No assignments match that search.",
     "filterNoMatch": "Try adjusting your filters.",
-    "noneYet": "Assignments appear once workers are placed on a shift."
+    "noneYet": "Assignments appear once workers are placed on a shift.",
+    "searchHint": "Search worker, hotel or city"
   },
   "settings": {
     "language": {
@@ -996,7 +997,15 @@
     "inOutTimes": "In: {{in}} · Out: {{out}}",
     "searchPlaceholder": "Name or hotel",
     "last7Days": "Last 7 days",
-    "stillCheckedIn": "Still checked in"
+    "stillCheckedIn": "Still checked in",
+    "summaryTitle": "Last 30 days",
+    "summaryShifts": "Shifts",
+    "summaryHours": "Hours",
+    "summaryLate": "Late",
+    "lateBy": "{{count}} min late",
+    "planned": "Planned {{from}}–{{to}}",
+    "worked": "Worked {{time}}",
+    "verified": "Verified"
   },
   "employees": {
     "noBlocked": "No blocked employees",

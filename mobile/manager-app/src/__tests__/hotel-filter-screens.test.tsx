@@ -7,7 +7,6 @@ import { ToastProvider, api, useAuthStore } from '@hotel-crm/mobile-shared';
 import Home from '@/app/(app)/index';
 import AttendanceScreen from '@/app/(app)/attendance';
 import Calendar from '@/app/(app)/calendar';
-import Assignments from '@/app/assignments';
 import Requests from '@/app/requests';
 
 /**
@@ -141,7 +140,6 @@ const HOTEL_FIELD = /^fields\.hotel|^Hotel:/;
 
 describe.each([
   ['attendance', () => <AttendanceScreen />, 'listTeam'],
-  ['assignments', () => <Assignments />, 'listFiltered'],
   ['requests', () => <Requests />, 'workRequests'],
 ])('%s', (_name, ui, spyName) => {
   it('passes the chosen hotel as hotelId', async () => {

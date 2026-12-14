@@ -5,6 +5,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { getCoordinatesIfAvailable } from '@/lib/optional-location';
 import { ThemedText } from '@/components/themed-text';
+import { ShiftAttendanceCard } from '@/components/ShiftAttendanceCard';
+import { ShiftLinksCard } from '@/components/ShiftLinksCard';
 import { ThemedView } from '@/components/themed-view';
 import { INSPECTION_BOARD_KEY } from '@/hooks/use-inspection-board';
 import { api } from '@/lib/api';
@@ -230,68 +232,17 @@ export default function ShiftDetailScreen() {
               coordinates yet; mapsUrlFor prefers them automatically once they
               exist. */}
           {hotel && (
-            <ThemedView type="backgroundElement" style={styles.section}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => void openDirections()}
-                style={({ pressed }) => [styles.linkRow, { opacity: pressed ? 0.7 : 1 }]}
-              >
-                <ThemedText type="smallBold">
-                  {t('shifts.openInMaps', 'Open in Maps')}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {hasCoordinates(hotel)
-                    ? t('shifts.exactLocation', 'Exact location')
-                    : t('shifts.addressSearch', 'By address')}
-                </ThemedText>
-              </Pressable>
-              {hotel.contact_phone && (
-                <>
-                  <View style={styles.divider} />
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => void Linking.openURL(`tel:${hotel.contact_phone}`)}
-                    style={({ pressed }) => [styles.linkRow, { opacity: pressed ? 0.7 : 1 }]}
-                  >
-                    <ThemedText type="smallBold">{t('shifts.callHotel', 'Call hotel')}</ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">{hotel.contact_phone}</ThemedText>
-                  </Pressable>
-                </>
-              )}
-              {hotel.contact_email && (
-                <>
-                  <View style={styles.divider} />
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => void Linking.openURL(`mailto:${hotel.contact_email}`)}
-                    style={({ pressed }) => [styles.linkRow, { opacity: pressed ? 0.7 : 1 }]}
-                  >
-                    <ThemedText type="smallBold">{t('shifts.emailHotel', 'Email hotel')}</ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">{hotel.contact_email}</ThemedText>
-                  </Pressable>
-                </>
-              )}
-            </ThemedView>
+            <ShiftLinksCard
+              address={formatHotelAddress(hotel)}
+              exact={hasCoordinates(hotel)}
+              phone={hotel.contact_phone}
+              email={hotel.contact_email}
+              onDirections={() => void openDirections()}
+            />
           )}
 
           <ThemedText type="small" themeColor="textSecondary" style={styles.sectionLabel}>{t("nav.attendance")}</ThemedText>
-          <ThemedView type="backgroundElement" style={styles.section}>
-            <InfoRow
-              label={t('shifts.checkIn')}
-              value={att?.check_in_at ? new Date(att.check_in_at).toLocaleTimeString() : '—'}
-            />
-            <View style={styles.divider} />
-            <InfoRow
-              label={t('shifts.checkOut')}
-              value={att?.check_out_at ? new Date(att.check_out_at).toLocaleTimeString() : '—'}
-            />
-            {att?.status ? (
-              <>
-                <View style={styles.divider} />
-                <InfoRow label={t('shifts.attendanceStatus')} value={att.status} />
-              </>
-            ) : null}
-          </ThemedView>
+          <ShiftAttendanceCard att={att ?? null} />
 
           {canCheckIn && (
             <Pressable

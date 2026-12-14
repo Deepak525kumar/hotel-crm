@@ -1,4 +1,4 @@
-import { buildMenu, filterMenu } from '@/lib/more-menu';
+import { buildMenu, filterMenu, splitQuick } from '@/lib/more-menu';
 
 const t = (key: string) => key;
 
@@ -138,5 +138,29 @@ describe('menu search', () => {
 
   it('returns nothing for a term that matches nothing', () => {
     expect(filterMenu(menu, 'zzzzz')).toEqual([]);
+  });
+});
+
+// 2026-12-14 redesign: four large tiles on top, listed nowhere else.
+describe('the More quick tiles', () => {
+  const menu = buildMenu({ t, role: 'regional_manager', scopeKind: 'group', chatbotAvailable: true });
+
+  it('are the four places opened every shift', () => {
+    expect(splitQuick(menu).quick.map((i) => i.route)).toEqual(['/assignments', '/(app)/attendance', '/housekeeping', '/requests']);
+  });
+
+  it('are not listed a second time, and no group is left empty', () => {
+    const { quick, rest } = splitQuick(menu);
+    const listed = rest.flatMap((g) => g.items.map((i) => i.route));
+    for (const q of quick) expect(listed).not.toContain(q.route);
+    expect(rest.every((g) => g.items.length > 0)).toBe(true);
+  });
+
+  it('every row has an icon and a tone', () => {
+    for (const item of menu.flatMap((g) => g.items)) {
+      expect(item.symbol.ios).toBeTruthy();
+      expect(item.symbol.android).toBeTruthy();
+      expect(['primary', 'success', 'warning', 'danger', 'neutral']).toContain(item.tone);
+    }
   });
 });

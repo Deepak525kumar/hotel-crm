@@ -340,7 +340,8 @@
     "searchPlaceholder": "Employé, hôtel ou ville",
     "searchNoMatch": "Aucune affectation ne correspond à cette recherche.",
     "filterNoMatch": "Essayez d’ajuster vos filtres.",
-    "noneYet": "Les affectations apparaissent une fois les employés placés sur un service."
+    "noneYet": "Les affectations apparaissent une fois les employés placés sur un service.",
+    "searchHint": "Rechercher un employé, un hôtel ou une ville"
   },
   "settings": {
     "language": {
@@ -996,7 +997,15 @@
     "inOutTimes": "Entrée : {{in}} · Sortie : {{out}}",
     "searchPlaceholder": "Nom ou hôtel",
     "last7Days": "7 derniers jours",
-    "stillCheckedIn": "Toujours pointé"
+    "stillCheckedIn": "Toujours pointé",
+    "summaryTitle": "30 derniers jours",
+    "summaryShifts": "Services",
+    "summaryHours": "Heures",
+    "summaryLate": "En retard",
+    "lateBy": "{{count}} min de retard",
+    "planned": "Prévu {{from}}–{{to}}",
+    "worked": "Travaillé {{time}}",
+    "verified": "Vérifié"
   },
   "employees": {
     "noBlocked": "Aucun employé bloqué",

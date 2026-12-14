@@ -160,6 +160,18 @@ export interface Attendance {
   status: AttendanceStatus;
   notes?: string;
   created_at: string;
+  /**
+   * On the wire (AttendanceDto) all along and never declared here, so the
+   * Attendance tab could show neither where a shift was nor its planned
+   * hours (owner, 2026-12-14: "cards that are empty with say expected").
+   */
+  hotel_id?: string;
+  hotel?: { id: string; name: string; city: string } | null;
+  expected_start?: string | null;
+  expected_end?: string | null;
+  minutes_late?: number | null;
+  minutes_worked?: number | null;
+  is_verified?: boolean;
 }
 
 export interface Notification {

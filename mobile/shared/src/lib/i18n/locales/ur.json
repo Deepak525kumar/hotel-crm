@@ -341,7 +341,8 @@
     "searchPlaceholder": "ورکر، ہوٹل یا شہر",
     "searchNoMatch": "اس تلاش سے کوئی تفویض نہیں ملی۔",
     "filterNoMatch": "اپنے فلٹرز تبدیل کر کے دیکھیں۔",
-    "noneYet": "ورکرز کو شفٹ پر تعینات کرنے کے بعد تفویضات ظاہر ہوں گی۔"
+    "noneYet": "ورکرز کو شفٹ پر تعینات کرنے کے بعد تفویضات ظاہر ہوں گی۔",
+    "searchHint": "کارکن، ہوٹل یا شہر تلاش کریں"
   },
   "settings": {
     "language": {
@@ -997,7 +998,15 @@
     "inOutTimes": "اِن: {{in}} · آؤٹ: {{out}}",
     "searchPlaceholder": "نام یا ہوٹل",
     "last7Days": "پچھلے 7 دن",
-    "stillCheckedIn": "ابھی تک چیک اِن"
+    "stillCheckedIn": "ابھی تک چیک اِن",
+    "summaryTitle": "پچھلے 30 دن",
+    "summaryShifts": "شفٹیں",
+    "summaryHours": "گھنٹے",
+    "summaryLate": "تاخیر",
+    "lateBy": "{{count}} منٹ تاخیر",
+    "planned": "طے شدہ {{from}}–{{to}}",
+    "worked": "کام کیا {{time}}",
+    "verified": "تصدیق شدہ"
   },
   "employees": {
     "noBlocked": "کوئی بلاک شدہ ملازم نہیں",

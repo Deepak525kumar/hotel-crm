@@ -1,3 +1,4 @@
+import { NotificationBell } from '@/components/NotificationBell';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -287,7 +288,7 @@ export default function Home() {
             <RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />
           }
         >
-          <ScreenHeader title={t('nav.home')} />
+          <ScreenHeader title={t('nav.home')} action={<NotificationBell />} />
           <ScopeNote scope={scope} />
           <HotelPicker scope={scope} value={hotelId} onChange={setHotelId} />
 

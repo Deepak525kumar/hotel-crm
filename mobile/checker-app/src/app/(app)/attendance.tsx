@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -7,39 +7,34 @@ import { useTranslation } from 'react-i18next';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { NotificationBell } from '@/components/NotificationBell';
+import { ATTENDANCE_TONE } from '@/components/ShiftAttendanceCard';
 import { Badge, Card, EmptyState, ScreenHeader } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
-import { useAuthStore } from '@/stores/auth-store';
 import { calendarDateOf, calendarTimeOf, formatDay } from '@/lib/calendar-dates';
-import { formatDuration, workedMinutes } from '@/lib/attendance-format';
-import type { AttendanceRecord, AttendanceStatus } from '@/types/api';
-
-// Mirrors the tone language used on the shifts list: present/excused read as
-// settled, absent as a problem, late/partial as needing a look.
-const STATUS_TONE: Record<AttendanceStatus, 'success' | 'danger' | 'warning' | 'neutral'> = {
-  PRESENT: 'success',
-  EXCUSED: 'success',
-  ABSENT: 'danger',
-  LATE: 'warning',
-  PARTIAL: 'warning',
-  EXPECTED: 'neutral',
-};
+import { formatDuration } from '@/lib/attendance-format';
+import { isPlaceholder, minutesOf, recordInstant, summarize } from '@/lib/attendance-view';
+import { useAuthStore } from '@/stores/auth-store';
+import type { AttendanceRecord } from '@/types/api';
 
 /**
- * The worker's own attendance history.
+ * The checker's own attendance history.
  *
  * The web app has had an attendance view since Epic 3; mobile had the check-in
  * action but no way to look back at what was recorded, so a worker disputing a
  * shift's hours had nothing to point at.
+ *
+ * 2026-12-14 (owner: "cards that are empty with say expected … shift
+ * details"): placeholder records written when a shift is planned are left
+ * out (see isPlaceholder); a 30-day summary sits on top; each card names the
+ * hotel and shows planned hours, in/out, worked time, lateness and whether a
+ * manager has verified it -- fields the API sent all along.
  */
-function time(iso?: string | null): string {
-  return iso ? calendarTimeOf(iso) : '—';
-}
-
 export default function AttendanceScreen() {
   const { t } = useTranslation();
   const router = useRouter();
+  const theme = useTheme();
   const { user } = useAuthStore();
   const [items, setItems] = useState<AttendanceRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -63,6 +58,23 @@ export default function AttendanceScreen() {
     void load();
   }, [load]);
 
+  const rows = useMemo(() => items.filter((a) => !isPlaceholder(a)), [items]);
+  // Recomputed per load, not per render: "now" only matters to the day.
+  const summary = useMemo(() => summarize(rows, new Date()), [rows]);
+
+  const header = (
+    <Card>
+      <ThemedText type="small" themeColor="textSecondary">
+        {t('attendance.summaryTitle')}
+      </ThemedText>
+      <View style={styles.stats}>
+        <Stat label={t('attendance.summaryShifts')} value={String(summary.shifts)} />
+        <Stat label={t('attendance.summaryHours')} value={formatDuration(summary.minutes)} />
+        <Stat label={t('attendance.summaryLate')} value={String(summary.late)} warn={summary.late > 0} />
+      </View>
+    </Card>
+  );
+
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
@@ -72,9 +84,10 @@ export default function AttendanceScreen() {
           <ActivityIndicator style={styles.loader} />
         ) : (
           <FlatList
-            data={items}
+            data={rows}
             keyExtractor={(i) => i.id}
             contentContainerStyle={styles.list}
+            ListHeaderComponent={rows.length > 0 ? header : null}
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}
@@ -86,32 +99,62 @@ export default function AttendanceScreen() {
             }
             ListEmptyComponent={<EmptyState title={t('attendance.noneFound')} />}
             renderItem={({ item }) => {
-              const minutes = workedMinutes(item);
+              const minutes = minutesOf(item);
+              const when = recordInstant(item);
+              const late = item.minutes_late ?? 0;
               return (
-                // The record alone does not say which shift it belongs to --
-                // where, when, for which hotel. That detail already exists on
-                // the shift screen, so the row links to it.
+                // The record alone does not say which shift it belongs to;
+                // the shift screen has the full detail, so the card links there.
                 <Pressable
                   onPress={() => router.push(`/shift/${item.assignment_id}`)}
                   accessibilityRole="button"
                   accessibilityLabel={t('attendance.viewAssignment')}
                   style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1 }]}
                 >
-                <Card>
-                  <View style={styles.row}>
-                    <ThemedText type="smallBold">
-                      {item.check_in_at ? formatDay(calendarDateOf(item.check_in_at)) : '—'}
-                    </ThemedText>
-                    <Badge
-                      label={t(`attendance.status${item.status}`, item.status)}
-                      tone={STATUS_TONE[item.status]}
-                    />
-                  </View>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {time(item.check_in_at)} – {time(item.check_out_at)}
-                    {minutes !== null ? ` · ${formatDuration(minutes)}` : ''}
-                  </ThemedText>
-                </Card>
+                  <Card>
+                    <View style={styles.row}>
+                      <View style={styles.titleCol}>
+                        <ThemedText type="smallBold" numberOfLines={1}>
+                          {when ? formatDay(calendarDateOf(when)) : '—'}
+                        </ThemedText>
+                        {item.hotel?.name ? (
+                          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                            {item.hotel.name}
+                          </ThemedText>
+                        ) : null}
+                      </View>
+                      <Badge label={t(`attendance.status${item.status}`, item.status)} tone={ATTENDANCE_TONE[item.status]} />
+                    </View>
+                    {item.expected_start && item.expected_end ? (
+                      <ThemedText type="small" themeColor="textSecondary">
+                        {t('attendance.planned', {
+                          from: calendarTimeOf(item.expected_start),
+                          to: calendarTimeOf(item.expected_end),
+                        })}
+                      </ThemedText>
+                    ) : null}
+                    <View style={styles.times}>
+                      <ThemedText type="small">
+                        {item.check_in_at ? calendarTimeOf(item.check_in_at) : '—'} –{' '}
+                        {item.check_out_at ? calendarTimeOf(item.check_out_at) : t('attendance.stillCheckedIn')}
+                      </ThemedText>
+                      {minutes !== null ? (
+                        <ThemedText type="small" themeColor="textSecondary">
+                          {formatDuration(minutes)}
+                        </ThemedText>
+                      ) : null}
+                    </View>
+                    {late > 0 || item.is_verified ? (
+                      <View style={styles.tags}>
+                        {late > 0 ? <Badge label={t('attendance.lateBy', { count: late })} tone="warning" /> : null}
+                        {item.is_verified ? (
+                          <ThemedText type="small" style={{ color: theme.success }}>
+                            ✓ {t('attendance.verified')}
+                          </ThemedText>
+                        ) : null}
+                      </View>
+                    ) : null}
+                  </Card>
                 </Pressable>
               );
             }}
@@ -122,10 +165,29 @@ export default function AttendanceScreen() {
   );
 }
 
+function Stat({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.stat}>
+      <ThemedText type="subtitle" style={warn ? { color: theme.warning } : undefined}>
+        {value}
+      </ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        {label}
+      </ThemedText>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1 },
   safeArea: { flex: 1, paddingHorizontal: Spacing.three, paddingTop: Spacing.three },
   loader: { marginTop: Spacing.five },
   list: { gap: Spacing.two, paddingBottom: Spacing.five },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
+  titleCol: { flex: 1, minWidth: 0 },
+  times: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two },
+  stats: { flexDirection: 'row', justifyContent: 'space-between', marginTop: Spacing.two },
+  stat: { flex: 1, alignItems: 'center', gap: 2 },
 });

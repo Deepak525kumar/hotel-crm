@@ -341,7 +341,8 @@
     "searchPlaceholder": "الموظف أو الفندق أو المدينة",
     "searchNoMatch": "لا توجد تعيينات تطابق هذا البحث.",
     "filterNoMatch": "حاول تعديل عوامل التصفية.",
-    "noneYet": "تظهر التعيينات بمجرد تعيين الموظفين في وردية."
+    "noneYet": "تظهر التعيينات بمجرد تعيين الموظفين في وردية.",
+    "searchHint": "ابحث عن موظف أو فندق أو مدينة"
   },
   "settings": {
     "language": {
@@ -997,7 +998,15 @@
     "inOutTimes": "دخول: {{in}} · خروج: {{out}}",
     "searchPlaceholder": "الاسم أو الفندق",
     "last7Days": "آخر 7 أيام",
-    "stillCheckedIn": "ما زال مسجلاً للدخول"
+    "stillCheckedIn": "ما زال مسجلاً للدخول",
+    "summaryTitle": "آخر 30 يومًا",
+    "summaryShifts": "المناوبات",
+    "summaryHours": "الساعات",
+    "summaryLate": "تأخير",
+    "lateBy": "تأخير {{count}} دقيقة",
+    "planned": "المخطط {{from}}–{{to}}",
+    "worked": "مدة العمل {{time}}",
+    "verified": "تم التحقق"
   },
   "employees": {
     "noBlocked": "لا يوجد موظفون محظورون",

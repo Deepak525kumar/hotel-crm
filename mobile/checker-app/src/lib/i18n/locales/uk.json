@@ -340,7 +340,8 @@
     "searchPlaceholder": "Працівник, готель або місто",
     "searchNoMatch": "Немає призначень, що відповідають пошуку.",
     "filterNoMatch": "Спробуйте змінити фільтри.",
-    "noneYet": "Призначення з’являються, коли працівників призначено на зміну."
+    "noneYet": "Призначення з’являються, коли працівників призначено на зміну.",
+    "searchHint": "Пошук працівника, готелю або міста"
   },
   "settings": {
     "language": {
@@ -996,7 +997,15 @@
     "inOutTimes": "Вхід: {{in}} · Вихід: {{out}}",
     "searchPlaceholder": "Ім’я або готель",
     "last7Days": "Останні 7 днів",
-    "stillCheckedIn": "Ще на зміні"
+    "stillCheckedIn": "Ще на зміні",
+    "summaryTitle": "Останні 30 днів",
+    "summaryShifts": "Зміни",
+    "summaryHours": "Години",
+    "summaryLate": "Запізнення",
+    "lateBy": "Запізнення {{count}} хв",
+    "planned": "Заплановано {{from}}–{{to}}",
+    "worked": "Відпрацьовано {{time}}",
+    "verified": "Підтверджено"
   },
   "employees": {
     "noBlocked": "Немає заблокованих працівників",
