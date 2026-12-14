@@ -782,6 +782,8 @@ export interface BoardRoom {
   room_log_id: string | null;
   mine: boolean;
   note: string | null;
+  /** Cleaned on this earlier day (YYYY-MM-DD) and still not inspected; see the backend's INSPECTION_CARRY_DAYS. */
+  carried_over_from?: string | null;
 }
 
 export interface BoardFloor {

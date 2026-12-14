@@ -31,6 +31,7 @@ import {
   resolveRoomDayForInspection,
   roomDayLocation,
   returnRoomFromRework,
+  INSPECTION_CARRY_DAYS,
 } from '../housekeeping/inspection-link.js';
 import { ChecklistError, scoreFromTicks } from './inspection-checklist.js';
 // Shared with the assignments search: every free-text search needs this, and a
@@ -1058,7 +1059,7 @@ export class QualityService extends BaseService {
     if (!where) {
       throw new ForbiddenError(actor.role === 'checker' ? CHECKER_NOT_ON_SITE : 'Cannot inspect for this hotel');
     }
-    await this.assertCanInspect(where, actor, 'Cannot inspect for this hotel');
+    await this.assertCanInspect(where, actor, 'Cannot inspect for this hotel', true);
     const t = await resolveRoomDayForInspection(this.prisma, roomDayId);
     const workerId = t.cleaned_by_id ?? t.log.worker_id;
     let assignmentId = t.log.assignment_id;
@@ -1117,7 +1118,12 @@ export class QualityService extends BaseService {
   private async assertCanInspect(
     assignment: { hotel_id: string; day: Date },
     actor: Actor,
-    forbiddenMessage: string
+    forbiddenMessage: string,
+    // Board inspections only: a room left in INSPECTION on an earlier day
+    // (within INSPECTION_CARRY_DAYS) may be checked by a checker on shift
+    // at that hotel TODAY. See INSPECTION_CARRY_DAYS for the deadlock this
+    // ends. The legacy path keeps the same-day rule.
+    carryOver = false
   ): Promise<void> {
     if (isScopedManagerRole(actor.role)) {
       const inScope = await isHotelInScope(actor.scope ?? null, assignment.hotel_id);
@@ -1125,11 +1131,17 @@ export class QualityService extends BaseService {
         throw new ForbiddenError(forbiddenMessage);
       }
     } else if (actor.role === 'checker') {
+      const days = [assignment.day];
+      if (carryOver) {
+        const today = new Date(`${todayInCalendarTimezone()}T00:00:00.000Z`);
+        const age = Math.round((today.getTime() - assignment.day.getTime()) / 86_400_000);
+        if (age > 0 && age <= INSPECTION_CARRY_DAYS) days.push(today);
+      }
       const checkerAssignment = await this.prisma.workerAssignment.findFirst({
         where: {
           worker_id: actor.userId,
           hotel_id: assignment.hotel_id,
-          day: assignment.day,
+          day: { in: days },
           status: { in: ACTIVE_ASSIGNMENT_STATUSES },
         },
       });
@@ -1252,7 +1264,7 @@ export class QualityService extends BaseService {
       throw new ValidationError('That room does not belong to the cleaner\'s shift');
     }
 
-    await this.assertCanInspect(assignment, actor, 'Cannot inspect for this hotel');
+    await this.assertCanInspect(assignment, actor, 'Cannot inspect for this hotel', !!board);
     // Authorization first, business rule second -- an actor who may not inspect
     // this assignment gets that answer, not a hint about its state.
     this.assertShiftHasStarted(assignment);

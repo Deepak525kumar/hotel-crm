@@ -223,7 +223,13 @@ describe('room board (real database)', () => {
 
   it('checkers see the inspection queue and cannot set CLEAN directly', async () => {
     const board = await hk.board(chk, { status: 'INSPECTION' });
-    expect(board.floors.flatMap((f) => f.rooms).map((r) => r.number).sort()).toEqual(['101', '102', '103']);
+    // 201 was finished on last night's shift and never inspected. Until
+    // 2026-12-15 it vanished from today's queue for good (the inspection
+    // "deadlock"); it is now carried over, marked with the day it was cleaned.
+    const rooms = board.floors.flatMap((f) => f.rooms);
+    expect(rooms.map((r) => r.number).sort()).toEqual(['101', '102', '103', '201']);
+    expect(rooms.find((r) => r.number === '201')?.carried_over_from).toBe(yesterday.toISOString().slice(0, 10));
+    expect(rooms.find((r) => r.number === '101')?.carried_over_from).toBeUndefined();
     await expect(hk.setStatus(chk, roomId['201']!, { status: 'CLEAN' })).rejects.toThrow(/checking/);
   });
 

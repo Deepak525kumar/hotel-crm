@@ -23,8 +23,15 @@ import type { Board, BoardRoom } from '@/types/api';
  * links that check by room_log_id instead. The "not on this list" link is
  * always there for a room a cleaner never logged at all.
  */
+/** "2026-12-14" -> "Mon 14 Dec" in the app language, Berlin calendar day. */
+export function carriedDayLabel(day: string, lang?: string): string {
+  return new Intl.DateTimeFormat(lang || undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Berlin' }).format(
+    new Date(`${day.slice(0, 10)}T12:00:00Z`)
+  );
+}
+
 export function InspectionBoard({ board, onRefresh }: { board: Board; onRefresh: () => Promise<unknown> }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const [refreshing, setRefreshing] = useState(false);
@@ -41,14 +48,20 @@ export function InspectionBoard({ board, onRefresh }: { board: Board; onRefresh:
 
   const tile = (r: BoardRoom) => {
     const name = r.cleaned_by?.name ?? t('roomCheck.unknownCleaner', 'Unknown cleaner');
-    const time = r.cleaning_finished_at ? calendarTimeOf(r.cleaning_finished_at) : '';
+    // A room left waiting from an earlier day (owner report 2026-12-15, the
+    // inspection "deadlock") shows that day in front of the time, with an
+    // amber edge, so the checker sees it is overdue and takes it first.
+    const carried = r.carried_over_from ? carriedDayLabel(r.carried_over_from, i18n.language) : null;
+    const clock = r.cleaning_finished_at ? calendarTimeOf(r.cleaning_finished_at) : '';
+    const time = carried ? `${carried}${clock ? ` ${clock}` : ''}` : clock;
     const open = () => {
       if (isBoardCheckable(r)) router.push(`/inspection/room/${r.room_day_id}` as never);
       else router.push('/inspection/select-room');
     };
     return (
       <Pressable
-        key={r.room_id}
+        // room_day_id: the same room can wait from yesterday AND today.
+        key={r.room_day_id ?? r.room_id}
         testID={`room-tile-${r.number}`}
         onPress={open}
         accessibilityRole="button"
@@ -57,7 +70,7 @@ export function InspectionBoard({ board, onRefresh }: { board: Board; onRefresh:
           styles.tile,
           // INSPECTION's colour on every board (worker, manager, web): teal, not
           // amber -- amber means "being cleaned" (review 2026-12-14).
-          { backgroundColor: theme.primarySubtle, borderColor: theme.primary, opacity: pressed ? 0.7 : 1 },
+          { backgroundColor: theme.primarySubtle, borderColor: carried ? theme.warning : theme.primary, opacity: pressed ? 0.7 : 1 },
         ]}
       >
         <ThemedText type="smallBold" style={[styles.tileNumber, { color: theme.text }]} numberOfLines={1}>

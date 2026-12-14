@@ -97,6 +97,10 @@ export interface BoardRoomDto {
   // instead of routing room -> Schedule -> shift -> rework (owner,
   // 2026-12-14). Null for everyone else, and once the rework is submitted.
   rework_assignment_id: string | null;
+  // Set only on the checker's "waiting for inspection" board, for a room
+  // cleaned on an earlier day and still not inspected (YYYY-MM-DD). See
+  // INSPECTION_CARRY_DAYS. Optional so older clients ignore it.
+  carried_over_from?: string | null;
 }
 
 export interface BoardDto {

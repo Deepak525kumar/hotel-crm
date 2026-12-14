@@ -63,6 +63,25 @@ export async function roomDayLocation(prisma: PrismaClient, roomDayId: string) {
  * Step 2, AFTER the caller has authorized the hotel: the state checks, whose
  * messages name the room. Read-only; every fact is re-checked in the tx.
  */
+/**
+ * How many days back a room still waiting for inspection is carried onto
+ * the checker's board, and may be inspected by a checker on shift TODAY.
+ *
+ * Owner report 2026-12-15, "deadlock": a cleaner finished a room and went
+ * home; no checker inspected it that day; from the next morning the room was
+ * stuck in INSPECTION forever. The board only loaded today's rows, so the
+ * room never showed, and the checker gate required a shift on the SAME day
+ * the room was cleaned, so even by id it was refused ("Checker must have an
+ * active assignment at the same hotel on the same day"). Nothing could move
+ * it but a manager by hand.
+ *
+ * Three days, matching the rework expiry window: long enough to cover a
+ * weekend with no checker, short enough that a checker is not handed a
+ * week-old room nobody can still judge. Older ones a manager settles with a
+ * status change.
+ */
+export const INSPECTION_CARRY_DAYS = 3;
+
 export async function resolveRoomDayForInspection(
   prisma: PrismaClient,
   roomDayId: string

@@ -14,6 +14,7 @@ import type { UserScope } from '../../lib/jwt.js';
 import { roomKey } from '../rooms/types.js';
 import { RoomService, roomService as defaultRoomService } from '../rooms/service.js';
 import type { BoardDto, BoardRoomDto } from './types.js';
+import { INSPECTION_CARRY_DAYS } from './inspection-link.js';
 
 /**
  * Room board (ADR-076, owner decision 2026-12-13).
@@ -457,6 +458,51 @@ export class HousekeepingService extends BaseService {
       }
     }
 
+    // Rooms still waiting for inspection from the days before (owner report
+    // 2026-12-15, the "deadlock" -- see INSPECTION_CARRY_DAYS). Only on the
+    // inspection view, and only when looking at today: a past day's board
+    // shows that day as it was.
+    const carried = new Map<string, BoardRoomDto[]>();
+    if (query.status === RoomCleaningStatus.INSPECTION && daysFromToday(day) === 0) {
+      const since = new Date(day);
+      since.setUTCDate(since.getUTCDate() - INSPECTION_CARRY_DAYS);
+      const rows = await this.prisma.roomDay.findMany({
+        where: {
+          hotel_id: hotelId,
+          day: { gte: since, lt: day },
+          cleaning_status: RoomCleaningStatus.INSPECTION,
+          room_log_id: { not: null },
+          room: { active: true },
+        },
+        orderBy: { day: 'asc' },
+        include: {
+          room: { select: { id: true, number: true, kind: true, floor_id: true } },
+          cleaned_by: { select: { id: true, first_name: true, last_name: true } },
+        },
+      });
+      for (const d of rows) {
+        const list = carried.get(d.room.floor_id) ?? [];
+        list.push({
+          room_id: d.room.id,
+          room_day_id: d.id,
+          number: d.room.number,
+          kind: d.room.kind,
+          occupancy: d.occupancy,
+          cleaning_status: d.cleaning_status,
+          cleaned_by: d.cleaned_by ? { id: d.cleaned_by.id, name: fullName(d.cleaned_by) } : null,
+          cleaning_started_at: d.cleaning_started_at?.toISOString() ?? null,
+          cleaning_finished_at: d.cleaning_finished_at?.toISOString() ?? null,
+          room_log_id: d.room_log_id,
+          mine: d.cleaned_by_id === actor.userId,
+          note: d.note,
+          from_typed_log: false,
+          rework_assignment_id: null,
+          carried_over_from: isoDay(d.day),
+        });
+        carried.set(d.room.floor_id, list);
+      }
+    }
+
     return {
       hotel,
       day: isoDay(day),
@@ -490,7 +536,8 @@ export class HousekeepingService extends BaseService {
               rework_assignment_id: reworkByLog.get((viaTyped ? typed!.id : d?.room_log_id) ?? '') ?? null,
             };
           });
-          const filtered = query.status ? rooms.filter((r) => r.cleaning_status === query.status) : rooms;
+          const earlier = carried.get(f.id) ?? [];
+          const filtered = [...earlier, ...(query.status ? rooms.filter((r) => r.cleaning_status === query.status) : rooms)];
           return {
             id: f.id,
             name: f.name,
@@ -499,7 +546,7 @@ export class HousekeepingService extends BaseService {
               stayovers: rooms.filter((r) => r.occupancy === RoomOccupancy.STAYOVER).length,
               arrivals: rooms.filter((r) => r.occupancy === RoomOccupancy.ARRIVAL || r.occupancy === RoomOccupancy.DEPARTURE_ARRIVAL).length,
               unclean: rooms.filter((r) => r.cleaning_status === RoomCleaningStatus.UNCLEAN).length,
-              inspection: rooms.filter((r) => r.cleaning_status === RoomCleaningStatus.INSPECTION).length,
+              inspection: rooms.filter((r) => r.cleaning_status === RoomCleaningStatus.INSPECTION).length + earlier.length,
               not_set: rooms.filter((r) => r.cleaning_status === null).length,
             },
             rooms: filtered,
