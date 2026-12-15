@@ -204,7 +204,7 @@ export const assignRoomsTool = registerTool<AssignArgs>({
   description:
     'Gives specific rooms to one cleaner for a day on the room board, so only they clean them -- or takes rooms ' +
     "off a cleaner, moves rooms between cleaners, or copies the day before's room assignments. Use when a manager " +
-    'says give, assign, allocate, hand, take off, remove from, move, swap rooms for a person. Examples: ' +
+    'says give, assign, allocate, hand, take off, remove from, cancel, delete, move, swap rooms for a person ("cancel Ben\'s rooms for tomorrow" -> unassign). Examples: ' +
     '"give Ada rooms 101-105 today" -> worker_name="Ada", rooms="101-105", day=today; ' +
     '"Ben takes the 2. OG tomorrow" -> worker_name="Ben", rooms="2. OG", day=tomorrow; ' +
     '"give the open rooms to Ben" -> rooms="unassigned", worker_name="Ben"; ' +
@@ -376,7 +376,7 @@ export const setRoomMinutesTool = registerTool<MinutesArgs>({
   description:
     'Records how long a room should take to clean (its ideal time in minutes), for named rooms, a floor, every room, ' +
     'or as the hotel default for rooms without their own time. The cleaner sees it, and earned work time is ' +
-    'counted from it. Use when a manager says a room takes, needs, should take N minutes. Examples: ' +
+    'counted from it. Use when a manager says a room takes, needs, should take N minutes, or wants to set, change or update a room\'s cleaning time. Examples: ' +
     '"each room takes half an hour" -> all_rooms=true, duration="half an hour"; ' +
     '"suites 501-504 need 60 minutes" -> rooms="501-504", duration="60 minutes"; ' +
     '"the 2. OG takes 25 min per room" -> rooms="2. OG", duration="25 min"; ' +

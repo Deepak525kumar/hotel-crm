@@ -213,13 +213,42 @@ describe('ideal minutes and earned time (real database)', () => {
     expect(rooms.find((r) => r.number === '103')!.ideal_minutes).toBe(90);
   });
 
-  it('a re-clean of the same room earns nothing extra', async () => {
+  it('a manager re-clean never takes earned minutes off the cleaner, and the redo earns nothing twice', async () => {
+    // Review 2026-12-15: earned time was summed from RoomDay.cleaned_by_id,
+    // which the manager re-clean clears -- so the cleaner lost the room's
+    // minutes on a shift already over. It is now frozen on their RoomLog.
     const before = await earnedMinutes(p, { worker_id: ada.userId, hotel_id: hotelId, day: today });
-    // A manager sends 102 back for a re-clean (the rework path keeps cleaned_by).
-    await hk.setStatus(mgr, roomId['102']!, { status: 'UNCLEAN' as never });
-    const row = (await rowOf('102'))!;
-    await p.roomDay.update({ where: { id: row.id }, data: { cleaned_by_id: null } });
-    await clean(ada, '102', 10);
+    const finished = await p.roomDay.findFirst({ where: { hotel_id: hotelId, day: today, cleaned_by_id: ada.userId, room_log_id: { not: null } } });
+    const num = (await p.hotelRoom.findUnique({ where: { id: finished!.room_id } }))!.number;
+    expect((await p.roomLog.findUnique({ where: { id: finished!.room_log_id! } }))!.ideal_minutes).not.toBeNull();
+
+    await hk.setStatus(mgr, roomId[num]!, { status: 'UNCLEAN' as never });
+    expect((await rowOf(num))!.cleaned_by_id).toBeNull();
+    expect(await earnedMinutes(p, { worker_id: ada.userId, hotel_id: hotelId, day: today })).toEqual(before);
+
+    // Ada redoes it: the day's log is reused, so nothing is counted twice.
+    await clean(ada, num, 5);
+    expect((await rowOf(num))!.room_log_id).toBe(finished!.room_log_id);
+    expect(await earnedMinutes(p, { worker_id: ada.userId, hotel_id: hotelId, day: today })).toEqual(before);
+  });
+
+  it("a worker sees actual minutes on their own rooms only; a checker sees everyone's", async () => {
+    const mineFinished = await p.roomDay.findFirst({ where: { hotel_id: hotelId, day: today, cleaned_by_id: ada.userId, actual_minutes: { not: null } } });
+    const num = (await p.hotelRoom.findUnique({ where: { id: mineFinished!.room_id } }))!.number;
+    const find = async (who: Actor) => (await hk.board(who, {})).floors.flatMap((f) => f.rooms).find((r) => r.number === num)!;
+    expect((await find(ada)).actual_minutes).toBe(mineFinished!.actual_minutes);
+    expect((await find(ben)).actual_minutes).toBeNull();
+    expect((await find(cleo)).actual_minutes).toBe(mineFinished!.actual_minutes);
+    // The ideal is the room's, not a person's: everyone sees it.
+    expect((await find(ben)).ideal_minutes).toBe((await find(ada)).ideal_minutes);
+  });
+
+  it('a room earns once: finishing it again is refused and earns nothing extra', async () => {
+    // A redo goes through the checker's send-back (rework), which keeps the
+    // cleaner and the frozen minutes; the manager re-open is refused above.
+    const before = await earnedMinutes(p, { worker_id: ada.userId, hotel_id: hotelId, day: today });
+    await expect(hk.finishRoom(ada, roomId['102']!)).rejects.toThrow();
+    await expect(hk.startRoom(ada, roomId['102']!)).rejects.toThrow();
     expect((await rowOf('102'))!.ideal_minutes_snapshot).toBe(25);
     expect(await earnedMinutes(p, { worker_id: ada.userId, hotel_id: hotelId, day: today })).toEqual(before);
   });

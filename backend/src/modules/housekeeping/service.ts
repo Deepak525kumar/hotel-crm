@@ -577,7 +577,10 @@ export class HousekeepingService extends BaseService {
               assignee_on_shift: !!d?.assigned_to_id && liveAssignees.has(d.assigned_to_id),
               assigned_to_me: d?.assigned_to_id === actor.userId,
               ideal_minutes: d?.ideal_minutes_snapshot ?? r.ideal_minutes ?? defaultMinutes,
-              actual_minutes: d?.actual_minutes ?? null,
+              // A colleague's speed is theirs: a worker sees actual minutes on
+              // their own rooms only (review 2026-12-15 -- summed, it is the
+              // basis of a peer's earned time). Checkers and managers see all.
+              actual_minutes: actor.role === 'worker' && cleaner?.id !== actor.userId ? null : d?.actual_minutes ?? null,
             };
           });
           const earlier = carried.get(f.id) ?? [];
@@ -885,11 +888,9 @@ export class HousekeepingService extends BaseService {
     const actualMinutes = claim.cleaning_started_at
       ? Math.max(1, Math.round((now.getTime() - claim.cleaning_started_at.getTime()) / 60_000))
       : null;
-    let snapshot: number | undefined;
-    if (claim.ideal_minutes_snapshot === null) {
-      const hotel = await this.prisma.hotel.findUnique({ where: { id: room.hotel_id }, select: { default_room_minutes: true } });
-      snapshot = room.ideal_minutes ?? hotel?.default_room_minutes ?? DEFAULT_ROOM_MINUTES;
-    }
+    const hotelMins = await this.prisma.hotel.findUnique({ where: { id: room.hotel_id }, select: { default_room_minutes: true } });
+    const idealNow = room.ideal_minutes ?? hotelMins?.default_room_minutes ?? DEFAULT_ROOM_MINUTES;
+    const snapshot: number | undefined = claim.ideal_minutes_snapshot === null ? idealNow : undefined;
     const moved = await this.prisma.$transaction(async (tx) => {
       const r = await tx.roomDay.updateMany({
         where: {
@@ -913,6 +914,12 @@ export class HousekeepingService extends BaseService {
         await tx.roomStatusEvent.create({
           data: { room_day_id: claim.id, from_status: RoomCleaningStatus.IN_PROGRESS, to_status: RoomCleaningStatus.INSPECTION, actor_id: actor.userId, source },
         });
+        // Earned time lives on the cleaner's own log, frozen at the first
+        // Finish that wrote it (review 2026-12-15). A manager re-clean clears
+        // cleaned_by on the day row; the log, and so the minutes, stay with
+        // whoever did the work. The same cleaner restarting reuses the log,
+        // and `ideal_minutes: null` keeps it from counting twice.
+        await tx.roomLog.updateMany({ where: { id: logId!, ideal_minutes: null }, data: { ideal_minutes: idealNow } });
       }
       return r.count;
     });

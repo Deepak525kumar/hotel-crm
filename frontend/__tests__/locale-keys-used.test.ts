@@ -41,8 +41,12 @@ function has(cat: Record<string, unknown>, key: string): boolean {
 
 describe.each(APPS)("$name: every key a screen uses exists", ({ dirs, catalogue }) => {
   const catPath = path.join(ROOT, catalogue);
-  const run = fs.existsSync(catPath) ? it : it.skip;
-  run("has no missing keys", () => {
+  // A wrong path must fail, not skip: a skipped guard reports green while
+  // checking nothing (review 2026-12-15). The source dirs too, so a moved
+  // folder cannot leave an app unscanned.
+  it("has no missing keys", () => {
+    expect(fs.existsSync(catPath)).toBe(true);
+    for (const d of dirs) expect(fs.existsSync(path.join(ROOT, d))).toBe(true);
     const cat = JSON.parse(fs.readFileSync(catPath, "utf8"));
     const missing: string[] = [];
     for (const file of dirs.flatMap((d) => files(path.join(ROOT, d)))) {

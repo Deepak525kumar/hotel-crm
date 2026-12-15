@@ -1484,6 +1484,10 @@ model RoomsCompletedEntry {
 // there is exactly one authority for a room's quality state.
 model RoomLog {
   id              String               @id @default(cuid())
+  // Ideal minutes frozen at the Finish that wrote this log (2026-12-15):
+  // earned time is summed from here, per cleaner. Null on typed and older
+  // logs, which earn the hotel default.
+  ideal_minutes   Int?
   // The shift this room was cleaned on. Carries hotel/worker/day, so every
   // scope check and attribution question resolves through it.
   assignment_id   String

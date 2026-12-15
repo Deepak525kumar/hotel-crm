@@ -107,8 +107,12 @@ describe('housekeeping.set_room_minutes (real database)', () => {
     expect((await prepared(setRoomMinutesTool, { duration: 'not long', all_rooms: true })).refused?.code).toBe('NEEDS_INPUT');
     expect((await prepared(setRoomMinutesTool, { duration: '30 min', rooms: '999' })).refused?.message).toMatch(/Not on .* 999/);
     expect((await prepared(setRoomMinutesTool, { duration: '30 min' })).refused?.code).toBe('NEEDS_INPUT');
+    // Review 2026-12-15: `.toBeDefined()` passed on ANY refusal. Pin that it
+    // is the hotel that is refused, and that nothing could be confirmed.
     const other = await prepared(setRoomMinutesTool, { hotel_name: hotelName, duration: '30 min', all_rooms: true }, otherMgr);
-    expect(other.refused).toBeDefined();
+    expect(other.args).toBeUndefined();
+    expect(other.refused?.message).toMatch(/hotel/i);
+    expect(other.refused?.message).not.toMatch(/minute|duration/i);
   });
 });
 
@@ -153,10 +157,19 @@ describe('housekeeping.assign_rooms (real database)', () => {
     expect(prep.args?.rooms).toBe('101, 104, 105, 201, 202, 203');
   });
 
+  it('refuses a time outside 1 min .. 10 h, and an impossibly long room list', async () => {
+    expect((await prepared(setRoomMinutesTool, { duration: '11 hours', all_rooms: true })).refused?.message).toMatch(/10 h|600|between|from 1/i);
+    const many = await prepared(assignRoomsTool, { day: TODAY, worker_name: 'Ben', rooms: '1-400' });
+    expect(many.args).toBeUndefined();
+    expect(many.refused).toBeTruthy();
+  });
+
   it('refuses: unknown room, no rooms, a manager of another hotel', async () => {
     expect((await prepared(assignRoomsTool, { day: TODAY, worker_name: 'Ben', rooms: '999' })).refused?.message).toMatch(/999/);
     expect((await prepared(assignRoomsTool, { day: TODAY, worker_name: 'Ben' })).refused?.code).toBe('NEEDS_INPUT');
-    expect((await prepared(assignRoomsTool, { hotel_name: hotelName, day: TODAY, worker_name: 'Ben', rooms: '101' }, otherMgr)).refused).toBeDefined();
+    const other = await prepared(assignRoomsTool, { hotel_name: hotelName, day: TODAY, worker_name: 'Ben', rooms: '101' }, otherMgr);
+    expect(other.args).toBeUndefined();
+    expect(other.refused?.message).toMatch(/hotel/i);
   });
 
   it('"same rooms as yesterday": copies onto today, skipping rooms already assigned', async () => {
@@ -187,5 +200,8 @@ describe('reads: board_summary and my_rooms_today know assignments, minutes and 
     const s = summaryOf(myRoomsTodayTool, raw);
     expect(s).toMatch(/^Your rooms to clean: 102 \(30 min\) -- 30 min in all\./);
     expect(s).not.toMatch(/\b(103|201)\b/);
+    // Review 2026-12-15: the line above also passes if every open room is
+    // dropped. Open rooms nobody holds must still be offered.
+    expect(s).toMatch(/\b101\b/);
   });
 });

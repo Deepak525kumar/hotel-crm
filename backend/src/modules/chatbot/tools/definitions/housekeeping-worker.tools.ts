@@ -122,8 +122,9 @@ export const myRoomsTodayTool = registerTool<MyRoomsArgs>({
     'with how long each should take, the rooms they are cleaning now, the rooms they finished today (with the time ' +
     'taken against the ideal time), rooms a checker sent back to them for rework, and which open rooms still need ' +
     'cleaning (departures first). Use for "which rooms are mine?", "which rooms are left?", "what should I clean ' +
-    'next?", "how long should 214 take?", "do I have rework?", "welche Zimmer habe ich heute?", "welche Zimmer sind ' +
-    'noch frei?". No arguments. For hours worked or earned use attendance.my_hours.',
+    'next?", "how long should my rooms take?", "do I have rework?", "welche Zimmer habe ich heute?", "welche Zimmer sind ' +
+    'noch frei?". No arguments. It shows times only for the cleaner\'s own rooms; it does not look up a ' +
+    'colleague\'s room. For hours worked or earned use attendance.my_hours.',
   tier: 'READ_ONLY',
   confirm: false,
   finalAnswer: true,

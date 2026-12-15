@@ -484,9 +484,9 @@ function RoomTile({ room, editable, edit, selecting, picked, onPick, onOpen, onE
         {room.cleaned_by && <p className="truncate text-gray-600 dark:text-gray-300">{room.cleaned_by.name}</p>}
         <p className={`truncate ${room.assigned_to ? (room.assignee_on_shift === false ? "text-amber-700 dark:text-amber-400" : "text-gray-800 dark:text-gray-100") : "text-gray-500"}`}
           data-testid={`assignee-${room.number}`}>
-          👤 {room.assigned_to ? room.assigned_to.name : t("roomPlan.open")}
+          <span aria-hidden>👤</span> {room.assigned_to ? room.assigned_to.name : t("roomPlan.open")}
         </p>
-        <p className={over ? "font-medium text-amber-700 dark:text-amber-400" : "text-gray-600 dark:text-gray-300"}>⏱ {timeLabel(t, room)}</p>
+        <p className={over ? "font-medium text-amber-700 dark:text-amber-400" : "text-gray-600 dark:text-gray-300"}><span aria-hidden>⏱</span> {timeLabel(t, room)}</p>
       </div>
       <Select aria-label={t("housekeeping.occupancyFor", { room: room.number })} className={edit ? "ring-2 ring-blue-400" : undefined}
         value={occupancy} disabled={!editable} onChange={(e) => e.target.value && onEdit(e.target.value as RoomOccupancy)}>

@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { SWRConfig } from "swr";
+import { SWRConfig, useSWRConfig } from "swr";
 import { LiveRoomBoard } from "@/components/rooms/LiveRoomBoard";
 import { housekeepingApi } from "@/lib/api";
 import "@/lib/i18n";
@@ -84,4 +84,26 @@ it("checker: rooms waiting for inspection with cleaner and time against ideal, r
   expect(tile).toHaveTextContent("22 / 30 min");
   expect(api.board).toHaveBeenCalledWith({ status: "INSPECTION" });
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("a failed poll keeps the last good board on screen and shows the error above it", async () => {
+  // Review 2026-12-15: one dropped poll (a phone losing signal) replaced the
+  // whole board with an error. `mutate` on the board's key is exactly what
+  // the 10 s poll does.
+  function Poll() {
+    const { mutate } = useSWRConfig();
+    return <button onClick={() => void mutate(["live-board", "worker"])}>poll</button>;
+  }
+  api.board.mockResolvedValueOnce(board([room({ number: "101" })]));
+  render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
+      <LiveRoomBoard mode="worker" />
+      <Poll />
+    </SWRConfig>,
+  );
+  await screen.findByTestId("live-tile-101");
+  api.board.mockRejectedValueOnce(new Error("Network request failed"));
+  fireEvent.click(screen.getByRole("button", { name: "poll" }));
+  expect(await screen.findByText("Network request failed")).toBeInTheDocument();
+  expect(screen.getByTestId("live-tile-101")).toBeInTheDocument();
 });

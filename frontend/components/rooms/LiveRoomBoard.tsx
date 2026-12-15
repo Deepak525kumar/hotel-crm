@@ -41,15 +41,20 @@ export function LiveRoomBoard({ mode }: { mode: "worker" | "checker" }) {
   const [open, setOpen] = useState<BoardRoom | null>(null);
 
   if (isLoading) return <Skeleton className="h-32 w-full" />;
-  if (error) return <FormError>{(error as Error).message}</FormError>;
+  // One failed poll (a phone losing signal mid-shift) must not wipe the
+  // board: SWR still holds the last good data, so keep it and say so above
+  // (review 2026-12-15). Only with nothing to show is the error the screen.
+  if (error && !data) return <FormError>{(error as Error).message}</FormError>;
   if (!data?.hotel) return <EmptyState title={t("roomBoard.checkInFirst")} />;
+  const stale = error ? <FormError>{(error as Error).message}</FormError> : null;
 
   if (mode === "checker") {
     const rooms = data.floors.flatMap((f) => f.rooms);
     return (
       <Card className="min-w-0">
         <CardHeader><CardTitle>{t("roomPlan.waitingTitle", { hotel: data.hotel.name })}</CardTitle></CardHeader>
-        <CardContent>
+        <CardContent className="space-y-3">
+          {stale}
           {rooms.length === 0 ? (
             <p className="text-sm text-gray-600 dark:text-gray-300">{t("roomPlan.nothingWaiting")}</p>
           ) : (
@@ -80,6 +85,7 @@ export function LiveRoomBoard({ mode }: { mode: "worker" | "checker" }) {
     <Card className="min-w-0">
       <CardHeader><CardTitle>{t("roomPlan.todayAt", { hotel: data.hotel.name })}</CardTitle></CardHeader>
       <CardContent className="space-y-5">
+        {stale}
         {section(t("roomBoard.myRooms"), groups.mine, t("roomPlan.noneGiven"))}
         {section(t("roomPlan.openRooms"), groups.open)}
         {groups.reserved.length > 0 && section(t("roomPlan.othersRooms"), groups.reserved)}
@@ -134,7 +140,7 @@ export function LiveTile({ room, onOpen }: { room: BoardRoom; onOpen?: () => voi
       {room.cleaned_by && !room.mine && <p className="truncate text-xs text-gray-600 dark:text-gray-300">{room.cleaned_by.name}</p>}
       {room.carried_over_from && <p className="text-xs text-amber-700 dark:text-amber-400">{t("roomPlan.fromDay", { day: room.carried_over_from })}</p>}
       <p className={`text-xs tabular-nums ${over ? "font-semibold text-amber-700 dark:text-amber-400" : "text-gray-600 dark:text-gray-300"}`} data-testid={`time-${room.number}`}>
-        ⏱ {shown !== null ? t("roomPlan.actualOfIdeal", { actual: shown, ideal }) : t("roomBoard.minutesShort", { minutes: ideal })}
+        <span aria-hidden>⏱</span> {shown !== null ? t("roomPlan.actualOfIdeal", { actual: shown, ideal }) : t("roomBoard.minutesShort", { minutes: ideal })}
       </p>
     </>
   );

@@ -40,3 +40,26 @@ describe('formatMinutes', () => {
     expect(formatMinutes(m)).toBe(s);
   });
 });
+
+// Review 2026-12-15: these parsed to a wrong number inside 1..600 and would
+// have been saved without a question.
+describe('fractions, clock times and phrases that combine', () => {
+  it.each([
+    ['1/2 Stunde', 30],
+    ['1 1/2 hours', 90],
+    ['2 1/2 Std', 150],
+    ['1:15 hours', 75],
+    ['1:15', 75],
+    ['drei viertel stunde', 45],
+    ['dreiviertel Stunde', 45],
+    ['eine Viertelstunde', 15],
+    ['half an hour and 15 minutes', 45],
+    ['an hour and a half', 90],
+    ['anderthalb Stunden', 90],
+  ])('%s -> %d', (text, minutes) => {
+    expect(parseDurationMinutes(text)).toBe(minutes);
+  });
+  it.each(['1/0 hours', '45#', '12:75'])('asks instead of guessing: %s', (text) => {
+    expect(parseDurationMinutes(text)).toBeNull();
+  });
+});

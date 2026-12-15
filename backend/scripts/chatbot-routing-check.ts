@@ -453,6 +453,11 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
   ['manager', 'Ben takes the 2. OG tomorrow', 'assign_rooms floor', (t, a) => t === 'housekeeping.assign_rooms' && /ben/i.test(String(a?.worker_name))],
   ['manager', 'gib Ada die Zimmer 201 bis 204', 'assign_rooms (de)', (t, a) => t === 'housekeeping.assign_rooms' && /ada/i.test(String(a?.worker_name))],
   ['manager', 'take 214 off Ben', 'assign_rooms unassign', (t, a) => t === 'housekeeping.assign_rooms' && a?.action === 'unassign'],
+  // Review 2026-12-15: "cancel"/"delete" were added to assign_rooms; a shift is still cancel_shift.
+  ['manager', "cancel Ben's rooms for tomorrow", 'assign_rooms cancel = unassign', (t, a) => t === 'housekeeping.assign_rooms' && a?.action === 'unassign'],
+  ['manager', "cancel Ben's shift tomorrow", 'cancel_shift, not rooms', picks('assignments.cancel_shift')],
+  ['manager', 'change the cleaning time for room 214 to 40 minutes', 'set_room_minutes change', picks('housekeeping.set_room_minutes')],
+  ['manager', 'Zimmer 101 bis 103 brauchen eine Dreiviertelstunde', 'set_room_minutes (de) 45', (t, a) => t === 'housekeeping.set_room_minutes' && /dreiviertel|45/i.test(String(a?.duration))],
   ['manager', 'move 301 and 302 from Ada to Ben', 'assign_rooms move = give to Ben', (t, a) => t === 'housekeeping.assign_rooms' && /ben/i.test(String(a?.worker_name)) && a?.action !== 'unassign'],
   ['manager', 'same rooms as yesterday for everyone', 'assign_rooms copy', (t, a) => t === 'housekeeping.assign_rooms' && a?.copy_previous_day === true],
   ['manager', 'give the open rooms to Ben', 'assign_rooms open', (t, a) => t === 'housekeeping.assign_rooms' && /ben/i.test(String(a?.worker_name))],
