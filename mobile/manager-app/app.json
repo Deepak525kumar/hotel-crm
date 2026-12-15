@@ -2,7 +2,7 @@
   "expo": {
     "name": "Hotel CRM Manager",
     "slug": "manager-app",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -20,7 +20,7 @@
     "ios": {
       "icon": "./assets/images/icon.png",
       "bundleIdentifier": "com.fhmhotelservices.managerapp",
-      "buildNumber": "1",
+      "buildNumber": "3",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSMicrophoneUsageDescription": "Orla uses the microphone so you can speak a message to the assistant instead of typing it.",
