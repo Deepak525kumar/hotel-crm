@@ -14,7 +14,7 @@ import { ApiError, assignmentsApi, attendanceApi, qualityApi } from "@/lib/api";
 import { RoleGate } from "@/components/auth/RoleGate";
 import { AssignmentStatusBadge } from "@/components/assignments/AssignmentStatusBadge";
 import { RoomStateBadge } from "@/components/rooms/RoomStateBadge";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatDayKey } from "@/lib/format";
 import {
   Badge,
   Button,
@@ -356,7 +356,13 @@ export default function AssignmentDetailPage() {
             <DataRow
               label={t("fields.worker")}
               value={
-                <UserRef userId={assignment.worker_id} fallback="The assigned worker" />
+                isOwnShift && currentUser ? (
+                  // UserRef needs the users directory, which a worker cannot
+                  // read, so their own shift said "The assigned worker".
+                  `${currentUser.first_name} ${currentUser.last_name}`
+                ) : (
+                  <UserRef userId={assignment.worker_id} fallback="The assigned worker" />
+                )
               }
             />
             <DataRow
@@ -393,8 +399,11 @@ export default function AssignmentDetailPage() {
               label={t("assignments.shift")}
               value={
                 workRequest
-                  ? `${workRequest.shift_date} · ${workRequest.shift_start_time}–${workRequest.shift_end_time}`
-                  : "—"
+                  ? `${formatDayKey(workRequest.shift_date)} · ${workRequest.shift_start_time}–${workRequest.shift_end_time}`
+                  : // A calendar placement has no work request and no set
+                    // hours, only its day. This row read "—" for every one of
+                    // them until 2026-12-16, so the page never said WHEN.
+                    formatDayKey(assignment.day)
               }
             />
             <DataRow

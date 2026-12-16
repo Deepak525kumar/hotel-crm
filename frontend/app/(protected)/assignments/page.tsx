@@ -7,7 +7,8 @@ import { useHotel, useUsersByIds } from "@/hooks/useHotels";
 import { useWorkRequest } from "@/hooks/useWorkRequests";
 import { AssignmentStatusBadge } from "@/components/assignments/AssignmentStatusBadge";
 import { StaffingWriteGate } from "@/components/auth/RoleGate";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDayKey } from "@/lib/format";
+import { useAuthStore } from "@/stores/auth";
 import {
   Card,
   CardContent,
@@ -40,7 +41,7 @@ const STATUS_FILTERS = [
 ];
 
 const PER_PAGE = 20;
-const COLUMNS = 5;
+const COLUMNS = 6;
 
 function AssignmentRow({ assignment: a }: { assignment: Assignment }) {
   const { t } = useTranslation();
@@ -48,17 +49,30 @@ function AssignmentRow({ assignment: a }: { assignment: Assignment }) {
   const { data: workRequest } = useWorkRequest(a.job_request_id ?? a.work_request_id);
   const peopleById = useUsersByIds([a.worker_id]);
   const worker = peopleById.get(a.worker_id);
+  // A worker cannot read the users directory, so their own name never
+  // resolved and every row of their own list read "View assignment".
+  const me = useAuthStore((s) => s.user);
+  const name = worker
+    ? `${worker.first_name} ${worker.last_name}`
+    : me && me.id === a.worker_id
+      ? `${me.first_name} ${me.last_name}`
+      : null;
+  // The day the person works. A calendar placement has no work request, so
+  // before 2026-12-16 the only date on this row was confirmed_at -- the day
+  // the manager clicked, identical for a whole block of placements.
+  const shiftDay = workRequest?.shift_date ?? a.day;
 
   return (
     <TR>
       <TD className="font-medium">
         <TextLink href={`/assignments/${a.id}`} className="block">
-          {worker ? `${worker.first_name} ${worker.last_name}` : "View assignment"}
+          {name ?? "View assignment"}
         </TextLink>
       </TD>
       <TD>
         <TextLink href={`/hotels/${a.hotel_id}`}>{hotel?.name ?? "View hotel"}</TextLink>
       </TD>
+      <TD className="whitespace-nowrap">{formatDayKey(shiftDay)}</TD>
       <TD>
         {a.job_request_id ? (
           <TextLink href={`/requests/broadcasts/${a.job_request_id}`}>
@@ -177,6 +191,7 @@ export default function AssignmentsPage() {
                 <tr>
                   <TH>{t("fields.worker")}</TH>
                   <TH>{t("fields.hotel")}</TH>
+                  <TH>{t("fields.date")}</TH>
                   <TH>{t("requests.title")}</TH>
                   <TH>{t("status.confirmed")}</TH>
                   <TH>{t("fields.status")}</TH>

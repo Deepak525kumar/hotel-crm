@@ -22,7 +22,16 @@ export async function listAssignments(
   next: NextFunction
 ): Promise<void> {
   try {
-    const parsed = ListAssignmentsQuerySchema.safeParse(req.query);
+    // `limit` is what all three apps send (`api.assignments.list({ limit:
+    // 100 })`); this route only ever read `per_page`, and zod drops unknown
+    // keys, so every app list was silently cut to the default 20 rows,
+    // newest-placed first. Reported 2026-12-16: a worker placed every day for
+    // eight weeks saw nothing before 22 January. Accepted here rather than
+    // fixed in the apps so the binaries already on phones are fixed too.
+    // `per_page` wins when both are sent.
+    const query = { ...req.query } as Record<string, unknown>;
+    if (query['per_page'] === undefined && query['limit'] !== undefined) query['per_page'] = query['limit'];
+    const parsed = ListAssignmentsQuerySchema.safeParse(query);
     if (!parsed.success) {
       next(new ValidationError('Invalid query parameters', zodDetails(parsed.error)));
       return;

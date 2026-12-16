@@ -12,6 +12,29 @@ export function formatDateTime(value: string | null | undefined): string {
 }
 
 /** Formats an ISO timestamp as a localized date, or "—" when absent/invalid. */
+/**
+ * A shift's DAY (a Postgres DATE, served as "YYYY-MM-DD" or as midnight UTC),
+ * shown as the calendar date it names -- e.g. "Wed, 10 Feb 2027".
+ *
+ * Not formatDate(): that renders in the browser's zone, so midnight UTC shows
+ * as the PREVIOUS day anywhere west of Greenwich. Formatted in UTC on purpose.
+ * Added 2026-12-16 when the assignments list showed every calendar placement
+ * as "16/12/2026" -- the day it was confirmed -- and nowhere the day the
+ * person was actually scheduled to work.
+ */
+export function formatDayKey(value: string | null | undefined): string {
+  if (!value) return "—";
+  const d = new Date(`${value.slice(0, 10)}T00:00:00.000Z`);
+  if (isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString(undefined, {
+    timeZone: "UTC",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 export function formatDate(value: string | null | undefined): string {
   if (!value) return "—";
   const d = new Date(value);
