@@ -243,8 +243,14 @@ export class CrmService extends BaseService {
         // `undefined` (field omitted) leaves the existing value; `null`
         // (field explicitly sent) clears the assignment.
         hotel_group_id: data.hotel_group_id === undefined ? hotel.hotel_group_id : data.hotel_group_id,
-        latitude: data.latitude ?? hotel.latitude,
-        longitude: data.longitude ?? hotel.longitude,
+        // Same undefined-vs-null rule as hotel_group_id above. "Bug 15" made
+        // these nullable in the schema so a geofence could be removed, but
+        // `??` here turned the null back into the old value: the PATCH
+        // answered 200 and the hotel kept its coordinates (2026-12-16, the
+        // App Review demo hotel could not be un-geofenced, so every check-in
+        // from Cupertino would have been refused).
+        latitude: data.latitude === undefined ? hotel.latitude : data.latitude,
+        longitude: data.longitude === undefined ? hotel.longitude : data.longitude,
       },
     });
 
