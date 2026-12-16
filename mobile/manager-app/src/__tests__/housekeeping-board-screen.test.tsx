@@ -176,4 +176,27 @@ describe('room assignment', () => {
     await fireEvent.press(screen.getByText('Set minutes'));
     await waitFor(() => expect(minutes).toHaveBeenCalledWith({ hotel_id: 'h1', minutes: 40, rooms: ['101', '102'] }));
   });
+  // 2026-12-16 parity pass: the web board could change the hotel default and
+  // set every room at once; the app could not, so a manager on a phone had no
+  // way to change the time earned time falls back to.
+  it('saves the hotel default minutes, and can apply them to every room', async () => {
+    await renderAssigned();
+    const minutes = jest.spyOn(api.housekeeping, 'setRoomMinutes').mockResolvedValue({ minutes: 25, rooms_updated: 12, default_updated: true, unknown: [] } as never);
+    await fireEvent.press(screen.getByText('Select rooms'));
+    await fireEvent.changeText(screen.getByLabelText('Default minutes per room'), '25');
+    await fireEvent.press(screen.getByText('Save default'));
+    await waitFor(() => expect(minutes).toHaveBeenCalledWith({ hotel_id: 'h1', minutes: 25, as_default: true }));
+    await fireEvent.changeText(screen.getByLabelText('Default minutes per room'), '25');
+    await fireEvent.press(screen.getByText('Set for all rooms'));
+    await waitFor(() => expect(minutes).toHaveBeenCalledWith({ hotel_id: 'h1', minutes: 25, all_rooms: true }));
+  });
+
+  it('refuses a default outside 1-600 minutes', async () => {
+    await renderAssigned();
+    const minutes = jest.spyOn(api.housekeeping, 'setRoomMinutes');
+    await fireEvent.press(screen.getByText('Select rooms'));
+    await fireEvent.changeText(screen.getByLabelText('Default minutes per room'), '0');
+    await fireEvent.press(screen.getByText('Save default'));
+    expect(minutes).not.toHaveBeenCalled();
+  });
 });

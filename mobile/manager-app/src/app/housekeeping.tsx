@@ -100,6 +100,11 @@ export default function Housekeeping() {
   const [picked, setPicked] = useState<string[]>([]);
   const [bulkMinutes, setBulkMinutes] = useState('');
   const [roomMinutes, setRoomMinutes] = useState('');
+  // Hotel default minutes (the time a room with none of its own takes). The
+  // web board had this from the start; the app could set minutes only for
+  // picked rooms, so a manager on a phone could never change the default
+  // that earned time falls back to. Added 2026-12-16 in the web/app parity pass.
+  const [defaultMinutes, setDefaultMinutes] = useState('');
   const [busy, setBusy] = useState(false);
 
   const { data: latest, error, isLoading, mutate } = useSWR(
@@ -177,6 +182,18 @@ export default function Housekeeping() {
       toast.show(t('roomPlan.minutesSaved', { count: r.rooms_updated, minutes }), 'success');
       setPicked([]);
       setBulkMinutes('');
+    });
+  const saveDefaultMinutes = (minutes: number, allRooms: boolean) =>
+    write(async () => {
+      if (!activeHotel) return;
+      const r = await api.housekeeping.setRoomMinutes({
+        hotel_id: activeHotel, minutes, ...(allRooms ? { all_rooms: true } : { as_default: true }),
+      });
+      toast.show(
+        allRooms ? t('roomPlan.minutesSaved', { count: r.rooms_updated, minutes }) : t('roomPlan.defaultSaved', { minutes }),
+        'success',
+      );
+      setDefaultMinutes('');
     });
   const setStatus = (roomId: string, status: RoomCleaningStatus) =>
     write(() => api.housekeeping.setStatus(roomId, { status, day }));
@@ -460,6 +477,37 @@ export default function Housekeeping() {
                 />
               </View>
               {selecting && !canAssign ? <ThemedText type="small" themeColor="textSecondary">{t('roomPlan.assignWindow')}</ThemedText> : null}
+              {selecting ? (
+                <View style={styles.timesCard}>
+                  <ThemedText type="smallBold">{t('roomPlan.timesTitle')}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">{t('roomPlan.timesHint')}</ThemedText>
+                  <View style={styles.minutesRow}>
+                    <View style={styles.minutesInput}>
+                      <Input
+                        label={t('roomPlan.defaultMinutes')}
+                        placeholder={String(data.default_room_minutes ?? 30)}
+                        value={defaultMinutes}
+                        onChangeText={setDefaultMinutes}
+                        keyboardType="number-pad"
+                      />
+                    </View>
+                  </View>
+                  <View style={styles.toolbar}>
+                    <Button
+                      label={t('roomPlan.saveDefault')}
+                      variant="secondary"
+                      disabled={busy || validMinutes(defaultMinutes) === null}
+                      onPress={() => void saveDefaultMinutes(validMinutes(defaultMinutes)!, false)}
+                    />
+                    <Button
+                      label={t('roomPlan.applyAll')}
+                      variant="secondary"
+                      disabled={busy || validMinutes(defaultMinutes) === null}
+                      onPress={() => void saveDefaultMinutes(validMinutes(defaultMinutes)!, true)}
+                    />
+                  </View>
+                </View>
+              ) : null}
 
               {data.floors.filter((floor) => filter === 'all' || floor.rooms.some((r) => matchesFilter(r, filter))).map((floor) => (
                 <View key={floor.id} style={styles.floor}>
@@ -686,6 +734,7 @@ const styles = StyleSheet.create({
   toolbar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two },
   minutesRow: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two },
   minutesInput: { width: 140 },
+  timesCard: { gap: Spacing.one },
   selectBar: { gap: Spacing.two, padding: Spacing.three, borderTopWidth: 2 },
   changedDot: { width: 8, height: 8, borderRadius: 4 },
   sheet: { gap: Spacing.three },
