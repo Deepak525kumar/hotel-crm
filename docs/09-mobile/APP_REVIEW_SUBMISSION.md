@@ -55,6 +55,7 @@ same code path as a real customer's data. Do not insert rows by hand.
 
 1. Create a hotel group named **`Demo Hotels (App Review)`**.
 2. Create a hotel named **`Demo Seaside Hotel`** in that group. Set:
+   *(As built on 2026-12-16 the production demo is the existing hotel **`test hotel`** in **`test group`**, set up through the same paths. The demo logins are kept outside the repository.)*
    - **Timezone: `America/Los_Angeles`.** Calendar-plan shifts are checked
      against "today" in the hotel's own timezone
      (`attendance/service.ts`, `todayInCalendarTimezone(hotel.timezone)`). A
@@ -127,7 +128,7 @@ Paste the block into **both** the Resolution Center reply and
 
 ```text
 PURPOSE AND AUDIENCE
-FHM Worker is an internal workforce app for housekeeping staff employed by FHM Hotel Services, a contract cleaning company in Germany. Staff use it during their shift to see where they are scheduled, check in and out, record the rooms they cleaned, accept extra shifts their employer offers, read inspection results, request payslips and leave, and upload employment documents. It is not for the general public.
+FHM Worker is an internal workforce app for housekeeping staff employed by FHM Hotel Services, a contract cleaning company in Germany. Staff use it during their shift to see where they are scheduled, check in and out, see the rooms their manager assigned to them with the ideal cleaning time for each, start and finish rooms, see the time they have earned for the rooms they finished, accept extra shifts their employer offers, read inspection results, request payslips and leave, and upload employment documents. It is not for the general public.
 
 DISTRIBUTION
 Because the app serves one company's employees, we are requesting Unlisted App Distribution and will file the request form after this submission.
@@ -138,7 +139,7 @@ There is no sign-up in the app. The employer creates each account and gives the 
 Demo account (role: Worker), in a demo company with fictional data only:
 Email: <WORKER_DEMO_EMAIL>
 Password: <WORKER_DEMO_PASSWORD>
-A shift is scheduled at "Demo Seaside Hotel" for every day, so Home → today's shift → Check in works at any hour. Location permission is optional. The demo hotel has no location check.
+A shift is scheduled at the demo hotel ("test hotel", Pacific time) for every day, so Home → today's shift → Check in works at any hour. Rooms → start and finish any room assigned to the demo worker. Location permission is optional. The demo hotel has no location check.
 
 EXTERNAL SERVICES
 - Our own backend API, hosted on Amazon Web Services (EC2, RDS, S3) in the Frankfurt region (eu-central-1).
@@ -168,7 +169,7 @@ A recording made on a physical iPhone, starting at launch and covering sign-in, 
 
 ```text
 PURPOSE AND AUDIENCE
-FHM Manager is an internal app for hotel managers, regional managers and administrators at FHM Hotel Services, a contract cleaning company in Germany. They use it to plan which housekeepers work at which hotel each day, raise job requests when a shift is short-staffed, verify attendance, review cleaning-quality inspections, manage their team and hotels, approve payslip requests, and see performance analytics. It is not for the general public.
+FHM Manager is an internal app for hotel managers, regional managers and administrators at FHM Hotel Services, a contract cleaning company in Germany. They use it to plan which housekeepers work at which hotel each day, assign rooms to each housekeeper with an ideal cleaning time per room, see each person's earned time next to their clock time, raise job requests when a shift is short-staffed, verify attendance, review cleaning-quality inspections, manage their team and hotels, approve payslip requests, and see performance analytics. It is not for the general public.
 
 DISTRIBUTION
 Because the app serves one company's employees, we are requesting Unlisted App Distribution and will file the request form after this submission.
@@ -225,7 +226,7 @@ There is no sign-up in the app. The employer creates each account and deactivate
 Demo account (role: Checker), in a demo company with fictional data only:
 Email: <CHECKER_DEMO_EMAIL>
 Password: <CHECKER_DEMO_PASSWORD>
-A shift is scheduled at "Demo Seaside Hotel" for every day, so check-in works at any hour. Location permission is optional.
+A shift is scheduled at the demo hotel ("test hotel", Pacific time) for every day, so check-in works at any hour. Location permission is optional.
 
 EXTERNAL SERVICES
 - Our own backend API, hosted on Amazon Web Services (EC2, RDS, S3) in the Frankfurt region (eu-central-1).
