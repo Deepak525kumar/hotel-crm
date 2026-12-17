@@ -102,3 +102,52 @@ export function rangeFor(range: AttendanceRange, today: string): { from: string;
   const from = new Date(Date.UTC(y, m - 1, d) - 6 * 86_400_000).toISOString().slice(0, 10);
   return { from, to: today };
 }
+
+/**
+ * The shift day a row belongs to. `day` is the shift's own day (server,
+ * 2026-12-17). The fallbacks cover a backend older than that field: Berlin
+ * check-in day, then expected_start. Calendar shifts have no expected_start,
+ * so that alone left them undated.
+ */
+export function shiftDayOf(row: Attendance): string {
+  if (row.day) return row.day;
+  const at = row.check_in_at ?? row.expected_start;
+  if (!at) return '';
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date(at));
+}
+
+/** Rows grouped under their shift day, newest day first; order within a day is kept. */
+export function groupByShiftDay(rows: Attendance[]): { day: string; rows: Attendance[] }[] {
+  const byDay = new Map<string, Attendance[]>();
+  for (const row of rows) {
+    const day = shiftDayOf(row);
+    const list = byDay.get(day);
+    if (list) list.push(row);
+    else byDay.set(day, [row]);
+  }
+  return [...byDay.entries()]
+    .sort(([a], [b]) => (a === b ? 0 : a === '' ? 1 : b === '' ? -1 : a < b ? 1 : -1))
+    .map(([day, list]) => ({ day, rows: list }));
+}
+
+/** The four summary tiles. */
+export function attendanceSummary(rows: Attendance[]): { onSite: number; unverified: number; late: number; absent: number } {
+  let onSite = 0;
+  let unverified = 0;
+  let late = 0;
+  let absent = 0;
+  for (const r of rows) {
+    if (isStillCheckedIn(r)) onSite++;
+    if (!r.is_verified) unverified++;
+    if (r.status === 'LATE') late++;
+    if (r.status === 'ABSENT') absent++;
+  }
+  return { onSite, unverified, late, absent };
+}
+
+/** Up to two initials for the row's avatar; '?' when there is no name. */
+export function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  return parts.slice(0, 2).map((p) => p[0]!.toUpperCase()).join('');
+}

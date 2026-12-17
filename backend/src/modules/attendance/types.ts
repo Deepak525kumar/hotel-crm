@@ -89,6 +89,8 @@ export interface AttendanceDto {
   status: AttendanceStatus;
   check_in_at: string | null;
   check_out_at: string | null;
+  /** The shift's day, YYYY-MM-DD (assignment.day); null only if the shift row is gone. */
+  day: string | null;
   expected_start: string | null;
   expected_end: string | null;
   minutes_late: number | null;

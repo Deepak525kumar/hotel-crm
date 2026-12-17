@@ -248,6 +248,8 @@ export interface Attendance {
    * checked record from an unchecked one.
    */
   hotel_id?: string;
+  /** The shift's day, YYYY-MM-DD. Calendar shifts have no expected_start; this is set for every shift. */
+  day?: string | null;
   expected_start?: string | null;
   expected_end?: string | null;
   minutes_late?: number | null;

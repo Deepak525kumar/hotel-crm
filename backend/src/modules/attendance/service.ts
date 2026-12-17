@@ -34,6 +34,7 @@ export class AttendanceService extends BaseService {
       hotel?: AttendanceHotelDto | null;
       verifiedByName?: string | null;
       earned?: EarnedTime | null;
+      day?: Date | null;
     } = {}
   ): AttendanceDto {
     return {
@@ -44,6 +45,10 @@ export class AttendanceService extends BaseService {
       status: a.status,
       check_in_at: a.check_in_at?.toISOString() ?? null,
       check_out_at: a.check_out_at?.toISOString() ?? null,
+      // The shift's day (assignment.day). expected_start is null for every
+      // calendar-placed shift, so a client dating rows by it showed none
+      // (2026-12-17); this is the date a manager means.
+      day: context.day ? context.day.toISOString().slice(0, 10) : null,
       expected_start: a.expected_start?.toISOString() ?? null,
       expected_end: a.expected_end?.toISOString() ?? null,
       minutes_late: a.minutes_late,
@@ -72,8 +77,8 @@ export class AttendanceService extends BaseService {
    * Earned time per record (owner, 2026-12-15), for a whole page at once:
    * one assignment read for the days, then two grouped reads in earnedFor.
    */
-  private async earnedByRecord(records: Attendance[]): Promise<Map<string, EarnedTime>> {
-    const out = new Map<string, EarnedTime>();
+  private async earnedByRecord(records: Attendance[]): Promise<Map<string, EarnedTime & { day: Date }>> {
+    const out = new Map<string, EarnedTime & { day: Date }>();
     if (records.length === 0) return out;
     const shifts = await this.prisma.workerAssignment.findMany({
       where: { id: { in: records.map((r) => r.assignment_id) } },
@@ -85,8 +90,8 @@ export class AttendanceService extends BaseService {
       .map((r) => ({ id: r.id, worker_id: r.worker_id, hotel_id: r.hotel_id, day: dayOf.get(r.assignment_id)! }));
     const earned = await earnedFor(this.prisma, keyed);
     for (const k of keyed) {
-      const e = earned.get(earnedKey(k));
-      if (e) out.set(k.id, e);
+      const e = earned.get(earnedKey(k)) ?? { earned_minutes: 0, room_minutes: 0, break_minutes: 0, rooms_finished: 0 };
+      out.set(k.id, { ...e, day: k.day });
     }
     return out;
   }
@@ -106,6 +111,7 @@ export class AttendanceService extends BaseService {
     hotel: AttendanceHotelDto | null;
     verifiedByName: string | null;
     earned: EarnedTime | null;
+    day: Date | null;
   }> {
     const [worker, hotel, verifier] = await Promise.all([
       this.prisma.user.findUnique({ where: { id: record.worker_id }, select: AttendanceService.PERSON_SELECT }),
@@ -118,7 +124,10 @@ export class AttendanceService extends BaseService {
       worker,
       hotel,
       verifiedByName: verifier ? `${verifier.first_name} ${verifier.last_name}`.trim() : null,
-      earned: (await this.earnedByRecord([record])).get(record.id) ?? null,
+      ...(await (async () => {
+        const e = (await this.earnedByRecord([record])).get(record.id);
+        return { earned: e ?? null, day: e?.day ?? null };
+      })()),
     };
   }
 
@@ -360,11 +369,20 @@ export class AttendanceService extends BaseService {
       ...(query.status ? { status: query.status } : {}),
       ...(query.is_verified !== undefined ? { is_verified: query.is_verified } : {}),
       ...(query.open ? { check_in_at: { not: null }, check_out_at: null } : {}),
-      // Filtered on expected_start, the SHIFT's date, not check_in_at: a
-      // no-show has no check-in at all and must still appear in a month's
-      // attendance report -- that absence is the very thing being reported.
+      // Filtered on the SHIFT's day, not check_in_at: a no-show has no
+      // check-in at all and must still appear in a month's attendance report
+      // -- that absence is the very thing being reported.
+      //
+      // The shift's day is assignment.day, NOT expected_start (owner report
+      // 2026-12-17: "the attendance tab is showing nothing in manager app").
+      // expected_start is null for every calendar-placed shift (only
+      // job-request shifts carry a start time), so filtering on it dropped
+      // every calendar shift from any dated list. The manager app always
+      // sends a range, so its Attendance tab was empty while the worker
+      // stood checked in. assignment.day exists on every shift (DATE column,
+      // midnight-UTC keys, compared the same way here).
       ...(query.from && query.to
-        ? { expected_start: { gte: new Date(`${query.from}T00:00:00.000Z`), lte: new Date(`${query.to}T23:59:59.999Z`) } }
+        ? { assignment: { day: { gte: new Date(`${query.from}T00:00:00.000Z`), lte: new Date(`${query.to}T00:00:00.000Z`) } } }
         : {}),
       // Inside AND so it can never replace the scope filters assigned to
       // `where.worker_id` / `where.hotel` below -- it only narrows further.
@@ -478,6 +496,7 @@ export class AttendanceService extends BaseService {
           hotel: hotelById.get(r.hotel_id) ?? null,
           verifiedByName: verifier ? `${verifier.first_name} ${verifier.last_name}`.trim() : null,
           earned: earnedById.get(r.id) ?? null,
+          day: earnedById.get(r.id)?.day ?? null,
         });
       }),
       total,
