@@ -3,8 +3,8 @@ import { render, screen, waitFor } from '@testing-library/react-native';
 
 /**
  * Worker leaderboard (2026-12-16 web/app parity pass). The web shows workers
- * the leaderboard with rating tiers; the worker app's older ratings screen
- * showed names and medals only. This is checker-app's screen, reached from
+ * the leaderboard with rating tiers; the worker app's older ratings screen (removed
+ * 2026-12-17) showed names and medals only. This is checker-app's screen, reached from
  * Profile, reading the same server-scoped /quality/leaderboard.
  */
 const mockLeaderboard = jest.fn<() => Promise<unknown>>();
