@@ -12,7 +12,6 @@ import { useThemeStore } from '@/stores/theme-store';
 import '@/lib/i18n';
 import { AuthGuard } from '@/components/AuthGuard';
 import { ConsentGate } from '@/components/consent/ConsentGate';
-import { UpdateChecker } from '@/components/UpdateChecker';
 import { ChatLauncher } from '@/components/ChatLauncher';
 
 SplashScreen.preventAutoHideAsync();
@@ -86,20 +85,18 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <UpdateChecker>
-        <AuthGuard>
-          <ConsentGate>
-            <Stack screenOptions={{ headerShown: false }}>
-              <Stack.Screen name="consent" options={{ headerShown: false }} />
-              <Stack.Screen name="hr" options={{ headerShown: false }} />
-              <Stack.Screen name="settings" options={{ headerShown: false }} />
-              <Stack.Screen name="notification/[id]" options={{ headerShown: false }} />
-            </Stack>
-            {/* Orla on every screen (owner, 2026-12-13); it hides itself where it must. */}
-            <ChatLauncher />
-          </ConsentGate>
-        </AuthGuard>
-      </UpdateChecker>
+      <AuthGuard>
+        <ConsentGate>
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="consent" options={{ headerShown: false }} />
+            <Stack.Screen name="hr" options={{ headerShown: false }} />
+            <Stack.Screen name="settings" options={{ headerShown: false }} />
+            <Stack.Screen name="notification/[id]" options={{ headerShown: false }} />
+          </Stack>
+          {/* Orla on every screen (owner, 2026-12-13); it hides itself where it must. */}
+          <ChatLauncher />
+        </ConsentGate>
+      </AuthGuard>
     </ThemeProvider>
   );
 }

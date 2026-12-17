@@ -18,7 +18,6 @@ import '@hotel-crm/mobile-shared/src/lib/i18n';
 
 import { AuthGuard } from '@/components/AuthGuard';
 import { ConsentGate } from '@/components/consent/ConsentGate';
-import { UpdateChecker } from '@/components/UpdateChecker';
 import { ChatLauncher } from '@/components/ChatLauncher';
 
 SplashScreen.preventAutoHideAsync();
@@ -95,21 +94,19 @@ export default function RootLayout() {
     // that it was never hosted.
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <UpdateChecker>
-        <AuthGuard>
-          {/* PushRegistration is mounted INSIDE ConsentGate, never outside:
-              registering a device token before the daily consent notice is
-              accepted returns 403 CONSENT_REQUIRED, and the token is then
-              silently absent for the rest of the session. */}
-          <ConsentGate>
-            <ToastProvider>
-              <Stack screenOptions={{ headerShown: false }} />
-              {/* Orla on every screen (owner, 2026-12-13); it hides itself where it must. */}
-              <ChatLauncher />
-            </ToastProvider>
-          </ConsentGate>
-        </AuthGuard>
-      </UpdateChecker>
+      <AuthGuard>
+        {/* PushRegistration is mounted INSIDE ConsentGate, never outside:
+            registering a device token before the daily consent notice is
+            accepted returns 403 CONSENT_REQUIRED, and the token is then
+            silently absent for the rest of the session. */}
+        <ConsentGate>
+          <ToastProvider>
+            <Stack screenOptions={{ headerShown: false }} />
+            {/* Orla on every screen (owner, 2026-12-13); it hides itself where it must. */}
+            <ChatLauncher />
+          </ToastProvider>
+        </ConsentGate>
+      </AuthGuard>
       </ThemeProvider>
     </GestureHandlerRootView>
   );

@@ -13,7 +13,6 @@ import '@/lib/i18n';
 import { useTranslation } from 'react-i18next';
 import { AuthGuard } from '@/components/AuthGuard';
 import { ConsentGate } from '@/components/consent/ConsentGate';
-import { UpdateChecker } from '@/components/UpdateChecker';
 import { ChatLauncher } from '@/components/ChatLauncher';
 
 SplashScreen.preventAutoHideAsync();
@@ -90,57 +89,55 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <UpdateChecker>
-        <AuthGuard>
-          <ConsentGate>
-            <Stack>
-              <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-              <Stack.Screen name="(app)" options={{ headerShown: false }} />
-              <Stack.Screen name="index" options={{ headerShown: false }} />
-              <Stack.Screen
-                name="attendance/[id]"
-                options={{ title: t('nav.attendanceDetail'), headerShown: true }}
-              />
-              <Stack.Screen name="verification/[id]" options={{ headerShown: false }} />
-              {/* ADR-065: the onboarding gate is universal for non-Admin roles.
-                  AuthGuard redirects a non-ACTIVE checker here. */}
-              <Stack.Screen name="onboarding" options={{ headerShown: false }} />
-              <Stack.Screen name="rating/[id]" options={{ headerShown: false }} />
-              {/* headerShown false like its siblings: the screen draws its own
-                  <ScreenHeader>, and expo-router's bar on top of it is the
-                  double-title this app just removed from the tab layout.
+      <AuthGuard>
+        <ConsentGate>
+          <Stack>
+            <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+            <Stack.Screen name="(app)" options={{ headerShown: false }} />
+            <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen
+              name="attendance/[id]"
+              options={{ title: t('nav.attendanceDetail'), headerShown: true }}
+            />
+            <Stack.Screen name="verification/[id]" options={{ headerShown: false }} />
+            {/* ADR-065: the onboarding gate is universal for non-Admin roles.
+                AuthGuard redirects a non-ACTIVE checker here. */}
+            <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+            <Stack.Screen name="rating/[id]" options={{ headerShown: false }} />
+            {/* headerShown false like its siblings: the screen draws its own
+                <ScreenHeader>, and expo-router's bar on top of it is the
+                double-title this app just removed from the tab layout.
 
-                  Reported 2026-09-21: Orla showed a second heading with a
-                  back button above its own header, and the worker app did not.
-                  The screens are byte-identical -- the difference is this
-                  navigator. The worker app sets `headerShown: false` once in
-                  `screenOptions`, so an unregistered route inherits it; this
-                  one registers routes individually, so an unregistered route
-                  gets the DEFAULT bar instead. `assistant` was never listed,
-                  and the comment above it had been left behind without the
-                  line it describes. Anything added to src/app/ here needs its
-                  own entry, or it acquires a header nobody asked for. */}
-              <Stack.Screen name="assistant" options={{ headerShown: false }} />
-              {/* The inspection entry point since 2026-09-01. select-worker is
-                  still registered because it is the fallback for a room the
-                  worker never logged, reached from this screen's footer. */}
-              <Stack.Screen name="inspection/select-room" options={{ headerShown: false }} />
-              <Stack.Screen name="inspection/select-worker" options={{ headerShown: false }} />
-              {/* Where check-in and check-out live. Home, Schedule and Attendance
-                  all route here; without it the Start-checking gate could tell a
-                  checker to check in with nowhere to do it. */}
-              <Stack.Screen name="shift/[id]" options={{ headerShown: false }} />
-              <Stack.Screen name="documents" options={{ headerShown: false }} />
-              <Stack.Screen name="consent" options={{ headerShown: false }} />
-              <Stack.Screen name="hr" options={{ headerShown: false }} />
-              <Stack.Screen name="settings" options={{ headerShown: false }} />
-              <Stack.Screen name="notification/[id]" options={{ headerShown: false }} />
-            </Stack>
-            {/* Orla on every screen (owner, 2026-12-13); it hides itself where it must. */}
-            <ChatLauncher />
-          </ConsentGate>
-        </AuthGuard>
-      </UpdateChecker>
+                Reported 2026-09-21: Orla showed a second heading with a
+                back button above its own header, and the worker app did not.
+                The screens are byte-identical -- the difference is this
+                navigator. The worker app sets `headerShown: false` once in
+                `screenOptions`, so an unregistered route inherits it; this
+                one registers routes individually, so an unregistered route
+                gets the DEFAULT bar instead. `assistant` was never listed,
+                and the comment above it had been left behind without the
+                line it describes. Anything added to src/app/ here needs its
+                own entry, or it acquires a header nobody asked for. */}
+            <Stack.Screen name="assistant" options={{ headerShown: false }} />
+            {/* The inspection entry point since 2026-09-01. select-worker is
+                still registered because it is the fallback for a room the
+                worker never logged, reached from this screen's footer. */}
+            <Stack.Screen name="inspection/select-room" options={{ headerShown: false }} />
+            <Stack.Screen name="inspection/select-worker" options={{ headerShown: false }} />
+            {/* Where check-in and check-out live. Home, Schedule and Attendance
+                all route here; without it the Start-checking gate could tell a
+                checker to check in with nowhere to do it. */}
+            <Stack.Screen name="shift/[id]" options={{ headerShown: false }} />
+            <Stack.Screen name="documents" options={{ headerShown: false }} />
+            <Stack.Screen name="consent" options={{ headerShown: false }} />
+            <Stack.Screen name="hr" options={{ headerShown: false }} />
+            <Stack.Screen name="settings" options={{ headerShown: false }} />
+            <Stack.Screen name="notification/[id]" options={{ headerShown: false }} />
+          </Stack>
+          {/* Orla on every screen (owner, 2026-12-13); it hides itself where it must. */}
+          <ChatLauncher />
+        </ConsentGate>
+      </AuthGuard>
     </ThemeProvider>
   );
 }

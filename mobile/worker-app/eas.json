@@ -16,16 +16,14 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.deepcleaninghub.de/api/v1",
-        "EXPO_PUBLIC_DAIWI_URL": "https://api.deepcleaninghub.de"
+        "EXPO_PUBLIC_API_URL": "https://api.deepcleaninghub.de/api/v1"
       }
     },
     "production": {
       "channel": "production",
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.deepcleaninghub.de/api/v1",
-        "EXPO_PUBLIC_DAIWI_URL": "https://api.deepcleaninghub.de"
+        "EXPO_PUBLIC_API_URL": "https://api.deepcleaninghub.de/api/v1"
       }
     }
   },
