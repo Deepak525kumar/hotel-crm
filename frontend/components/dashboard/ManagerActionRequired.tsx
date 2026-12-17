@@ -4,14 +4,13 @@ import { useMemo } from "react";
 import useSWR, { mutate } from "swr";
 import { useTranslation } from "react-i18next";
 import { useAllPayslipRequests } from "@/hooks/usePayslipRequests";
-import { useAttendance } from "@/hooks/useAttendance";
 import { useAsyncAction } from "@/hooks/useAsyncAction";
 import { useUserDirectory } from "@/hooks/useUsers";
 import { useOpenBroadcasts } from "@/hooks/useWorkRequests";
 import { useAuthStore } from "@/stores/auth";
 import { ApiError, employeesApi, hrApi } from "@/lib/api";
 import { todayKeyInCalendarTimezone } from "@/lib/calendar";
-import { canAct, countUnverified, upcomingOpenJobRequests } from "@/lib/dashboard";
+import { canAct, upcomingOpenJobRequests } from "@/lib/dashboard";
 import { formatDate } from "@/lib/format";
 import type { PayslipRequest } from "@/lib/types";
 import { Button, Card, CardHeader, CardTitle, CardContent, FormError, TextLink, Badge, Skeleton } from "@/components/ui";
@@ -74,7 +73,7 @@ function PayslipRow({ request, name }: { request: PayslipRequest; name: string }
  * work. Renders nothing when nothing is waiting -- a dashboard full of zeroes
  * teaches people to stop reading it (mobile manager-app home, band 2).
  *
- * The attendance, review-queue and job-request reads use the same SWR keys as
+ * The review-queue and job-request reads use the same SWR keys as
  * ManagerToday, ReviewQueueTable and ManagerWeek, so this card adds
  * no requests of its own for them.
  */
@@ -85,17 +84,15 @@ export function ManagerActionRequired({ today }: { today?: string }) {
   const day = useMemo(() => today ?? todayKeyInCalendarTimezone(), [today]);
 
   const payslips = useAllPayslipRequests({ status: "REQUESTED", limit: PAGE });
-  const attendance = useAttendance({ from: day, to: day, per_page: 100 });
   const queue = useSWR("/employees/review-queue", () => employeesApi.getReviewQueue());
   const jobs = useOpenBroadcasts();
   const directory = useUserDirectory(canAct(user, "users:read"));
 
-  const sources = [payslips, attendance, queue, jobs];
+  const sources = [payslips, queue, jobs];
   if (sources.some((s) => s.isLoading)) {
     return <Skeleton className="h-24 w-full dark:bg-gray-800" data-testid="needs-me-skeleton" />;
   }
 
-  const unverified = countUnverified(attendance.records);
   const openJobs = upcomingOpenJobRequests(jobs.broadcasts, day).length;
   // A page-sized result means "at least this many"; say so rather than
   // presenting a truncated count as exact.
@@ -118,13 +115,6 @@ export function ManagerActionRequired({ today }: { today?: string }) {
           ))}
         </ul>
       ),
-    },
-    {
-      key: "attendance",
-      label: t("dashboard.attendanceToVerify"),
-      count: attendance.error ? 0 : unverified,
-      display: shown(unverified, attendance.hasNext),
-      href: "/attendance",
     },
     {
       key: "review",

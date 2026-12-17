@@ -5,7 +5,6 @@ import { useAttendance } from "@/hooks/useAttendance";
 import { HotelFilter, hotelFilterFor } from "@/components/filters/HotelFilter";
 import { useUsersByIds } from "@/hooks/useHotels";
 import { AttendanceStatusBadge } from "@/components/attendance/AttendanceStatusBadge";
-import { VerificationBadge } from "@/components/attendance/VerificationBadge";
 import { formatDateTime, localToday } from "@/lib/format";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { attendanceRange, type AttendanceRange } from "@/lib/attendance-range";
@@ -40,14 +39,10 @@ const STATUS_FILTERS = [
   { value: "EXCUSED", label: "Excused" },
 ];
 
-const VERIFIED_FILTERS = [
-  { value: "", label: "Any" },
-  { value: "true", label: "Verified" },
-  { value: "false", label: "Unverified" },
-];
-
 const PER_PAGE = 20;
-const COLUMNS = 8;
+// Attendance verification removed (owner, 2026-12-17): the Verification
+// column and filter went with it.
+const COLUMNS = 7;
 
 function AttendanceRow({ record: r }: { record: Attendance }) {
   // The list nests `worker`; the per-id lookup is only a fallback for a
@@ -78,9 +73,6 @@ function AttendanceRow({ record: r }: { record: Attendance }) {
           </span>
         ) : "—"}
       </TD>
-      <TD>
-        <VerificationBadge verified={r.is_verified} />
-      </TD>
     </TR>
   );
 }
@@ -88,7 +80,6 @@ function AttendanceRow({ record: r }: { record: Attendance }) {
 export default function AttendancePage() {
   const { t } = useTranslation();
   const [status, setStatus] = useState<AttendanceStatus | "">("");
-  const [verified, setVerified] = useState<"" | "true" | "false">("");
   const [page, setPage] = useState(1);
   // Hotel filter: local state like this page's other filters (none live in
   // the URL). Changing it goes back to page 1 -- staying on page 4 of the old
@@ -114,18 +105,12 @@ export default function AttendancePage() {
     q: q || undefined,
     open: openOnly ? "true" : undefined,
     status: status || undefined,
-    is_verified: verified === "" ? undefined : verified === "true",
     page,
     per_page: PER_PAGE,
   });
 
   const onStatusChange = (next: AttendanceStatus | "") => {
     setStatus(next);
-    setPage(1);
-  };
-
-  const onVerifiedChange = (next: "" | "true" | "false") => {
-    setVerified(next);
     setPage(1);
   };
 
@@ -188,16 +173,6 @@ export default function AttendancePage() {
             options={STATUS_FILTERS}
           />
         </div>
-        <div className="w-full sm:w-48">
-          <Select
-            label={t("assignments.verification")}
-            value={verified}
-            onChange={(e) =>
-              onVerifiedChange(e.target.value as "" | "true" | "false")
-            }
-            options={VERIFIED_FILTERS}
-          />
-        </div>
         <HotelFilter
           className="w-full sm:w-64"
           value={hotelId}
@@ -222,7 +197,6 @@ export default function AttendancePage() {
                   <TH>{t("assignments.checkOutLabel")}</TH>
                   <TH>{t("roomPlan.clockTime")}</TH>
                   <TH>{t("roomPlan.earned")}</TH>
-                  <TH>{t("assignments.verification")}</TH>
                 </tr>
               </THead>
               {isLoading ? (
@@ -234,7 +208,7 @@ export default function AttendancePage() {
                       <EmptyState
                         title={t("attendance.noneFound")}
                         description={
-                          status || verified || hotelId || q || openOnly || range !== "all"
+                          status || hotelId || q || openOnly || range !== "all"
                             ? "Try adjusting your filters."
                             : "Records appear once workers check in to their shifts."
                         }

@@ -551,14 +551,12 @@ export const api = {
     listByAssignment: (assignmentId: string) =>
       request<AttendanceRecord[]>(`/attendance?assignment_id=${encodeURIComponent(assignmentId)}`),
     list: (params?: {
-      is_verified?: boolean;
       status?: string;
       hotel_id?: string;
       page?: number;
       per_page?: number;
     }) => {
       const qs = new URLSearchParams();
-      if (params?.is_verified !== undefined) qs.set('is_verified', String(params.is_verified));
       if (params?.status) qs.set('status', params.status);
       if (params?.hotel_id) qs.set('hotel_id', params.hotel_id);
       if (params?.page) qs.set('page', String(params.page));
@@ -566,11 +564,6 @@ export const api = {
       return request<AttendanceRecord[]>(`/attendance?${qs}`);
     },
     get: (id: string) => request<AttendanceRecord>(`/attendance/${id}`),
-    verify: (id: string, notes?: string) =>
-      request<AttendanceRecord>(`/attendance/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ is_verified: true, ...(notes ? { notes } : {}) }),
-      }),
   },
 
   workRequests: {

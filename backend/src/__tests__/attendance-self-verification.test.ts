@@ -33,7 +33,7 @@ import { AttendanceService } from '../modules/attendance/service.js';
  *
  * The original hole this file guards against, still true: before the first
  * fix here, a checker 644 minutes late PATCHed their OWN row to PRESENT,
- * minutes_late 0, is_verified true, with verified_by_id equal to worker_id.
+ * minutes_late 0 and verified (verification itself was removed 2026-12-17).
  */
 describe('attendance update: ownership beats role', () => {
   const service = new AttendanceService();
@@ -49,7 +49,6 @@ describe('attendance update: ownership beats role', () => {
     check_out_at: null,
     expected_start: new Date('2026-08-27T06:00:00Z'),
     minutes_late: 644,
-    is_verified: false,
   };
 
   beforeEach(() => {
@@ -59,7 +58,6 @@ describe('attendance update: ownership beats role', () => {
   });
 
   it.each([
-    ['is_verified', { is_verified: true }],
     ['status', { status: 'PRESENT' }],
     ['minutes_late', { minutes_late: 0 }],
     ['check_in_at', { check_in_at: '2026-08-27T06:00:00.000Z' }],
@@ -74,7 +72,7 @@ describe('attendance update: ownership beats role', () => {
     findUnique.mockResolvedValue({ ...own, id: 'att-worker', worker_id: 'worker-9' });
 
     await expect(
-      service.update('att-worker', { is_verified: true } as any, CHECKER, 'checker', null)
+      service.update('att-worker', { notes: 'x' } as any, CHECKER, 'checker', null)
     ).rejects.toMatchObject({ message: expect.stringContaining("another worker's attendance") });
     expect(update).not.toHaveBeenCalled();
   });

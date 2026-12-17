@@ -34,7 +34,6 @@ import type { AttendanceRecord } from '@/types/api';
 export default function AttendanceScreen() {
   const { t } = useTranslation();
   const router = useRouter();
-  const theme = useTheme();
   const { user } = useAuthStore();
   const [items, setItems] = useState<AttendanceRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -144,14 +143,9 @@ export default function AttendanceScreen() {
                         </ThemedText>
                       ) : null}
                     </View>
-                    {late > 0 || item.is_verified ? (
+                    {late > 0 ? (
                       <View style={styles.tags}>
-                        {late > 0 ? <Badge label={t('attendance.lateBy', { count: late })} tone="warning" /> : null}
-                        {item.is_verified ? (
-                          <ThemedText type="small" style={{ color: theme.success }}>
-                            ✓ {t('attendance.verified')}
-                          </ThemedText>
-                        ) : null}
+                        <Badge label={t('attendance.lateBy', { count: late })} tone="warning" />
                       </View>
                     ) : null}
                   </Card>

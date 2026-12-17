@@ -870,15 +870,12 @@ export const api = {
       perPage?: number;
       /** Name or hotel; matched server-side, because the list is paged. */
       q?: string;
-      /** Same reason: a client-side "unverified only" sees one page. */
-      isVerified?: boolean;
       /** Checked in and not out yet. */
       open?: boolean;
     }) => {
       const qs = new URLSearchParams();
       if (params.perPage) qs.set('per_page', String(params.perPage));
       if (params.q) qs.set('q', params.q);
-      if (params.isVerified !== undefined) qs.set('is_verified', String(params.isVerified));
       if (params.open) qs.set('open', 'true');
       if (params.from) qs.set('from', params.from);
       if (params.to) qs.set('to', params.to);
@@ -889,12 +886,12 @@ export const api = {
     },
 
     /**
-     * Manager verification and timesheet correction.
+     * Manager timesheet correction (status, times, notes). Verification was
+     * removed 2026-12-17.
      *
      * `PATCH /attendance/:id` has NO route-level role gate -- authorization is
      * entirely service-layer, so this client is a new caller of a route whose
-     * only guard is downstream. It never invents `verified_by`: the server
-     * derives the actor from the token.
+     * only guard is downstream.
      *
      * At least one field is required (the schema refuses an empty body), and
      * latitude/longitude must be sent together or not at all.
@@ -903,7 +900,6 @@ export const api = {
       id: string,
       input: {
         status?: 'PRESENT' | 'ABSENT' | 'LATE' | 'PARTIAL' | 'EXCUSED';
-        is_verified?: boolean;
         check_in_at?: string;
         check_out_at?: string;
         minutes_late?: number;

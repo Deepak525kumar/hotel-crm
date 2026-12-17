@@ -15,7 +15,6 @@ import {
   buildHotelDays,
   buildWeekStrip,
   canAct,
-  countUnverified,
   needsAttention,
   nowHHmmInBerlin,
   placeWorkerParams,
@@ -62,7 +61,6 @@ const att = (over: Partial<Attendance> & { id: string; assignment_id: string }):
   worker_id: 'w',
   status: 'PRESENT',
   created_at: '2026-12-06T07:00:00Z',
-  is_verified: false,
   ...over,
 });
 const wr = (over: Partial<WorkRequest> & { id: string }): WorkRequest => ({
@@ -103,7 +101,7 @@ describe('the day, by name', () => {
     expect(adlon.counts).toEqual({ scheduled: 3, checkedIn: 1, absent: 1, notYetIn: 1 });
     expect(adlon.people.map((p) => p.name)).toEqual(['Cem Yilmaz', 'Ana Petrova', 'Ben Ode']);
     const ana = adlon.people.find((p) => p.workerId === 'w-1')!;
-    expect(ana).toMatchObject({ state: 'in', late: true, attendanceId: 'a1', verified: false });
+    expect(ana).toMatchObject({ state: 'in', late: true, attendanceId: 'a1' });
     const cem = adlon.people.find((p) => p.workerId === 'w-3')!;
     expect(cem).toMatchObject({ state: 'absent', noShow: true });
     // The server-nested worker_name wins over the directory.
@@ -135,16 +133,6 @@ describe('the day, by name', () => {
     expect(
       absenceNames([{ worker_id: 'w-2' }, { worker_id: 'gone' }, { worker_id: 'w-1' }], directory)
     ).toEqual(['Ana Petrova', 'Ben Ode', '—']);
-  });
-
-  it('never asks to verify an EXPECTED placeholder', () => {
-    expect(
-      countUnverified([
-        att({ id: '1', assignment_id: '1', status: 'EXPECTED' }),
-        att({ id: '2', assignment_id: '2' }),
-        att({ id: '3', assignment_id: '3', is_verified: true }),
-      ])
-    ).toBe(1);
   });
 });
 
@@ -262,7 +250,6 @@ describe('who is offered an action -- the real ROLE_PERMISSIONS', () => {
   it('withholds token-gated actions from a session that has no permissions yet', () => {
     expect(canAct({ role: 'manager' }, ACTION_TOKENS.fulfil)).toBe(false);
     expect(canAct({ role: 'manager' }, ACTION_TOKENS.raise)).toBe(false);
-    expect(canAct({ role: 'manager' }, ACTION_TOKENS.verify)).toBe(true);
     expect(canAct(null)).toBe(false);
   });
 });
@@ -270,15 +257,11 @@ describe('who is offered an action -- the real ROLE_PERMISSIONS', () => {
 describe('actions call the right endpoint with the right id, then revalidate', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('verify: PATCH /attendance/:id {is_verified: true}, then every attendance key', async () => {
-    const { verifyAttendance } = await import('@/lib/dashboard-actions');
-    mockUpdateRecord.mockResolvedValue({});
-    await verifyAttendance('att-7');
-    expect(mockUpdateRecord).toHaveBeenCalledWith('att-7', { is_verified: true });
-    const match = mockMutate.mock.calls[0][0] as (k: unknown) => boolean;
-    expect(match(['attendance', '2026-12-06', undefined])).toBe(true);
-    expect(match(['attendance', 'att-7'])).toBe(true);
-    expect(match('review-queue')).toBe(false);
+  // Attendance verification removed (owner, 2026-12-17): Home has no verify
+  // write any more.
+  it('offers no attendance verify action', async () => {
+    const actions = await import('@/lib/dashboard-actions');
+    expect(actions).not.toHaveProperty('verifyAttendance');
   });
 
   it('fulfil: POST /hr/payroll/:id/fulfil, then Home’s slice and the Payslips list', async () => {
@@ -293,9 +276,9 @@ describe('actions call the right endpoint with the right id, then revalidate', (
   });
 
   it('does not revalidate when the write fails, and surfaces the failure', async () => {
-    const { verifyAttendance } = await import('@/lib/dashboard-actions');
-    mockUpdateRecord.mockRejectedValue(new Error('403'));
-    await expect(verifyAttendance('att-1')).rejects.toThrow('403');
+    const { fulfilPayslip } = await import('@/lib/dashboard-actions');
+    mockFulfil.mockRejectedValue(new Error('403'));
+    await expect(fulfilPayslip('pr-1')).rejects.toThrow('403');
     expect(mockMutate).not.toHaveBeenCalled();
   });
 });

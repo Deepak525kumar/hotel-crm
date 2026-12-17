@@ -37,7 +37,6 @@ const row = (over: Partial<Attendance>): Attendance =>
     check_out_at: null,
     expected_start: null,
     day: today,
-    is_verified: false,
     created_at: `${today}T12:14:00.000Z`,
     worker: { id: 'w1', first_name: 'Mira', last_name: 'Testperson' },
     hotel: { id: 'h1', name: 'test hotel' },
@@ -46,7 +45,7 @@ const row = (over: Partial<Attendance>): Attendance =>
 
 const ROWS = [
   row({}),
-  row({ id: 'a2', worker_id: 'w2', status: 'LATE', check_out_at: `${today}T16:00:00.000Z`, is_verified: true,
+  row({ id: 'a2', worker_id: 'w2', status: 'LATE', check_out_at: `${today}T16:00:00.000Z`,
     worker: { id: 'w2', first_name: 'Jonas', last_name: 'Beispiel' } }),
   row({ id: 'a3', worker_id: 'w3', status: 'ABSENT', check_in_at: null, day: '2026-12-01',
     worker: { id: 'w3', first_name: 'Kira', last_name: 'Muster' } }),
@@ -81,11 +80,12 @@ describe('attendance screen', () => {
     expect(screen.getAllByText('test hotel').length).toBeGreaterThan(0);
   });
 
-  it('tiles count the range: one on site, two unverified, one late, one absent', async () => {
+  it('tiles count the range: one on site, one late, one absent; no Unverified tile (verification removed 2026-12-17)', async () => {
     await renderScreen();
     await screen.findByText('Mira Testperson');
     expect(screen.getByTestId('tile-onSite').props.accessibilityLabel).toMatch(/: 1$/);
-    expect(screen.getByTestId('tile-unverified').props.accessibilityLabel).toMatch(/: 2$/);
+    expect(screen.queryByTestId('tile-unverified')).toBeNull();
+    expect(screen.queryByText(/Verified|Unverified|status\.(un)?verified/)).toBeNull();
     expect(screen.getByTestId('tile-LATE').props.accessibilityLabel).toMatch(/: 1$/);
     expect(screen.getByTestId('tile-ABSENT').props.accessibilityLabel).toMatch(/: 1$/);
   });
@@ -93,18 +93,20 @@ describe('attendance screen', () => {
   it('a tile filters on the server, and tapping it again clears the filter', async () => {
     await renderScreen();
     await screen.findByText('Mira Testperson');
-    await fireEvent.press(screen.getByTestId('tile-unverified'));
     // SWR fetches on the next tick after the key changes: wait for the call.
-    await waitFor(() => expect(listTeam).toHaveBeenCalledWith(expect.objectContaining({ isVerified: false })));
+    await fireEvent.press(screen.getByTestId('tile-onSite'));
+    await waitFor(() => expect(listTeam).toHaveBeenCalledWith(expect.objectContaining({ open: true })));
     await fireEvent.press(screen.getByTestId('tile-LATE'));
     await waitFor(() =>
-      expect(listTeam).toHaveBeenCalledWith(expect.objectContaining({ status: 'LATE', isVerified: false }))
+      expect(listTeam).toHaveBeenCalledWith(expect.objectContaining({ status: 'LATE', open: true }))
     );
     listTeam.mockClear();
     await fireEvent.press(screen.getByTestId('tile-LATE'));
     await waitFor(() =>
-      expect(listTeam.mock.calls.some(([a]) => a.status === undefined && a.isVerified === false)).toBe(true)
+      expect(listTeam.mock.calls.some(([a]) => a.status === undefined && a.open === true)).toBe(true)
     );
+    // Nothing asks the server for a verification filter any more.
+    expect(listTeam.mock.calls.every(([a]) => !('isVerified' in a))).toBe(true);
   });
 });
 
@@ -127,7 +129,7 @@ describe('attendance-format helpers for the redesign', () => {
   });
 
   it('summary and initials', () => {
-    expect(attendanceSummary(ROWS)).toEqual({ onSite: 1, unverified: 2, late: 1, absent: 1 });
+    expect(attendanceSummary(ROWS)).toEqual({ onSite: 1, late: 1, absent: 1 });
     expect(initialsOf('Mira Testperson')).toBe('MT');
     expect(initialsOf('  ')).toBe('?');
   });

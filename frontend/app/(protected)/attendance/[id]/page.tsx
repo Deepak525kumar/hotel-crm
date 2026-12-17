@@ -12,7 +12,6 @@ import { ApiError, attendanceApi } from "@/lib/api";
 import { useAuthStore } from "@/stores/auth";
 import { RoleGate } from "@/components/auth/RoleGate";
 import { AttendanceStatusBadge } from "@/components/attendance/AttendanceStatusBadge";
-import { VerificationBadge } from "@/components/attendance/VerificationBadge";
 import { GeoVerificationCard } from "@/components/attendance/GeoVerificationCard";
 import { formatDateTime } from "@/lib/format";
 import {
@@ -21,7 +20,6 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-  Checkbox,
   DataList,
   DataRow,
   FormError,
@@ -55,24 +53,20 @@ export default function AttendanceDetailPage() {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewStatus, setReviewStatus] =
     useState<AttendanceReviewStatus>("PRESENT");
-  const [markVerified, setMarkVerified] = useState(true);
   const action = useAsyncAction();
 
 
   const submitReview = () =>
     action.run(
       () =>
-        attendanceApi.update(id, {
-          status: reviewStatus,
-          ...(markVerified ? { is_verified: true } : {}),
-        }),
+        attendanceApi.update(id, { status: reviewStatus }),
       {
-        key: "verify",
+        key: "review",
         onSuccess: async (updated) => {
           await mutate(updated, { revalidate: false });
           setReviewOpen(false);
         },
-        errorMessage: "Failed to verify attendance. Please try again.",
+        errorMessage: "Failed to save the review. Please try again.",
       },
     );
 
@@ -120,7 +114,6 @@ export default function AttendanceDetailPage() {
             <span className="flex items-center gap-3">
               {t("nav.attendance")}
               <AttendanceStatusBadge status={record.status} />
-              <VerificationBadge verified={record.is_verified} />
             </span>
           }
         />
@@ -191,20 +184,6 @@ export default function AttendanceDetailPage() {
                 </TextLink>
               }
             />
-            {record.verified_by_id && (
-              <DataRow
-                label={t("attendance.verifiedBy")}
-                value={
-                  <UserRef userId={record.verified_by_id} fallback="A manager" />
-                }
-              />
-            )}
-            {record.verified_at && (
-              <DataRow
-                label={t("attendance.verifiedAt")}
-                value={formatDateTime(record.verified_at)}
-              />
-            )}
             {record.notes && <DataRow label={t("fields.notes")} value={record.notes} />}
           </DataList>
         </CardContent>
@@ -238,8 +217,9 @@ export default function AttendanceDetailPage() {
         <Card>
           <CardContent className="flex items-center justify-between gap-4">
             <div className="text-sm text-gray-600 dark:text-gray-300">
-              Review this attendance record. Set the final status and mark it
-              verified.
+              {/* Attendance verification was removed (owner, 2026-12-17);
+                  the review now sets the final status only. */}
+              Review this attendance record and set its final status.
             </div>
             <Button
               variant="outline"
@@ -247,12 +227,11 @@ export default function AttendanceDetailPage() {
                 setReviewStatus(
                   record.status === "EXPECTED" ? "PRESENT" : record.status,
                 );
-                setMarkVerified(!record.is_verified);
                 setReviewOpen(true);
               }}
               className="shrink-0"
             >
-              {record.is_verified ? "Update review" : "Verify"}
+              {t("attendance.reviewTitle")}
             </Button>
           </CardContent>
         </Card>
@@ -263,7 +242,7 @@ export default function AttendanceDetailPage() {
       <Modal
         open={reviewOpen}
         onClose={() => {
-          if (!action.isPending("verify")) setReviewOpen(false);
+          if (!action.isPending("review")) setReviewOpen(false);
         }}
         title={t("attendance.reviewTitle")}
         footer={
@@ -271,11 +250,11 @@ export default function AttendanceDetailPage() {
             <Button
               variant="outline"
               onClick={() => setReviewOpen(false)}
-              disabled={action.isPending("verify")}
+              disabled={action.isPending("review")}
             >
               {t("common.cancel")}
             </Button>
-            <Button onClick={submitReview} loading={action.isPending("verify")}>
+            <Button onClick={submitReview} loading={action.isPending("review")}>
               {t("attendance.saveReview")}
             </Button>
           </>
@@ -289,12 +268,6 @@ export default function AttendanceDetailPage() {
               setReviewStatus(e.target.value as AttendanceReviewStatus)
             }
             options={REVIEW_STATUSES}
-          />
-
-          <Checkbox
-            label={t("attendance.markVerified")}
-            checked={markVerified}
-            onChange={(e) => setMarkVerified(e.target.checked)}
           />
         </div>
       </Modal>

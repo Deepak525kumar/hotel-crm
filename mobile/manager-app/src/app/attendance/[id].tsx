@@ -31,16 +31,16 @@ import { attendanceTone, personName } from '@/lib/attendance-format';
 const STATUSES = ['PRESENT', 'LATE', 'ABSENT', 'PARTIAL', 'EXCUSED'] as const;
 
 /**
- * Verify or correct one attendance record.
+ * Review or correct one attendance record: status and notes.
+ *
+ * Attendance verification was removed (owner, 2026-12-17): there is no
+ * verified badge, no "verified by" and no Mark verified button any more.
  *
  * `PATCH /attendance/:id` has NO route-level role gate -- the service is the
  * entire authorization boundary. This screen is therefore a new caller of a
  * route whose only guard is downstream, which is exactly the shape worth
  * stating: the client gate here mirrors what the web sends, and a manager of
  * another hotel is refused by the service, not by this file.
- *
- * `verified_by` is never sent. The server derives the actor from the token;
- * a client that supplied it would be asserting its own identity.
  */
 export default function AttendanceDetail() {
   const { t } = useTranslation();
@@ -56,18 +56,17 @@ export default function AttendanceDetail() {
   const [busy, setBusy] = useState(false);
 
   const save = useCallback(
-    async (markVerified: boolean) => {
+    async () => {
       if (!id || busy) return;
       setBusy(true);
       try {
         await api.attendance.updateRecord(String(id), {
           ...(status ? { status: status as (typeof STATUSES)[number] } : {}),
           ...(notes.trim() ? { notes: notes.trim() } : {}),
-          ...(markVerified ? { is_verified: true } : {}),
         });
         await mutate();
         setNotes('');
-        toast.show(t('attendance.verifiedMark'), 'success');
+        toast.show(t('fields.updated'), 'success');
       } catch (e) {
         toast.show(translateApiError(e, t), 'danger');
       } finally {
@@ -100,10 +99,6 @@ export default function AttendanceDetail() {
                     label={t(`attendance.status${data.status}`)}
                     tone={attendanceTone(data.status)}
                   />
-                  <Badge
-                    label={data.is_verified ? t('status.verified') : t('status.unverified')}
-                    tone={data.is_verified ? 'success' : 'warning'}
-                  />
                 </View>
               </Card>
 
@@ -122,12 +117,6 @@ export default function AttendanceDetail() {
                 {/* An em dash for null, never 0: "not recorded" and "on time"
                     are different facts, and 0 asserts the second. */}
                 <ThemedText type="small">{data.minutes_late ?? '—'}</ThemedText>
-                {data.verified_by_name ? (
-                  <>
-                    <SectionHeader title={t('attendance.verifiedBy')} />
-                    <ThemedText type="small">{data.verified_by_name}</ThemedText>
-                  </>
-                ) : null}
               </Card>
 
               <Card>
@@ -144,21 +133,15 @@ export default function AttendanceDetail() {
                   label={t('fields.notes')}
                   value={notes}
                   onChangeText={setNotes}
-                  placeholder={t('attendance.verificationNotesPlaceholder')}
+                  placeholder={t('fields.notesOptional')}
                   multiline
                   autoCapitalize="sentences"
                   autoCorrect
                 />
                 <Button
                   label={t('attendance.saveReview')}
-                  variant="ghost"
                   loading={busy}
-                  onPress={() => void save(false)}
-                />
-                <Button
-                  label={t('attendance.markVerified')}
-                  loading={busy}
-                  onPress={() => void save(true)}
+                  onPress={() => void save()}
                 />
               </Card>
             </>

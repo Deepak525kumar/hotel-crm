@@ -1293,9 +1293,8 @@ export interface Attendance {
   earned_break_minutes?: number;
   rooms_finished?: number;
   notes: string | null;
-  is_verified: boolean;
-  verified_by_id: string | null;
-  verified_at: string | null;
+  /** The shift's day, YYYY-MM-DD (API 2026-12-17). */
+  day?: string | null;
   created_at: string;
   updated_at: string;
   /** Nested on the list/get read paths, so no per-row user lookup is needed. */
@@ -1309,8 +1308,8 @@ export interface ListAttendanceQuery {
    * Day range (YYYY-MM-DD), both or neither -- the backend refuses a lone
    * bound. It has accepted these since 2026-09-08; this type simply never
    * caught up, so the web had no way to ask for "today" until the dashboard
-   * redesign needed it. Note the server filters `expected_start` against UTC
-   * day bounds (attendance/service.ts list()), not Berlin ones.
+   * redesign needed it. The server filters on the shift's day
+   * (assignment.day; attendance/service.ts list(), 2026-12-17).
    */
   from?: string;
   to?: string;
@@ -1318,7 +1317,6 @@ export interface ListAttendanceQuery {
   worker_id?: string;
   assignment_id?: string;
   status?: AttendanceStatus;
-  is_verified?: boolean;
   /** Person or hotel name, matched server-side (2026-12-11). */
   q?: string;
   /** "true": checked in and not out yet. A string because `toQuery` drops booleans. */
@@ -1497,7 +1495,6 @@ export interface UpdateAttendanceInput {
   status?: AttendanceReviewStatus;
   minutes_late?: number;
   minutes_worked?: number;
-  is_verified?: boolean;
   /** Optional geolocation for geofenced hotel check-out. Both must be present together. */
   latitude?: number;
   longitude?: number;

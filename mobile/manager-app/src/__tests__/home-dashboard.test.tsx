@@ -40,7 +40,7 @@ const ASSIGNMENTS = [
   { id: 'as-3', worker_id: 'w-3', hotel_id: 'h-a', hotel: HOTEL, day: tomorrow, status: 'CONFIRMED' },
 ];
 const ATTENDANCE = [
-  { id: 'att-1', assignment_id: 'as-1', worker_id: 'w-1', status: 'LATE', is_verified: false, check_in_at: `${today}T06:10:00Z`, created_at: '' },
+  { id: 'att-1', assignment_id: 'as-1', worker_id: 'w-1', status: 'LATE', check_in_at: `${today}T06:10:00Z`, created_at: '' },
 ];
 const USERS = [
   { id: 'w-1', first_name: 'Ana', last_name: 'Petrova', phone: '+49 170 1' },
@@ -121,12 +121,13 @@ describe('Home bands', () => {
     expect(screen.getByText('Cem Yilmaz')).toBeTruthy();
   });
 
-  it('Verify calls PATCH /attendance/:id with the row’s attendance id', async () => {
+  // Attendance verification removed (owner, 2026-12-17): a checked-in row
+  // on Home offers no Verify button, for any role.
+  it('offers no Verify button on a checked-in row', async () => {
     await renderAs(userAs('REGIONAL_MANAGER'));
-    await fireEvent.press(await screen.findByText(L.verify));
-    await waitFor(() =>
-      expect(spies.updateRecord).toHaveBeenCalledWith('att-1', { is_verified: true })
-    );
+    await waitFor(() => expect(screen.getAllByText('Adlon').length).toBeGreaterThan(0));
+    expect(screen.queryByText(L.verify)).toBeNull();
+    expect(spies.updateRecord).not.toHaveBeenCalled();
   });
 
   it('Mark fulfilled confirms first, then fulfils that request', async () => {
@@ -137,15 +138,6 @@ describe('Home bands', () => {
     expect(spies.fulfil).not.toHaveBeenCalled();
     await fireEvent.press(await screen.findByText(L.confirm));
     await waitFor(() => expect(spies.fulfil).toHaveBeenCalledWith('pr-1'));
-  });
-
-  it('shows the inline error when a write fails', async () => {
-    spies.updateRecord.mockRejectedValue(new ApiError('FORBIDDEN', 'no', 403));
-    await renderAs(userAs('MANAGER'));
-    await fireEvent.press(await screen.findByText(L.verify));
-    expect(
-      await screen.findByText(/^dashboard\.actionFailed$|^That didn't work/)
-    ).toBeTruthy();
   });
 
   it('a no-show row raises a job request prefilled with the gap', async () => {

@@ -46,7 +46,7 @@ jest.mock("@/hooks/useWorkRequests", () => ({ useOpenBroadcasts: jest.fn() }));
 // ApiError stays real: the 403/404 handling branches on `instanceof`.
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
-  attendanceApi: { verify: jest.fn() },
+  attendanceApi: {},
   hrApi: { fulfilPayrollRequest: jest.fn() },
   employeesApi: { getReviewQueue: jest.fn() },
 }));
@@ -96,7 +96,6 @@ const att = (o: Partial<Attendance>): Attendance => {
     hotel_id: "h1",
     status: "PRESENT",
     check_in_at: "2026-12-04T07:02:00Z",
-    is_verified: false,
     ...o,
   } as Attendance;
 };
@@ -133,7 +132,6 @@ beforeEach(() => {
   m(useAllPayslipRequests).mockReturnValue({ items: [], hasNext: false, isLoading: false, error: undefined });
   m(useOpenBroadcasts).mockReturnValue({ broadcasts: [], hasNext: false, isLoading: false, error: undefined, available: true });
   m(useSWR).mockReturnValue(ok([]));
-  m(attendanceApi.verify).mockResolvedValue({});
   m(hrApi.fulfilPayrollRequest).mockResolvedValue({});
 });
 
@@ -227,14 +225,14 @@ describe("Today: the day's shape, by name", () => {
 });
 
 describe("Actions", () => {
-  it("verify calls attendanceApi.verify with the record id and revalidates attendance", async () => {
+  // Attendance verification removed (owner, 2026-12-17): a checked-in
+  // worker on Today has no Verify button any more.
+  it("offers no Verify button for a checked-in worker", () => {
     const a = asg({ worker_name: "Ana" });
     m(useAssignmentsInRange).mockReturnValue(ok([a]));
     m(useAttendance).mockReturnValue({ records: [att({ id: "att-77", assignment_id: a.id })], isLoading: false });
     render(<ManagerToday today={DAY} />);
-    await userEvent.click(screen.getByRole("button", { name: "Verify: Ana" }));
-    expect(attendanceApi.verify).toHaveBeenCalledWith("att-77");
-    expect(revalidated(["attendance", {}])).toBe(true);
+    expect(screen.queryByRole("button", { name: /^Verify/ })).not.toBeInTheDocument();
   });
 
   it("mark fulfilled calls hrApi.fulfilPayrollRequest and revalidates payslips", async () => {
@@ -251,14 +249,17 @@ describe("Actions", () => {
   });
 
   it("shows the server's error inline and re-enables the button when an action fails", async () => {
-    m(attendanceApi.verify).mockRejectedValue(new ApiError(409, "CONFLICT", "Already verified"));
-    const a = asg({ worker_name: "Ana" });
-    m(useAssignmentsInRange).mockReturnValue(ok([a]));
-    m(useAttendance).mockReturnValue({ records: [att({ assignment_id: a.id })], isLoading: false });
-    render(<ManagerToday today={DAY} />);
-    const button = screen.getByRole("button", { name: "Verify: Ana" });
+    m(hrApi.fulfilPayrollRequest).mockRejectedValue(new ApiError(409, "CONFLICT", "Already fulfilled"));
+    m(useAllPayslipRequests).mockReturnValue({
+      items: [{ id: "ps-9", worker_id: "w1", period_start: "2026-11-01", period_end: "2026-11-30" }],
+      hasNext: false,
+      isLoading: false,
+    });
+    m(useUserDirectory).mockReturnValue(ok(new Map([person("w1", "Ana")])));
+    render(<ManagerActionRequired today={DAY} />);
+    const button = screen.getByRole("button", { name: "Mark fulfilled: Ana X" });
     await userEvent.click(button);
-    expect(await screen.findByText("Already verified")).toBeInTheDocument();
+    expect(await screen.findByText("Already fulfilled")).toBeInTheDocument();
     expect(button).toBeEnabled();
   });
 
@@ -278,7 +279,6 @@ describe("Actions", () => {
         <ManagerActionRequired today={DAY} />
       </>,
     );
-    expect(screen.getByRole("button", { name: "Verify: Ana" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Mark fulfilled/ })).toBeInTheDocument();
     expect(screen.getByText("Raise job request")).toBeInTheDocument();
     expect(screen.getByText("Place worker")).toBeInTheDocument();
@@ -379,16 +379,20 @@ describe("Needs me", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("lists only the non-zero items, each linked", () => {
+  it("lists only the non-zero items, each linked, and never attendance to verify", () => {
     m(useAttendance).mockReturnValue({
-      records: [att({}), att({ is_verified: true }), att({ status: "EXPECTED" })],
+      records: [att({}), att({ status: "EXPECTED" })],
+      hasNext: false,
+      isLoading: false,
+    });
+    m(useAllPayslipRequests).mockReturnValue({
+      items: [{ id: "ps-9", worker_id: "w1", period_start: "2026-11-01", period_end: "2026-11-30" }],
       hasNext: false,
       isLoading: false,
     });
     render(<ManagerActionRequired today={DAY} />);
-    expect(screen.getByRole("link", { name: /Attendance to verify today/ })).toHaveAttribute("href", "/attendance");
-    expect(screen.getByText("1")).toBeInTheDocument();
-    expect(screen.queryByText("Payslip Requests")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Payslip Requests/ })).toHaveAttribute("href", "/payslips");
+    expect(screen.queryByText(/Attendance to verify/)).not.toBeInTheDocument();
     expect(screen.queryByText("Review Queue")).not.toBeInTheDocument();
     expect(screen.queryByText("Open job requests")).not.toBeInTheDocument();
   });

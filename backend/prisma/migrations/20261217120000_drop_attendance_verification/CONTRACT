@@ -1,0 +1,13 @@
+Drops Attendance.is_verified, verified_by_id, verified_at and the
+(hotel_id, is_verified) index. Owner instruction 2026-12-17: remove attendance
+verification from the code and drop the columns in the same change.
+
+Why it is safe: the backend shipped with this migration no longer reads or
+writes the columns (commit removing verification). Installed apps never touch
+the database; they send is_verified on PATCH /attendance/:id, which the API
+accepts and ignores.
+
+What it breaks: rolling the BACKEND back (rollback.sh) to any release older
+than this one fails, because those builds select these columns. To roll back
+past it, run down.sql first (columns return empty) or restore the pre-deploy
+RDS snapshot. Verification history is discarded by design.

@@ -45,14 +45,13 @@ import {
   buildHotelDays,
   buildWeekStrip,
   canAct,
-  countUnverified,
   nowHHmmInBerlin,
   placeWorkerParams,
   raiseJobParams,
   upcomingOpenJobRequests,
   weekKeys,
 } from '@/lib/dashboard';
-import { fulfilPayslip, verifyAttendance } from '@/lib/dashboard-actions';
+import { fulfilPayslip } from '@/lib/dashboard-actions';
 import { hotelFilterFor } from '@/lib/hotel-filter';
 import { todayInBerlin } from '@/lib/today';
 
@@ -225,7 +224,6 @@ export default function Home() {
 
   // ------------------------------------------------------------- actions --
   const rowActions: RowActions = {
-    onVerify: canAct(user, ACTION_TOKENS.verify) ? verifyAttendance : undefined,
     onRaise:
       jobsAvailable && canAct(user, ACTION_TOKENS.raise)
         ? (hid, p) =>
@@ -255,7 +253,6 @@ export default function Home() {
   const [fulfilError, setFulfilError] = useState<string | null>(null);
 
   // ------------------------------------------------------------ needs me --
-  const unverified = attendance.error ? 0 : countUnverified(attendance.data ?? []);
   const reviewCount = queue.error ? 0 : (queue.data ?? []).length;
   const payslipRows = payslips.error ? [] : (payslips.data ?? []);
   const openJobCount = jobs.error ? 0 : upcomingOpenJobRequests(openJobs, today).length;
@@ -267,7 +264,7 @@ export default function Home() {
   const needsFailed = needsSources.some((s) => s.error && !notApplicable(s.error));
   const needsLoading = needsSources.some((s) => s.isLoading);
   const nothingWaiting =
-    unverified + reviewCount + payslipRows.length + openJobCount + noShows === 0 && !needsFailed;
+    reviewCount + payslipRows.length + openJobCount + noShows === 0 && !needsFailed;
   const nameOf = (id: string) => {
     const u = dir?.get(id);
     return u ? `${u.first_name} ${u.last_name}`.trim() : '—';
@@ -373,13 +370,6 @@ export default function Home() {
                   ) : null}
                 </Card>
               ) : null}
-              <ActionCard
-                label={t('dashboard.attendanceToVerify')}
-                count={unverified}
-                display={shown(unverified, (attendance.data ?? []).length >= PAGE)}
-                urgent
-                onPress={() => router.push('/(app)/attendance')}
-              />
               <ActionCard
                 label={t('nav.reviewQueue')}
                 count={reviewCount}

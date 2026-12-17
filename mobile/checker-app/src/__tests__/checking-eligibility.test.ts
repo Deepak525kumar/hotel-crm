@@ -14,9 +14,6 @@ const base: AttendanceRecord = {
   minutes_late: null,
   minutes_worked: null,
   notes: null,
-  is_verified: false,
-  verified_by_id: null,
-  verified_at: null,
   created_at: '2026-08-27T00:00:00.000Z',
   updated_at: '2026-08-27T00:00:00.000Z',
 };

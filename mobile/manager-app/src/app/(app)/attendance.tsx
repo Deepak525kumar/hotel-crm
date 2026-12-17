@@ -56,7 +56,7 @@ const STATUSES = ['PRESENT', 'LATE', 'ABSENT', 'PARTIAL', 'EXCUSED'] as const;
  * left reachable only from two dashboard cards; the owner asked where a
  * manager sees check-ins and check-outs, and this is that place.
  *
- * Search, status, "unverified" and "still checked in" are all sent to the
+ * Search, status and "still checked in" are all sent to the
  * SERVER: the endpoint pages (20 by default, 100 at most), and until that
  * change the screen silently showed the first 20 rows of the week and
  * filtered only those.
@@ -67,12 +67,13 @@ const STATUSES = ['PRESENT', 'LATE', 'ABSENT', 'PARTIAL', 'EXCUSED'] as const;
  * manager opens it for -- who is here now, and what still needs verifying --
  * was the hardest thing to see. Now:
  *  - a segmented range control instead of three chips;
- *  - four summary tiles (on site, unverified, late, absent) that are also the
+ *  - three summary tiles (on site, late, absent) that are also the
  *    quick filters, counted from the unfiltered range so the numbers do not
  *    collapse to "the filter you just tapped";
  *  - rows grouped under their shift day, as cards with initials, the hotel,
- *    in -> out times, a live "on site" mark, and verification as one quiet
- *    line instead of a second badge;
+ *    in -> out times and a live "on site" mark;
+ *  - (2026-12-17) attendance verification removed entirely: no Unverified
+ *    tile, no verified line, no is_verified filter;
  *  - the rarer statuses and the hotel moved into the filter sheet.
  *
  * Rows are dated by `day` (the shift's day). They used to be dated by
@@ -81,7 +82,7 @@ const STATUSES = ['PRESENT', 'LATE', 'ABSENT', 'PARTIAL', 'EXCUSED'] as const;
  */
 const PAGE = 100;
 
-type QuickFilter = 'onSite' | 'unverified' | 'LATE' | 'ABSENT';
+type QuickFilter = 'onSite' | 'LATE' | 'ABSENT';
 
 export default function AttendanceScreen() {
   const { t, i18n } = useTranslation();
@@ -92,7 +93,6 @@ export default function AttendanceScreen() {
   const q = useDebounced(search.trim(), 300);
   const [range, setRange] = useState<AttendanceRange>('week');
   const [status, setStatus] = useState<string | null>(null);
-  const [unverifiedOnly, setUnverifiedOnly] = useState(false);
   const [stillInOnly, setStillInOnly] = useState(false);
   const [hotelId, setHotelId] = useState<string | null>(null);
   const scope = scopeOf(useAuthStore((s) => s.user));
@@ -102,14 +102,13 @@ export default function AttendanceScreen() {
   const span = useMemo(() => rangeFor(range, today), [range, today]);
 
   const { data, error, isLoading, mutate } = useSWR(
-    ['attendance', span.from, span.to, status, hotel, unverifiedOnly, q, stillInOnly],
+    ['attendance', span.from, span.to, status, hotel, q, stillInOnly],
     () =>
       api.attendance.listTeam({
         from: span.from,
         to: span.to,
         status: status ?? undefined,
         hotelId: hotel,
-        isVerified: unverifiedOnly ? false : undefined,
         q: q || undefined,
         open: stillInOnly || undefined,
         perPage: PAGE,
@@ -120,9 +119,9 @@ export default function AttendanceScreen() {
   // tapped tile keeps showing the other three numbers. With no quick filter
   // active this is the same key as the list above, so SWR serves it from
   // cache instead of a second request.
-  const anyQuick = status !== null || unverifiedOnly || stillInOnly;
+  const anyQuick = status !== null || stillInOnly;
   const { data: baseData, mutate: mutateBase } = useSWR(
-    ['attendance', span.from, span.to, null, hotel, false, q, false],
+    ['attendance', span.from, span.to, null, hotel, q, false],
     () =>
       api.attendance.listTeam({ from: span.from, to: span.to, hotelId: hotel, q: q || undefined, perPage: PAGE })
   );
@@ -141,10 +140,9 @@ export default function AttendanceScreen() {
   const groups = useMemo(() => groupByShiftDay(rows), [rows]);
 
   const quickActive = (f: QuickFilter) =>
-    f === 'onSite' ? stillInOnly : f === 'unverified' ? unverifiedOnly : status === f;
+    f === 'onSite' ? stillInOnly : status === f;
   const toggleQuick = (f: QuickFilter) => {
     if (f === 'onSite') setStillInOnly((v) => !v);
-    else if (f === 'unverified') setUnverifiedOnly((v) => !v);
     else setStatus((cur) => (cur === f ? null : f));
   };
 
@@ -156,7 +154,6 @@ export default function AttendanceScreen() {
 
   const tiles: { key: QuickFilter; label: string; value: number; tone: 'success' | 'warning' | 'danger' | 'primary' }[] = [
     { key: 'onSite', label: t('attendance.stillCheckedIn'), value: summary.onSite, tone: 'success' },
-    { key: 'unverified', label: t('status.unverified'), value: summary.unverified, tone: 'primary' },
     { key: 'LATE', label: t('status.late'), value: summary.late, tone: 'warning' },
     { key: 'ABSENT', label: t('status.absent'), value: summary.absent, tone: 'danger' },
   ];
@@ -371,9 +368,6 @@ function AttendanceCard({ row }: { row: Attendance }) {
           </ThemedText>
         ) : null}
 
-        <ThemedText type="small" style={{ color: row.is_verified ? theme.success : theme.warning }}>
-          {row.is_verified ? `✓ ${t('status.verified')}` : t('status.unverified')}
-        </ThemedText>
       </View>
     </Pressable>
   );

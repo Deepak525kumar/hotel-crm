@@ -66,3 +66,26 @@ describe('attendance list date range', () => {
     expect(mine(res.data)).toBe(0);
   });
 });
+
+/**
+ * Attendance verification removed (owner, 2026-12-17), columns dropped by
+ * migration 20261217120000. An installed manager app's Verify button still
+ * PATCHes { is_verified: true }: against the real schema that must succeed,
+ * write nothing, and the record must carry no verification field at all.
+ */
+describe('attendance verification removed', () => {
+  it('an old Verify tap succeeds, changes nothing, and the row has no verification fields', async () => {
+    const before = await p.attendance.findFirstOrThrow({ where: { worker_id: workerId } });
+    const dto = await attendanceService.update(before.id, { is_verified: true } as never, mgrId, 'admin');
+    const after = await p.attendance.findUniqueOrThrow({ where: { id: before.id } });
+    expect(after.updated_at.getTime()).toBeGreaterThanOrEqual(before.updated_at.getTime());
+    expect(after).not.toHaveProperty('is_verified');
+    expect(after).not.toHaveProperty('verified_by_id');
+    expect(dto).not.toHaveProperty('is_verified');
+    expect(dto).not.toHaveProperty('verified_by_name');
+    expect(after.status).toBe(before.status);
+    const cols = await p.$queryRaw<{ column_name: string }[]>`
+      SELECT column_name FROM information_schema.columns WHERE table_name = 'Attendance' AND column_name LIKE '%verif%'`;
+    expect(cols).toEqual([]);
+  });
+});

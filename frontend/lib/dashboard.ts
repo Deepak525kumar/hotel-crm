@@ -65,7 +65,6 @@ export interface DayPerson {
   checkInAt: string | null;
   late: boolean;
   attendanceId: string | null;
-  verified: boolean;
   /** Not in, and the shift has started. Only knowable when the shift has a time. */
   overdue: boolean;
 }
@@ -142,7 +141,6 @@ export function buildHotelDays(
       checkInAt: att?.check_in_at ?? null,
       late: att?.status === "LATE",
       attendanceId: att?.id ?? null,
-      verified: att?.is_verified ?? false,
       overdue: state === "notYetIn" && now !== null && shiftStart !== null && now >= shiftStart,
     });
     hotel.counts.scheduled += 1;
@@ -175,14 +173,6 @@ export function absenceNames(
   ];
 }
 
-/**
- * Attendance a manager can act on today. EXPECTED is excluded: it is the
- * pre-shift placeholder, and asking someone to verify a check-in that has not
- * happened is a zero dressed up as work.
- */
-export function countUnverified(attendance: Attendance[]): number {
-  return attendance.filter((a) => !a.is_verified && a.status !== "EXPECTED").length;
-}
 
 /* ------------------------------------------------------- job requests -- */
 

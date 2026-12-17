@@ -32,7 +32,6 @@ export class AttendanceService extends BaseService {
     context: {
       worker?: AttendancePersonDto | null;
       hotel?: AttendanceHotelDto | null;
-      verifiedByName?: string | null;
       earned?: EarnedTime | null;
       day?: Date | null;
     } = {}
@@ -58,14 +57,10 @@ export class AttendanceService extends BaseService {
       earned_break_minutes: context.earned?.break_minutes ?? 0,
       rooms_finished: context.earned?.rooms_finished ?? 0,
       notes: a.notes,
-      is_verified: a.is_verified,
-      verified_by_id: a.verified_by_id,
-      verified_at: a.verified_at?.toISOString() ?? null,
       created_at: a.created_at.toISOString(),
       updated_at: a.updated_at.toISOString(),
       worker: context.worker ?? null,
       hotel: context.hotel ?? null,
-      verified_by_name: context.verifiedByName ?? null,
     };
   }
 
@@ -109,21 +104,16 @@ export class AttendanceService extends BaseService {
   private async enrichContext(record: Attendance): Promise<{
     worker: AttendancePersonDto | null;
     hotel: AttendanceHotelDto | null;
-    verifiedByName: string | null;
     earned: EarnedTime | null;
     day: Date | null;
   }> {
-    const [worker, hotel, verifier] = await Promise.all([
+    const [worker, hotel] = await Promise.all([
       this.prisma.user.findUnique({ where: { id: record.worker_id }, select: AttendanceService.PERSON_SELECT }),
       this.prisma.hotel.findUnique({ where: { id: record.hotel_id }, select: AttendanceService.HOTEL_SELECT }),
-      record.verified_by_id
-        ? this.prisma.user.findUnique({ where: { id: record.verified_by_id }, select: AttendanceService.PERSON_SELECT })
-        : null,
     ]);
     return {
       worker,
       hotel,
-      verifiedByName: verifier ? `${verifier.first_name} ${verifier.last_name}`.trim() : null,
       ...(await (async () => {
         const e = (await this.earnedByRecord([record])).get(record.id);
         return { earned: e ?? null, day: e?.day ?? null };
@@ -367,7 +357,6 @@ export class AttendanceService extends BaseService {
       ...(query.hotel_id ? { hotel_id: query.hotel_id } : {}),
       ...(query.assignment_id ? { assignment_id: query.assignment_id } : {}),
       ...(query.status ? { status: query.status } : {}),
-      ...(query.is_verified !== undefined ? { is_verified: query.is_verified } : {}),
       ...(query.open ? { check_in_at: { not: null }, check_out_at: null } : {}),
       // Filtered on the SHIFT's day, not check_in_at: a no-show has no
       // check-in at all and must still appear in a month's attendance report
@@ -470,31 +459,24 @@ export class AttendanceService extends BaseService {
     // worker's name belongs.
     const workerIds = [...new Set(records.map((r) => r.worker_id))];
     const hotelIds = [...new Set(records.map((r) => r.hotel_id))];
-    const verifierIds = [...new Set(records.map((r) => r.verified_by_id).filter((v): v is string => !!v))];
 
-    const [workers, hotels, verifiers] = await Promise.all([
+    const [workers, hotels] = await Promise.all([
       workerIds.length
         ? this.prisma.user.findMany({ where: { id: { in: workerIds } }, select: AttendanceService.PERSON_SELECT })
         : [],
       hotelIds.length
         ? this.prisma.hotel.findMany({ where: { id: { in: hotelIds } }, select: AttendanceService.HOTEL_SELECT })
         : [],
-      verifierIds.length
-        ? this.prisma.user.findMany({ where: { id: { in: verifierIds } }, select: AttendanceService.PERSON_SELECT })
-        : [],
     ]);
     const workerById = new Map(workers.map((w) => [w.id, w]));
     const hotelById = new Map(hotels.map((h) => [h.id, h]));
-    const verifierById = new Map(verifiers.map((v) => [v.id, v]));
     const earnedById = await this.earnedByRecord(records);
 
     return {
       data: records.map((r) => {
-        const verifier = r.verified_by_id ? verifierById.get(r.verified_by_id) : undefined;
         return this.toDto(r, {
           worker: workerById.get(r.worker_id) ?? null,
           hotel: hotelById.get(r.hotel_id) ?? null,
-          verifiedByName: verifier ? `${verifier.first_name} ${verifier.last_name}`.trim() : null,
           earned: earnedById.get(r.id) ?? null,
           day: earnedById.get(r.id)?.day ?? null,
         });
@@ -577,7 +559,6 @@ export class AttendanceService extends BaseService {
         input.status !== undefined ||
         input.minutes_late !== undefined ||
         input.minutes_worked !== undefined ||
-        input.is_verified !== undefined ||
         input.check_in_at !== undefined
       ) {
         throw new ForbiddenError('Workers may only set check_out_at and notes');
@@ -664,11 +645,8 @@ export class AttendanceService extends BaseService {
       if (input.check_in_at !== undefined) data.check_in_at = effectiveCheckInAt;
       if (input.minutes_late !== undefined) data.minutes_late = input.minutes_late;
       if (input.minutes_worked !== undefined) data.minutes_worked = input.minutes_worked;
-      if (input.is_verified === true) {
-        data.is_verified = true;
-        data.verified_by = { connect: { id: actorId } };
-        data.verified_at = new Date();
-      }
+      // input.is_verified is accepted and ignored: verification was removed
+      // (owner, 2026-12-17). See UpdateAttendanceSchema.
     }
 
     // ADR-029 (GD-01, Epic 7 PR 7.3): single commit for the attendance write
@@ -677,22 +655,7 @@ export class AttendanceService extends BaseService {
       const u = await tx.attendance.update({ where: { id }, data });
 
       if (!isWorker) {
-        if (input.is_verified === true) {
-          await notificationService.enqueue(
-            {
-              recipientId: record.worker_id,
-              type: 'ATTENDANCE_VERIFIED',
-              title: 'Attendance Verified',
-              message: 'Your attendance has been verified by a manager.',
-              data: { attendance_id: id, assignment_id: record.assignment_id },
-              hotelId: record.hotel_id,
-              transports: [OutboxTransport.PUSH],
-              sourceModule: OutboxSourceModule.ATTENDANCE,
-              producerService: 'AttendanceService',
-            },
-            tx
-          );
-        } else if (input.status === 'ABSENT') {
+        if (input.status === 'ABSENT') {
           // WORKER_NO_SHOW is manager-facing per schema intent — notify the assignment manager
           const assignment = await tx.workerAssignment.findUnique({
             where: { id: record.assignment_id },
@@ -729,13 +692,11 @@ export class AttendanceService extends BaseService {
           status: record.status,
           check_out_at: record.check_out_at,
           minutes_worked: record.minutes_worked,
-          is_verified: record.is_verified,
         },
         {
           status: u.status,
           check_out_at: u.check_out_at,
           minutes_worked: u.minutes_worked,
-          is_verified: u.is_verified,
         },
         tx
       );

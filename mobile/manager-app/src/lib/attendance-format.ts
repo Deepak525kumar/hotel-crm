@@ -130,19 +130,17 @@ export function groupByShiftDay(rows: Attendance[]): { day: string; rows: Attend
     .map(([day, list]) => ({ day, rows: list }));
 }
 
-/** The four summary tiles. */
-export function attendanceSummary(rows: Attendance[]): { onSite: number; unverified: number; late: number; absent: number } {
+/** The three summary tiles. */
+export function attendanceSummary(rows: Attendance[]): { onSite: number; late: number; absent: number } {
   let onSite = 0;
-  let unverified = 0;
   let late = 0;
   let absent = 0;
   for (const r of rows) {
     if (isStillCheckedIn(r)) onSite++;
-    if (!r.is_verified) unverified++;
     if (r.status === 'LATE') late++;
     if (r.status === 'ABSENT') absent++;
   }
-  return { onSite, unverified, late, absent };
+  return { onSite, late, absent };
 }
 
 /** Up to two initials for the row's avatar; '?' when there is no name. */

@@ -73,6 +73,7 @@ jest.mock('../config/env.js', () => ({
 }));
 
 import { AttendanceService } from '../modules/attendance/service.js';
+import { UpdateAttendanceSchema } from '../modules/attendance/types.js';
 
 const makeRecord = (overrides: Record<string, unknown> = {}) => ({
   id: 'att1',
@@ -87,9 +88,6 @@ const makeRecord = (overrides: Record<string, unknown> = {}) => ({
   minutes_late: null,
   minutes_worked: null,
   notes: null,
-  is_verified: false,
-  verified_by_id: null,
-  verified_at: null,
   created_at: new Date('2026-06-01T00:00:00Z'),
   updated_at: new Date('2026-06-01T00:00:00Z'),
   ...overrides,
@@ -561,13 +559,24 @@ describe('AttendanceService', () => {
       });
     });
 
-    it('blocks worker from setting verification fields', async () => {
-      mockAttendance.findUnique.mockResolvedValue(
-        makeRecord({ worker_id: 'w1', check_in_at: new Date() })
-      );
-      await expect(
-        service.update('att1', { is_verified: true }, 'w1', 'worker')
-      ).rejects.toMatchObject({ name: 'ForbiddenError' });
+    // Attendance verification was removed (owner, 2026-12-17). Installed
+    // manager apps still send { is_verified: true } from their Verify
+    // button: the API accepts it and does nothing -- no column write (the
+    // columns are dropped), no "attendance verified" notification.
+    it('accepts is_verified from an old app and ignores it: no write, no notification', async () => {
+      mockAttendance.findUnique.mockResolvedValue(makeRecord());
+      mockAttendance.update.mockResolvedValue(makeRecord());
+      await service.update('att1', { is_verified: true } as any, 'mgr1', 'admin');
+      const data = mockAttendance.update.mock.calls[0][0].data;
+      expect(data).not.toHaveProperty('is_verified');
+      expect(data).not.toHaveProperty('verified_by');
+      expect(data).not.toHaveProperty('verified_at');
+      expect(mockNotification.create).not.toHaveBeenCalled();
+      expect(mockOutboxEvent.create).not.toHaveBeenCalled();
+    });
+
+    it('the update schema still accepts is_verified alone, so an old Verify tap is not a 400', () => {
+      expect(UpdateAttendanceSchema.safeParse({ is_verified: true }).success).toBe(true);
     });
 
     // Regression: the checker detail screen does `setRecord(await verify(...))`.
@@ -577,42 +586,17 @@ describe('AttendanceService', () => {
     it('returns the same worker/hotel names on a write as on a read', async () => {
       mockAttendance.findUnique.mockResolvedValue(makeRecord({ worker_id: 'w1', hotel_id: 'h1' }));
       mockAttendance.update.mockResolvedValue(
-        makeRecord({ worker_id: 'w1', hotel_id: 'h1', is_verified: true, verified_by_id: 'c9', verified_at: new Date() })
+        makeRecord({ worker_id: 'w1', hotel_id: 'h1', notes: 'phone died' })
       );
-      mockPrisma.user.findUnique.mockImplementation(async ({ where }: any) =>
-        where.id === 'c9'
-          ? { id: 'c9', first_name: 'Carl', last_name: 'Checker' }
-          : { id: 'w1', first_name: 'Wanda', last_name: 'Worker' }
-      );
+      mockPrisma.user.findUnique.mockResolvedValue({ id: 'w1', first_name: 'Wanda', last_name: 'Worker' });
       mockPrisma.hotel.findUnique.mockResolvedValue({ id: 'h1', name: 'Downtown Hotel', city: 'Berlin' });
 
-      const dto = await service.update('att1', { is_verified: true }, 'c9', 'admin');
+      const dto = await service.update('att1', { notes: 'phone died' }, 'c9', 'admin');
 
       expect(dto.worker).toEqual({ id: 'w1', first_name: 'Wanda', last_name: 'Worker' });
       expect(dto.hotel).toEqual({ id: 'h1', name: 'Downtown Hotel', city: 'Berlin' });
-      expect(dto.verified_by_name).toBe('Carl Checker');
     });
 
-    it('allows manager to verify and sets verified_by_id', async () => {
-      mockAttendance.findUnique.mockResolvedValue(makeRecord());
-      mockAttendance.update.mockResolvedValue(
-        makeRecord({ is_verified: true, verified_by_id: 'mgr1', verified_at: new Date() })
-      );
-      await service.update('att1', { is_verified: true }, 'mgr1', 'admin');
-      const data = mockAttendance.update.mock.calls[0][0].data;
-      expect(data.is_verified).toBe(true);
-      expect(data.verified_by).toEqual({ connect: { id: 'mgr1' } });
-      expect(data.verified_at).toBeInstanceOf(Date);
-
-      // ADR-029 (GD-01, Epic 7 PR 7.3): single commit for the attendance
-      // write and the ATTENDANCE_VERIFIED enqueue.
-      expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
-      expect(mockOutboxEvent.create).toHaveBeenCalledTimes(1);
-      expect(mockOutboxEvent.create.mock.calls[0][0].data.source_module).toBe('ATTENDANCE');
-      const notifData = mockNotification.create.mock.calls[0][0].data;
-      expect(notifData.type).toBe('ATTENDANCE_VERIFIED');
-      expect(notifData.user_id).toBe('w1'); // record.worker_id
-    });
 
     it('enqueues WORKER_NO_SHOW to the assignment manager when marked ABSENT', async () => {
       mockAttendance.findUnique.mockResolvedValue(makeRecord());
@@ -668,25 +652,6 @@ describe('AttendanceService', () => {
         expect(res.data[0].hotel).toEqual(HOTEL);
       });
 
-      it('resolves the verifier separately from the worker', async () => {
-        // Same table, two different people; a naive single lookup would show
-        // the worker as the verifier.
-        mockAttendance.findMany.mockResolvedValue([
-          makeRecord({ worker_id: 'w1', hotel_id: 'h1', verified_by_id: 'c9' }),
-        ]);
-        mockAttendance.count.mockResolvedValue(1);
-        mockPrisma.user.findMany.mockImplementation(async ({ where }: any) =>
-          where.id.in.includes('c9')
-            ? [{ id: 'c9', first_name: 'Carl', last_name: 'Checker' }]
-            : [WORKER]
-        );
-        mockPrisma.hotel.findMany.mockResolvedValue([HOTEL]);
-
-        const res = await service.list({ page: 1, per_page: 20 } as any, { userId: 'c1', role: 'checker' });
-
-        expect(res.data[0].verified_by_name).toBe('Carl Checker');
-        expect(res.data[0].worker?.first_name).toBe('Wanda');
-      });
 
       it('batches the lookups — one query per page, not per row', async () => {
         mockAttendance.findMany.mockResolvedValue([
@@ -716,7 +681,6 @@ describe('AttendanceService', () => {
 
         expect(res.data[0].worker).toBeNull();
         expect(res.data[0].hotel).toBeNull();
-        expect(res.data[0].verified_by_name).toBeNull();
       });
     });
 

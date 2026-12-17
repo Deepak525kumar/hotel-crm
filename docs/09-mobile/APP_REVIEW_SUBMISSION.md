@@ -93,9 +93,10 @@ Create one account per role in the demo group: Worker, Checker, Manager of
 - **Job requests.** Raise one open job request at the demo hotel so the
   worker's job-offer list is not empty. Leave one unanswered so the
   manager's Action-required band shows something.
-- **History.** Check the demo worker in and out once, then verify that
-  attendance as the manager. A completed shift gives the checker something
-  to inspect and gives the manager's attendance and analytics screens data.
+- **History.** Check the demo worker in and out once. A completed shift
+  gives the checker something to inspect and gives the manager's attendance
+  and analytics screens data. (Attendance verification was removed
+  2026-12-17; there is nothing to verify.)
 
 ### Check the tenant before submitting
 
@@ -169,7 +170,7 @@ A recording made on a physical iPhone, starting at launch and covering sign-in, 
 
 ```text
 PURPOSE AND AUDIENCE
-FHM Manager is an internal app for hotel managers, regional managers and administrators at FHM Hotel Services, a contract cleaning company in Germany. They use it to plan which housekeepers work at which hotel each day, assign rooms to each housekeeper with an ideal cleaning time per room, see each person's earned time next to their clock time, raise job requests when a shift is short-staffed, verify attendance, review cleaning-quality inspections, manage their team and hotels, approve payslip requests, and see performance analytics. It is not for the general public.
+FHM Manager is an internal app for hotel managers, regional managers and administrators at FHM Hotel Services, a contract cleaning company in Germany. They use it to plan which housekeepers work at which hotel each day, assign rooms to each housekeeper with an ideal cleaning time per room, see each person's earned time next to their clock time, raise job requests when a shift is short-staffed, see who checked in and out, review cleaning-quality inspections, manage their team and hotels, approve payslip requests, and see performance analytics. It is not for the general public.
 
 DISTRIBUTION
 Because the app serves one company's employees, we are requesting Unlisted App Distribution and will file the request form after this submission.
@@ -206,7 +207,7 @@ IN-APP PURCHASES
 None. The app is free, with no paid content or subscriptions.
 
 SCREEN RECORDING
-A recording made on a physical iPhone, starting at launch and covering sign-in, the dashboard, the calendar plan, raising a job request, verifying attendance, the team, the assistant and sign-out, is attached / available at: <RECORDING_LINK>
+A recording made on a physical iPhone, starting at launch and covering sign-in, the dashboard, the calendar plan, raising a job request, attendance, the team, the assistant and sign-out, is attached / available at: <RECORDING_LINK>
 ```
 
 ### FHM Checker (`com.fhmhotelservices.checkerapp`)
@@ -286,7 +287,7 @@ the **demo** account, never a real one.
 2. Dashboard: Today, Action required, and This week at a glance.
 3. Tap a week cell → Calendar plan for that day → place the demo worker.
 4. Raise a job request.
-5. Attendance: verify the demo worker's check-in.
+5. Attendance: the demo worker's check-in and check-out.
 6. Team → open the demo worker. Then Hotels.
 7. Assistant: "Who is working tomorrow?"
 8. **Sign out**.

@@ -112,7 +112,7 @@ enum NotificationType {
 
   CHECK_IN_REMINDER // sent when shift start approaches with no check-in
   // Attendance events
-  ATTENDANCE_VERIFIED // to worker: manager verified attendance
+  ATTENDANCE_VERIFIED // RETIRED 2026-12-17 (verification removed); kept because past notification rows carry it
   WORKER_NO_SHOW // to manager: worker did not check in
   // Quality & Rating events
   QUALITY_VERIFICATION_SUBMITTED
@@ -404,7 +404,6 @@ model User {
   assignments                                    WorkerAssignment[]                 @relation("assigned_worker")
   assignments_managed                            WorkerAssignment[]                 @relation("assignment_manager")
   attendance_records                             Attendance[]                       @relation("attendee")
-  attendance_verified                            Attendance[]                       @relation("attendance_verifier")
   verifications_performed                        QualityVerification[]              @relation("verifier")
   // Rounds this user sent back (checker or manager).
   rework_rounds_assigned                         ReworkRound[]                      @relation("rework_assigner")
@@ -1165,7 +1164,7 @@ model CalendarEntry {
 // =============================================================================
 
 // SP-6: status defaults to EXPECTED (pre-shift state before worker arrives).
-// SP-7: is_verified flag added for efficient manager-dashboard queries.
+// SP-7's is_verified / verified_by / verified_at were dropped 2026-12-17 (attendance verification removed; migration 20261217120000).
 model Attendance {
   id             String             @id @default(cuid())
   assignment_id  String             @unique // 1-to-1 with WorkerAssignment
@@ -1183,10 +1182,6 @@ model Attendance {
   minutes_late   Int?
   minutes_worked Int?
   notes          String?
-  is_verified    Boolean            @default(false) // SP-7: set true when manager verifies
-  verified_by_id String?
-  verified_by    User?              @relation("attendance_verifier", fields: [verified_by_id], references: [id], onDelete: SetNull)
-  verified_at    DateTime?
   created_at     DateTime           @default(now())
   updated_at     DateTime           @updatedAt
   // OD-GEO-010: geofence-verification events captured by GeoService.verifyGeofence
@@ -1199,7 +1194,6 @@ model Attendance {
   @@index([status])
   @@index([check_in_at])
   @@index([worker_id, check_in_at]) // "worker's shifts in date range"
-  @@index([hotel_id, is_verified]) // SP-7: "pending verifications" dashboard
 }
 
 // =============================================================================

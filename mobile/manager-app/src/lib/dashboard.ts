@@ -74,14 +74,11 @@ export function canAct(
 
 /**
  * The token each action is offered on, mirroring its route:
- * - verify: PATCH /attendance/:id has no route gate; the service refuses
- *   self-scoped roles on others' records and re-checks hotel scope.
  * - fulfil: POST /hr/payroll/:id/fulfil, requirePermission('hr:write').
  * - raise:  POST /work-requests/broadcasts, requirePermission('staffing:write').
  * - place:  POST /assignments/calendar-entries, role gate only.
  */
 export const ACTION_TOKENS = {
-  verify: undefined,
   fulfil: 'hr:write',
   raise: 'staffing:write',
   place: undefined,
@@ -105,7 +102,6 @@ export interface DayPerson {
   checkInAt: string | null;
   late: boolean;
   attendanceId: string | null;
-  verified: boolean;
   /** Not in, and the shift has started. Only knowable when the shift has a time. */
   overdue: boolean;
 }
@@ -187,7 +183,6 @@ export function buildHotelDays(
       checkInAt: att?.check_in_at ?? null,
       late: att?.status === 'LATE',
       attendanceId: att?.id ?? null,
-      verified: att?.is_verified ?? false,
       overdue: state === 'notYetIn' && now !== null && shiftStart !== null && now >= shiftStart,
     });
     hotel.counts.scheduled += 1;
@@ -225,15 +220,6 @@ export function absenceNames(
   ];
 }
 
-/**
- * Attendance a manager can act on today. EXPECTED is excluded: it is the
- * pre-shift placeholder, and asking someone to verify a check-in that has not
- * happened is a zero dressed up as work. (The Home this replaced counted
- * EXPECTED rows too.)
- */
-export function countUnverified(attendance: Attendance[]): number {
-  return attendance.filter((a) => !a.is_verified && a.status !== 'EXPECTED').length;
-}
 
 /* -------------------------------------------------------- job requests -- */
 

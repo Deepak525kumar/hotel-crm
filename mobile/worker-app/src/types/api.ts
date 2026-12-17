@@ -177,7 +177,6 @@ export interface Attendance {
   earned_room_minutes?: number;
   earned_break_minutes?: number;
   rooms_finished?: number;
-  is_verified?: boolean;
 }
 
 export interface Notification {

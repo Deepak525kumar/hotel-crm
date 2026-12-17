@@ -875,7 +875,8 @@ export function berlinInstant(day: string, hhmm: string): Date {
  * cannot set it. It sets the CLOCK TIMES, and the service recomputes minutes
  * from them -- so a correction is always a claim about when somebody arrived
  * or left, checkable against a roster, rather than a number typed into a pay
- * field. `is_verified` is excluded for the same reason: signing a timesheet
+ * field. `is_verified` was excluded for the same reason (and attendance
+ * verification itself was removed 2026-12-17): signing a timesheet
  * off is an act, not a correction.
  *
  * A REASON IS REQUIRED, unlike the HTTP route, which treats notes as

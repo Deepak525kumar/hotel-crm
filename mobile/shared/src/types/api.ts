@@ -241,11 +241,8 @@ export interface Attendance {
   /**
    * Manager-facing fields (2026-09-22). Present on the wire all along; this
    * type was a narrow subset written for the worker app, which needs none of
-   * them.
-   *
-   * `is_verified` is the one that matters most: it is the whole point of the
-   * manager's attendance queue, and without it the client cannot tell a
-   * checked record from an unchecked one.
+   * them. (Attendance verification and its is_verified / verified_by_*
+   * fields were removed 2026-12-17.)
    */
   hotel_id?: string;
   /** The shift's day, YYYY-MM-DD. Calendar shifts have no expected_start; this is set for every shift. */
@@ -260,10 +257,6 @@ export interface Attendance {
   earned_room_minutes?: number;
   earned_break_minutes?: number;
   rooms_finished?: number;
-  is_verified?: boolean;
-  verified_by_id?: string | null;
-  verified_at?: string | null;
-  verified_by_name?: string | null;
   /**
    * Resolved names, on the READ paths only (list/getById). Nested by the
    * backend precisely because a checker cannot call /users/:id or

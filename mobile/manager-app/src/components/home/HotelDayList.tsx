@@ -8,7 +8,6 @@ import { berlinTime, needsAttention, type DayPerson, type HotelDay } from '@/lib
 
 /** What a live row may offer; each is undefined when the caller may not. */
 export interface RowActions {
-  onVerify?: (attendanceId: string) => Promise<void>;
   /** "Raise job request" / "Place a worker" for an absent row. */
   onRaise?: (hotelId: string, p: DayPerson) => void;
   onPlace?: (hotelId: string) => void;
@@ -27,25 +26,10 @@ function PersonRow({
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const name = p.name ?? '—';
   const shift = p.shiftStart ? `${p.shiftStart}${p.shiftEnd ? `–${p.shiftEnd}` : ''}` : null;
   const highlight = live && p.overdue;
   const checkIn = berlinTime(p.checkInAt);
-
-  const verify = async () => {
-    if (!actions.onVerify || !p.attendanceId || pending) return;
-    setPending(true);
-    setError(null);
-    try {
-      await actions.onVerify(p.attendanceId);
-    } catch {
-      setError(t('dashboard.actionFailed'));
-    } finally {
-      setPending(false);
-    }
-  };
 
   return (
     <View style={[styles.row, highlight && { backgroundColor: theme.warningSubtle }]}>
@@ -83,16 +67,6 @@ function PersonRow({
               </ThemedText>
             </Pressable>
           ) : null}
-          {p.state === 'in' && p.attendanceId && !p.verified && actions.onVerify ? (
-            <Button
-              label={t('common.verify')}
-              variant="ghost"
-              loading={pending}
-              disabled={pending}
-              onPress={() => void verify()}
-              accessibilityHint={name}
-            />
-          ) : null}
           {p.state === 'absent' && actions.onRaise ? (
             <Button
               label={t('requests.raiseBroadcastAction')}
@@ -110,11 +84,6 @@ function PersonRow({
             />
           ) : null}
         </View>
-      ) : null}
-      {error ? (
-        <ThemedText type="small" style={{ color: theme.danger }} accessibilityRole="alert">
-          {error}
-        </ThemedText>
       ) : null}
     </View>
   );

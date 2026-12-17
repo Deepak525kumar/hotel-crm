@@ -18,7 +18,6 @@ const person = (n: number, over: Partial<DayPerson> = {}): DayPerson => ({
   checkInAt: null,
   late: false,
   attendanceId: null,
-  verified: true,
   overdue: false,
   ...over,
 });

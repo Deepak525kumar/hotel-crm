@@ -37,9 +37,6 @@ function fullRecord(base: { id: string; hotel_id: string; worker_id: string }) {
     minutes_late: null,
     minutes_worked: null,
     notes: null,
-    is_verified: false,
-    verified_by_id: null,
-    verified_at: null,
     created_at: new Date('2026-07-21T07:00:00Z'),
     updated_at: new Date('2026-07-21T07:00:00Z'),
   };

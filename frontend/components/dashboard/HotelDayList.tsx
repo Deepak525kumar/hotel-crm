@@ -6,7 +6,6 @@ import { CALENDAR_TIMEZONE } from "@/lib/calendar";
 import type { DayPerson, HotelDay } from "@/lib/dashboard";
 import { Badge } from "@/components/ui";
 import { FillGapLinks } from "./FillGapLinks";
-import { VerifyAttendanceButton } from "./VerifyAttendanceButton";
 
 function time(iso: string | null): string | null {
   return iso
@@ -53,9 +52,6 @@ function PersonRow({ p, hotelId, day, live }: { p: DayPerson; hotelId: string; d
             <Badge tone="danger">{p.noShow ? t("status.noShow") : t("status.absent")}</Badge>
           )}
           {highlight && <Badge tone="warning">{t("dashboard.notYetIn")}</Badge>}
-          {p.state === "in" && p.attendanceId && !p.verified && (
-            <VerifyAttendanceButton attendanceId={p.attendanceId} label={name} />
-          )}
           {p.state === "absent" && (
             <FillGapLinks hotelId={hotelId} day={day} start={p.shiftStart} end={p.shiftEnd} headcount={1} />
           )}

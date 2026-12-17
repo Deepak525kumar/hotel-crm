@@ -2,12 +2,9 @@ import { useEffect, useState } from 'react';
 import {
   View,
   Text,
-  TouchableOpacity,
-  StyleSheet,
+    StyleSheet,
   ActivityIndicator,
   ScrollView,
-  Alert,
-  TextInput,
 } from 'react-native';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { api } from '@/lib/api';
@@ -41,38 +38,11 @@ export default function AttendanceDetailScreen() {
   const router = useRouter();
   const [record, setRecord] = useState<AttendanceRecord | null>(null);
   const [loading, setLoading] = useState(true);
-  const [verifying, setVerifying] = useState(false);
-  const [notes, setNotes] = useState('');
 
   useEffect(() => {
     api.attendance.get(id).then(setRecord).finally(() => setLoading(false));
   }, [id]);
 
-  const handleVerify = async () => {
-    setVerifying(true);
-    try {
-      const updated = await api.attendance.verify(id, notes || undefined);
-      setRecord(updated);
-      Alert.alert(t("attendance.verifiedMark"), t('attendance.verifiedBody'), [
-        {
-          text: t('nav.qualityCheck'),
-          // The live inspection flow (2026-08-30). This used to open
-          // /quality/[id], a second writer that captured no checklist and no
-          // complete/rework decision; that screen is gone.
-          onPress: () =>
-            router.push({
-              pathname: '/rating/[id]',
-              params: { id: record!.assignment_id, worker_id: record!.worker_id },
-            }),
-        },
-        { text: t('common.done'), style: 'cancel' },
-      ]);
-    } catch (e: any) {
-      Alert.alert(t("errors.title"), e.message ?? t('attendance.verifyFailed'));
-    } finally {
-      setVerifying(false);
-    }
-  };
 
   const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: theme.background },
@@ -89,34 +59,6 @@ export default function AttendanceDetailScreen() {
     divider: { height: 1, backgroundColor: theme.background, marginVertical: 2 },
     badge: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
 
-    verifiedBanner: {
-      backgroundColor: theme.successSubtle,
-      borderRadius: 10,
-      padding: 12,
-      alignItems: 'center',
-      flexDirection: 'row',
-      justifyContent: 'center',
-      gap: 6,
-    },
-    verifiedText: { color: theme.success, fontWeight: '700', fontSize: 15 },
-    notesInput: {
-      backgroundColor: theme.background,
-      borderRadius: 10,
-      padding: 12,
-      color: theme.text,
-      fontSize: 14,
-      minHeight: 80,
-      textAlignVertical: 'top',
-      marginTop: 8,
-    },
-    button: {
-      backgroundColor: theme.primary,
-      borderRadius: 12,
-      padding: 16,
-      alignItems: 'center',
-      marginTop: 12,
-    },
-    buttonText: { color: theme.onPrimary, fontSize: 16, fontWeight: '700' },
     action: { marginTop: 8 },
     outlineButton: {
       borderRadius: 12,
@@ -161,9 +103,6 @@ export default function AttendanceDetailScreen() {
               value={[record.hotel.name, record.hotel.city].filter(Boolean).join(' · ')}
             />
           )}
-          {record.verified_by_name && (
-            <InfoRow label={t('attendance.verifiedBy', 'Verified by')} value={record.verified_by_name} />
-          )}
           <InfoRow label={t("shifts.checkIn")} value={formatDateTime(record.check_in_at)} />
           <InfoRow label={t("shifts.checkOut")} value={formatDateTime(record.check_out_at)} />
           <InfoRow label={t("attendance.expectedStart")} value={formatDateTime(record.expected_start)} />
@@ -186,34 +125,8 @@ export default function AttendanceDetailScreen() {
           )}
         </View>
 
-        {record.is_verified ? (
-          <View style={styles.verifiedBanner}>
-            <Text style={styles.verifiedText}>{t('attendance.verifiedMark')}</Text>
-          </View>
-        ) : (
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>{t("attendance.verifyTitleAction")}</Text>
-            <TextInput
-              style={styles.notesInput}
-              placeholder={t("attendance.verificationNotesPlaceholder")}
-              placeholderTextColor={theme.textSecondary}
-              value={notes}
-              onChangeText={setNotes}
-              multiline
-            />
-            <TouchableOpacity
-              style={[styles.button, verifying && { opacity: 0.6 }]}
-              onPress={handleVerify}
-              disabled={verifying}
-            >
-              {verifying ? (
-                <ActivityIndicator color={theme.onPrimary} />
-              ) : (
-                <Text style={styles.buttonText}>{t("attendance.verifyTitleAction")}</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        )}
+        {/* Attendance verification was removed (owner, 2026-12-17); the
+            Verify section that stood here went with it. */}
 
         {/* ONE record, one button (2026-08-30). This offered two -- "quality
             check" to /quality/[id] and "rate worker" to /rating/[id] -- back

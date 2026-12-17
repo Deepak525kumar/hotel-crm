@@ -49,15 +49,13 @@ describe('ShiftAttendanceCard', () => {
 
 // 2026-12-15, "improve the checks on this shifts section": the action lives
 // in the card, and only the one that applies is offered.
-describe('ShiftAttendanceCard verification', () => {
-  // 2026-12-16 parity pass: the web attendance page shows whether a manager
-  // verified the shift; the app did not, so checked and unchecked looked alike.
-  it('says Verified once a manager has verified the shift, and not before', async () => {
+describe('ShiftAttendanceCard: no verification', () => {
+  // Attendance verification was removed (owner, 2026-12-17). Even if an old
+  // API still sends is_verified, the card shows no Verified badge.
+  it('never shows a Verified badge', async () => {
     const base = { status: 'PRESENT' as const, check_in_at: '2026-12-14T07:00:00Z', check_out_at: '2026-12-14T15:00:00Z' };
-    const { rerender } = await render(<ShiftAttendanceCard att={{ ...base, is_verified: false }} />);
+    await render(<ShiftAttendanceCard att={{ ...base, is_verified: true } as never} />);
     expect(screen.queryByText('Verified ✓')).toBeNull();
-    await rerender(<ShiftAttendanceCard att={{ ...base, is_verified: true }} />);
-    expect(screen.getByText('Verified ✓')).toBeTruthy();
   });
 });
 

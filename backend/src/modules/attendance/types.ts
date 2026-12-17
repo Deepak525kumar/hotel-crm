@@ -33,10 +33,15 @@ export const UpdateAttendanceSchema = z
     // worker whose phone died or who forgot to check in had no field a
     // manager could set to fix it; the record permanently showed no check-in
     // at all. Manager-only (see service.ts's isWorker guard), same tier as
-    // is_verified/minutes_worked below.
+    // minutes_worked below.
     check_in_at: z.string().datetime().optional(),
     minutes_late: z.number().int().min(0).optional(),
     minutes_worked: z.number().int().min(0).optional(),
+    // Attendance verification was removed (owner, 2026-12-17). Installed
+    // manager apps (1.0.3 and older) still send { is_verified: true } from
+    // their Verify button. Accepted and IGNORED, so that tap is a harmless
+    // no-op instead of a 400 "At least one field required" on a screen
+    // nobody can update until the next binary. Never read by the service.
     is_verified: z.boolean().optional(),
   })
   .refine((d) => Object.keys(d).length > 0, { message: 'At least one field required' })
@@ -67,10 +72,6 @@ export const ListAttendanceQuerySchema = z.object({
     .string()
     .optional()
     .transform((v) => v === 'true'),
-  is_verified: z
-    .string()
-    .optional()
-    .transform((v) => (v === 'true' ? true : v === 'false' ? false : undefined)),
   page: z.coerce.number().int().min(1).default(1),
   per_page: z.coerce.number().int().min(1).max(100).default(20),
 }).refine((v) => (v.from == null) === (v.to == null), {
@@ -105,9 +106,6 @@ export interface AttendanceDto {
   earned_break_minutes: number;
   rooms_finished: number;
   notes: string | null;
-  is_verified: boolean;
-  verified_by_id: string | null;
-  verified_at: string | null;
   created_at: string;
   updated_at: string;
   /**
@@ -126,8 +124,6 @@ export interface AttendanceDto {
    */
   worker: AttendancePersonDto | null;
   hotel: AttendanceHotelDto | null;
-  /** The name of whoever verified it, when it has been verified. */
-  verified_by_name: string | null;
 }
 
 /** Just enough to identify a person on screen. No contact details or role. */
