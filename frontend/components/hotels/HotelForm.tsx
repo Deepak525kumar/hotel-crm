@@ -45,6 +45,9 @@ const TIMEZONES = [
   "Europe/Vienna",
   "Europe/Amsterdam",
   "UTC",
+  // The App Review demo hotel (2026-12-16): reviewers test from California,
+  // and a hotel's "today" follows its own zone.
+  "America/Los_Angeles",
 ];
 
 export interface HotelFormValues {
@@ -185,7 +188,7 @@ export function HotelForm({
               label={t("fields.timezone")}
               value={form.timezone}
               onChange={(e) => set("timezone", e.target.value)}
-              options={TIMEZONES.map((tz) => ({ value: tz, label: tz }))}
+              options={(TIMEZONES.includes(form.timezone) ? TIMEZONES : [form.timezone, ...TIMEZONES]).map((tz) => ({ value: tz, label: tz }))}
             />
             <Select
               label={t("fields.hotelGroup")}

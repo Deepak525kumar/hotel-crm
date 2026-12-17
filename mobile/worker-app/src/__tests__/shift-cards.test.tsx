@@ -49,6 +49,18 @@ describe('ShiftAttendanceCard', () => {
 
 // 2026-12-15, "improve the checks on this shifts section": the action lives
 // in the card, and only the one that applies is offered.
+describe('ShiftAttendanceCard verification', () => {
+  // 2026-12-16 parity pass: the web attendance page shows whether a manager
+  // verified the shift; the app did not, so checked and unchecked looked alike.
+  it('says Verified once a manager has verified the shift, and not before', async () => {
+    const base = { status: 'PRESENT' as const, check_in_at: '2026-12-14T07:00:00Z', check_out_at: '2026-12-14T15:00:00Z' };
+    const { rerender } = await render(<ShiftAttendanceCard att={{ ...base, is_verified: false }} />);
+    expect(screen.queryByText('Verified ✓')).toBeNull();
+    await rerender(<ShiftAttendanceCard att={{ ...base, is_verified: true }} />);
+    expect(screen.getByText('Verified ✓')).toBeTruthy();
+  });
+});
+
 describe('ShiftAttendanceCard action', () => {
   it('offers Check in, presses it, and blocks a second press while busy', async () => {
     const onPress = jest.fn();

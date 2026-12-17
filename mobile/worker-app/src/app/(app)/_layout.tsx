@@ -121,6 +121,8 @@ export default function AppLayout() {
         <Tabs.Screen name="marketplace" options={{ href: null }} />
         <Tabs.Screen name="calendar" options={{ href: null }} />
         <Tabs.Screen name="notifications" options={{ href: null }} />
+        {/* Reached from Profile, like checker-app. */}
+        <Tabs.Screen name="leaderboard" options={{ href: null }} />
       </Tabs>
     </>
   );

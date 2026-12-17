@@ -44,6 +44,14 @@ import { BackLink } from '@/components/BackLink';
  * Sending it on create is silently dropped, and that is how a hotel ends up
  * ungrouped with nothing to show for it.
  */
+// Same list as the web form (frontend/components/hotels/HotelForm.tsx). The
+// app's form had no timezone at all until 2026-12-16, so a hotel created on a
+// phone was always Berlin and could never be changed there.
+const TIMEZONES = [
+  'Europe/Berlin', 'Europe/London', 'Europe/Paris', 'Europe/Madrid', 'Europe/Rome',
+  'Europe/Zurich', 'Europe/Vienna', 'Europe/Amsterdam', 'UTC', 'America/Los_Angeles',
+];
+
 export default function HotelForm() {
   const { t } = useTranslation();
   const toast = useToast();
@@ -61,6 +69,7 @@ export default function HotelForm() {
       setAddress((v) => v || (h.address ?? ''));
       setCountry((v) => v || (h.country ?? 'Germany'));
       setGroupId((v) => v ?? h.hotel_group_id ?? null);
+      setTimezone((v) => v || h.timezone || 'Europe/Berlin');
     },
   });
 
@@ -69,6 +78,7 @@ export default function HotelForm() {
   const [address, setAddress] = useState('');
   const [country, setCountry] = useState('Germany');
   const [groupId, setGroupId] = useState<string | null>(null);
+  const [timezone, setTimezone] = useState('');
   const [busy, setBusy] = useState(false);
 
   const ready = name.trim().length > 0 && city.trim().length > 0 && address.trim().length > 0;
@@ -83,6 +93,7 @@ export default function HotelForm() {
           city: city.trim(),
           address: address.trim(),
           country: country.trim(),
+          timezone: timezone || 'Europe/Berlin',
           hotel_group_id: groupId,
         });
       } else {
@@ -91,6 +102,7 @@ export default function HotelForm() {
           city: city.trim(),
           address: address.trim(),
           country: country.trim(),
+          timezone: timezone || 'Europe/Berlin',
         });
         // The group is a SECOND call by design — see the block comment.
         if (groupId) await api.crm.updateHotel(created.id, { hotel_group_id: groupId });
@@ -102,7 +114,7 @@ export default function HotelForm() {
     } finally {
       setBusy(false);
     }
-  }, [busy, ready, editing, id, name, city, address, country, groupId, toast, t]);
+  }, [busy, ready, editing, id, name, city, address, country, timezone, groupId, toast, t]);
 
   if (role !== 'admin') {
     return (
@@ -153,6 +165,12 @@ export default function HotelForm() {
               value={country}
               onChangeText={setCountry}
               autoCapitalize="words"
+            />
+            <SelectSheet
+              label={t('fields.timezone')}
+              value={timezone || 'Europe/Berlin'}
+              options={(TIMEZONES.includes(timezone) || !timezone ? TIMEZONES : [timezone, ...TIMEZONES]).map((tz) => ({ value: tz, label: tz }))}
+              onChange={(v) => setTimezone(v ?? 'Europe/Berlin')}
             />
             <SelectSheet
               label={t('fields.hotelGroup')}

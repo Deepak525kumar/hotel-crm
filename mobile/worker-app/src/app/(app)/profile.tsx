@@ -144,7 +144,7 @@ export default function ProfileScreen() {
             />
             <ListRow
               title={t('leaderboard.view')}
-              onPress={() => router.push('/ratings')}
+              onPress={() => router.push('/(app)/leaderboard')}
               right={<ThemedText themeColor="textSecondary">›</ThemedText>}
             />
             {/* Alerts are reached from the bell in every screen header now,

@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import useSWR from 'swr';
 
 import {
@@ -21,6 +21,7 @@ import {
   ThemedView,
   api,
   translateApiError,
+  useAuthStore,
   useToast,
 } from '@hotel-crm/mobile-shared';
 
@@ -43,6 +44,7 @@ export default function HotelDetail() {
   const { t } = useTranslation();
   const toast = useToast();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const isAdmin = useAuthStore((s) => s.user?.role) === 'admin';
   const [blocking, setBlocking] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -80,6 +82,12 @@ export default function HotelDetail() {
         <ScrollView contentContainerStyle={styles.content}>
           <BackLink />
           <ScreenHeader title={hotel.data?.name ?? t('nav.hotels')} subtitle={hotel.data?.city} />
+          {/* The edit form (admin/hotels/new?id=) existed but nothing opened
+              it, so the app looked read-only next to the web's Edit page
+              (parity pass, 2026-12-16). Admin only, like the form itself. */}
+          {isAdmin && hotel.data ? (
+            <Button label={t('hotels.editTitle')} variant="secondary" onPress={() => router.push(`/admin/hotels/new?id=${id}`)} />
+          ) : null}
 
           {hotel.isLoading ? (
             <SkeletonList rows={4} />

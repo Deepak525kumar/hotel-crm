@@ -29,6 +29,7 @@ type Att = {
   earned_minutes?: number;
   earned_break_minutes?: number;
   rooms_finished?: number;
+  is_verified?: boolean;
 };
 
 /**
@@ -83,6 +84,10 @@ export function ShiftAttendanceCard({ att, action }: { att: Att | null; action?:
             </ThemedText>
           ) : null}
           {late > 0 ? <Badge label={t('attendance.lateBy', { count: late })} tone="warning" /> : null}
+          {/* Web/app parity (2026-12-16): the web attendance page says whether
+              a manager has verified the shift; the app never did, so a worker
+              could not tell a checked shift from an unchecked one. */}
+          {att.is_verified ? <Badge label={t('attendance.verifiedMark')} tone="success" /> : null}
         </View>
       ) : null}
       {earned ? (
