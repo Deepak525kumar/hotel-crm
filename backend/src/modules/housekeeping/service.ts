@@ -106,6 +106,15 @@ function notAssignable(row: { cleaning_status: RoomCleaningStatus; cleaned_by_id
   return null;
 }
 
+/**
+ * Hotels the board may offer (owner report, 2026-12-17): "the room board hotel
+ * selector is showing all of the hotels, not the active ones". The selector
+ * listed every hotel row, deactivated and deleted ones included, so an admin
+ * picked from ten hotels, test and placeholder ones among them. A hotel that
+ * is switched off or deleted has no one to clean it and no board to run.
+ */
+const LIVE_HOTEL = { is_active: true, deleted_at: null } as const;
+
 function isUniqueViolation(error: unknown): boolean {
   return (error as { code?: string })?.code === 'P2002';
 }
@@ -125,7 +134,7 @@ export class HousekeepingService extends BaseService {
       if (scope?.type === 'hotel' && scope.hotel_id) return [scope.hotel_id];
       if (scope?.type === 'hotel_group' && scope.hotel_group_id) {
         const hotels = await this.prisma.hotel.findMany({
-          where: { hotel_group_id: scope.hotel_group_id },
+          where: { hotel_group_id: scope.hotel_group_id, ...LIVE_HOTEL },
           select: { id: true },
         });
         return hotels.map((h) => h.id);
@@ -395,7 +404,7 @@ export class HousekeepingService extends BaseService {
     }
 
     const hotels = await this.prisma.hotel.findMany({
-      where: visible === null ? {} : { id: { in: visible } },
+      where: visible === null ? LIVE_HOTEL : { id: { in: visible }, ...LIVE_HOTEL },
       select: { id: true, name: true },
       orderBy: { name: 'asc' },
     });
