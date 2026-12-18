@@ -24,7 +24,9 @@ describe('push registration runs only after the consent gate', () => {
     const rootLayout = readFileSync('src/app/_layout.tsx', 'utf8');
     const jsx = rootLayout.slice(rootLayout.indexOf('return ('));
     const gateOpen = jsx.indexOf('<ConsentGate>');
-    const stack = jsx.indexOf('<Stack>');
+    // `<Stack` with or without props: the root Stack carries screenOptions
+    // since 2026-12-18 (no-default-stack-header.test.ts).
+    const stack = jsx.search(/<Stack[\s>]/);
     const gateClose = jsx.indexOf('</ConsentGate>');
     
     expect(gateOpen).toBeGreaterThanOrEqual(0);

@@ -91,7 +91,14 @@ export default function RootLayout() {
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <AuthGuard>
         <ConsentGate>
-          <Stack>
+          {/* headerShown false for EVERY route, as worker-app does, not route by
+              route. Found 2026-12-18 on a simulator walk-through: "Start
+              checking" opened inspection/board under iOS's default bar reading
+              "< (app)  inspection/board", above the screen's own Back link --
+              the route had never been registered below, and neither had
+              inspection/room/[roomDayId], job/[id] or offer/[id]. Every screen
+              here draws its own header; attendance/[id] opts back in. */}
+          <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="(auth)" options={{ headerShown: false }} />
             <Stack.Screen name="(app)" options={{ headerShown: false }} />
             <Stack.Screen name="index" options={{ headerShown: false }} />
