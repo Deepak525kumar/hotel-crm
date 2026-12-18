@@ -1,4 +1,5 @@
 import { StyleSheet, ActivityIndicator, Pressable, Alert } from 'react-native';
+import { longDate } from '@/lib/assignment-groups';
 import { ThemedText , ThemedView , useTheme , Spacing } from '@hotel-crm/mobile-shared';
 import type { ContractDto } from '@hotel-crm/mobile-shared';
 import { useTranslation } from 'react-i18next';
@@ -17,7 +18,7 @@ export function ContractStatusCard({
   workerId: string;
   onUploadSuccess?: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const theme = useTheme();
   const [downloading, setDownloading] = useState(false);
 
@@ -90,7 +91,7 @@ export function ContractStatusCard({
 
       <ThemedView style={styles.row}>
         <ThemedText type="small" themeColor="textSecondary">{t('fields.startDate')}</ThemedText>
-        <ThemedText type="small">{contract.start_date}</ThemedText>
+        <ThemedText type="small">{longDate(contract.start_date, i18n.language)}</ThemedText>
       </ThemedView>
       
       {contract.end_date && (

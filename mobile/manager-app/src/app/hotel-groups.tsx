@@ -110,8 +110,12 @@ export default function HotelGroups() {
                       empty value reads as "no RM assigned", never as broken
                       data. */}
                   <ThemedText type="small" themeColor="textSecondary">
+                    {/* The server's name first: workerName() falls back to the raw
+                        user id when the RM is not in a list this caller may
+                        read, which printed "cmxq24wiu01..." for a hotel
+                        manager (2026-12-18 walk-through). */}
                     {group.regional_manager_user_id
-                      ? workerName(group.regional_manager_user_id)
+                      ? group.regional_manager_name ?? workerName(group.regional_manager_user_id)
                       : t('status.unassigned')}
                   </ThemedText>
 

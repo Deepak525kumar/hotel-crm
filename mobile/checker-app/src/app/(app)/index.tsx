@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatDay } from '@/lib/calendar-dates';
 import {
   ActivityIndicator,
   Pressable,
@@ -225,7 +226,7 @@ export default function HomeScreen() {
                       </View>
                       {shift.day ? (
                         <ThemedText type="small" themeColor="textSecondary">
-                          {shift.day}
+                          {formatDay(shift.day)}
                           {shift.shift_start_time ? ` · ${shift.shift_start_time}` : ''}
                         </ThemedText>
                       ) : null}
@@ -250,7 +251,7 @@ export default function HomeScreen() {
                         </ThemedText>
                       ) : null}
                       <ThemedText type="small" themeColor="textSecondary">
-                        {job.shift_date ? new Date(job.shift_date).toLocaleDateString() : ''}
+                        {job.shift_date ? formatDay(job.shift_date) : ''}
                       </ThemedText>
                     </Card>
                   </Pressable>

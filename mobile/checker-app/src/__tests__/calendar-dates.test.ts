@@ -1,4 +1,4 @@
-import { isoDateInCalendarTimezone, formatDay, datesInRange, weekOf, addDays, calendarDateOf } from '@/lib/calendar-dates';
+import { isoDateInCalendarTimezone, formatDay, formatDate, datesInRange, weekOf, addDays, calendarDateOf } from '@/lib/calendar-dates';
 
 /**
  * GD-18 narrow slice (OD-CAL-04): the mobile "today"/"tomorrow" quick-mark
@@ -40,7 +40,25 @@ describe('isoDateInCalendarTimezone', () => {
 
 describe('formatDay', () => {
   it('formats a YYYY-MM-DD string for display without a local-timezone off-by-one', () => {
-    expect(formatDay('2026-07-28')).toBe('Tue, Jul 28');
+    expect(formatDay('2026-07-28', 'en-US')).toBe('Tue, Jul 28');
+  });
+
+  // 2026-12-18 walk-through: the helper hard-coded en-US, so it disagreed with
+  // Schedule ("Wed, 10 Feb") on a British or German phone.
+  it("follows the requested locale instead of hard-coding en-US", () => {
+    expect(formatDay('2027-02-10', 'en-GB')).toBe('Wed 10 Feb');
+    expect(formatDay('2027-02-10', 'de-DE')).toMatch(/^Mi\.?, 10\. Feb/);
+  });
+
+  // A start date is stored as an instant; it was printed raw
+  // ("2026-12-16T11:38:54.796Z") on My details and the manager's Profile.
+  it('shows a timestamp as its Berlin calendar day, never the raw ISO string', () => {
+    expect(formatDay('2026-12-16T23:30:00.000Z', 'en-GB')).toBe('Thu 17 Dec');
+    expect(formatDate('2026-12-16T11:38:54.796Z', 'en-GB')).toBe('16 Dec 2026');
+  });
+
+  it('returns unparseable input unchanged rather than "Invalid Date"', () => {
+    expect(formatDay('not-a-day')).toBe('not-a-day');
   });
 });
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { formatDate } from '@/lib/calendar-dates';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -73,7 +74,7 @@ export default function ProfileDetailsScreen() {
             <Card>
               <Row label={t('profile.employeeId')} value={record?.employee_id} />
               <Row label={t('profile.jobTitle')} value={record?.job_title} />
-              <Row label={t('profile.startDate')} value={record?.start_date} />
+              <Row label={t('profile.startDate')} value={record?.start_date ? formatDate(record.start_date) : null} />
               <Row
                 label={t('profile.employmentStatus')}
                 value={record?.status ? t(`onboarding.status${record.status}`, record.status) : null}

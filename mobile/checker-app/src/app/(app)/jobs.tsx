@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { formatDay } from '@/lib/calendar-dates';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -45,7 +46,7 @@ function JobCard({ item, onPress }: { item: WorkRequest; onPress: () => void }) 
           </ThemedText>
         ) : null}
         <ThemedText type="small" themeColor="textSecondary">
-          {new Date(item.shift_date).toLocaleDateString()} · {item.shift_start_time} – {item.shift_end_time}
+          {formatDay(item.shift_date)} · {item.shift_start_time} – {item.shift_end_time}
         </ThemedText>
         {item.hourly_rate ? <ThemedText type="small">{item.hourly_rate}/hr</ThemedText> : null}
       </Card>
@@ -65,7 +66,7 @@ function OfferCard({ item, onPress }: { item: Broadcast; onPress: () => void }) 
           <Badge label={t('jobs.offerBadge')} tone="primary" />
         </View>
         <ThemedText type="small" themeColor="textSecondary">
-          {new Date(item.shift_date).toLocaleDateString()} · {item.shift_start_time} – {item.shift_end_time}
+          {formatDay(item.shift_date)} · {item.shift_start_time} – {item.shift_end_time}
         </ThemedText>
         {item.hourly_rate ? <ThemedText type="small">{item.hourly_rate}/hr</ThemedText> : null}
         {(item.skill_slots ?? []).map((slot) => (

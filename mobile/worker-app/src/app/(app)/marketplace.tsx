@@ -1,4 +1,5 @@
 import { StyleSheet, FlatList, TextInput, Pressable, ActivityIndicator, RefreshControl, View } from 'react-native';
+import { formatDay } from '@/lib/calendar-dates';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'expo-router';
@@ -33,7 +34,7 @@ function JobCard({ item, onPress }: { item: WorkRequest; onPress: () => void }) 
           <ThemedText type="small" themeColor="textSecondary">{item.hotel.name}</ThemedText>
         )}
         <ThemedText type="small" themeColor="textSecondary">
-          {new Date(item.shift_date).toLocaleDateString()} · {item.shift_start_time} – {item.shift_end_time}
+          {formatDay(item.shift_date)} · {item.shift_start_time} – {item.shift_end_time}
         </ThemedText>
         {item.hourly_rate && (
           <ThemedText type="small">${item.hourly_rate}/hr</ThemedText>
@@ -64,7 +65,7 @@ function OfferCard({ item, onPress }: { item: Broadcast; onPress: () => void }) 
           <ThemedText type="small" themeColor="textSecondary">{item.hotel.name}</ThemedText>
         )}
         <ThemedText type="small" themeColor="textSecondary">
-          {new Date(item.shift_date).toLocaleDateString()} · {item.shift_start_time} – {item.shift_end_time}
+          {formatDay(item.shift_date)} · {item.shift_start_time} – {item.shift_end_time}
         </ThemedText>
         {item.hourly_rate && (
           <ThemedText type="small">${item.hourly_rate}/hr</ThemedText>

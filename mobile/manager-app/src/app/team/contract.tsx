@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { longDate } from '@/lib/assignment-groups';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -40,7 +41,7 @@ import { usePhotoPicker } from '@/hooks/usePhotoPicker';
  * a blurry photo into a confirmed contract.
  */
 export default function Contract() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const { workerId } = useLocalSearchParams<{ workerId: string }>();
   const [confirming, setConfirming] = useState(false);
@@ -93,7 +94,7 @@ export default function Contract() {
               <Card>
                 <ThemedText type="h2">{contract.position}</ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
-                  {contract.start_date}
+                  {longDate(contract.start_date, i18n.language)}
                   {contract.end_date ? ` – ${contract.end_date}` : ''}
                 </ThemedText>
                 <View style={styles.badges}>

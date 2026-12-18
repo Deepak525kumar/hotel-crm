@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { shortDay } from '@/lib/assignment-groups';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -82,7 +83,7 @@ function shiftDay(day: string, by: number): string {
  * many rooms to one cleaner at once. Deactivating rooms stays on the web.
  */
 export default function Housekeeping() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const today = todayInBerlin();
   const [day, setDay] = useState(() => todayInBerlin());
@@ -349,7 +350,7 @@ export default function Housekeeping() {
               disabled={day <= shiftDay(today, -READ_BACK)}
               onPress={() => changeDay(shiftDay(day, -1))}
             />
-            <ThemedText type="smallBold" accessibilityLabel={t('housekeeping.dayValue', { day })}>{day}</ThemedText>
+            <ThemedText type="smallBold" accessibilityLabel={t('housekeeping.dayValue', { day })}>{shortDay(day, i18n.language)}</ThemedText>
             <Button
               label="›"
               variant="secondary"

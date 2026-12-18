@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatDay } from '@/lib/calendar-dates';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -39,7 +40,7 @@ function shiftWhen(shift: WorkerAssignment): string {
   // used to render " – " with the date missing entirely.
   const day = shift.day ?? shift.work_request?.shift_date;
   return [
-    day ? new Date(day as string).toLocaleDateString() : null,
+    day ? formatDay(day as string) : null,
     shift.shift_start_time && shift.shift_end_time
       ? `${shift.shift_start_time} – ${shift.shift_end_time}`
       : null,
@@ -206,7 +207,7 @@ export default function HomeScreen() {
                         </ThemedText>
                       ) : null}
                       <ThemedText type="small" themeColor="textSecondary">
-                        {job.shift_date ? new Date(job.shift_date).toLocaleDateString() : ''}
+                        {job.shift_date ? formatDay(job.shift_date) : ''}
                       </ThemedText>
                     </Card>
                   </Pressable>

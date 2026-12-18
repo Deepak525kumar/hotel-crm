@@ -1,4 +1,5 @@
 import { StyleSheet, ActivityIndicator, FlatList, RefreshControl, Pressable } from 'react-native';
+import { formatDate } from '@/lib/calendar-dates';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useTheme } from '@/hooks/use-theme';
@@ -61,7 +62,7 @@ export function PayslipRequestsList({
               </ThemedText>
             </ThemedView>
             <ThemedText type="small" themeColor="textSecondary">
-              Requested on: {new Date(item.created_at).toLocaleDateString()}
+              Requested on: {formatDate(item.created_at)}
             </ThemedText>
           </ThemedView>
         )}

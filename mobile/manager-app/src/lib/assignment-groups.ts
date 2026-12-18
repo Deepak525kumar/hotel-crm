@@ -22,6 +22,22 @@ export function groupByHotel(rows: readonly WorkerAssignment[]): HotelGroup[] {
   });
 }
 
+/**
+ * "16 Dec 2026" in the app's language, for dates away from today (start dates,
+ * contract dates). Takes a YYYY-MM-DD key or an ISO timestamp, shown as its
+ * Berlin calendar day.
+ *
+ * Found 2026-12-18 on a simulator walk-through: Profile printed the onboarding
+ * date as "2026-12-16T11:38:54.796Z", and the contract screens printed raw
+ * keys. The raw value comes back only if it cannot be read at all.
+ */
+export function longDate(value: string | null | undefined, locale: string): string {
+  if (!value) return '';
+  const d = new Date(value.length > 10 ? value : `${value}T12:00:00Z`);
+  if (Number.isNaN(d.getTime())) return value;
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Berlin' }).format(d);
+}
+
 /** "Mon 14 Dec" in the app's language; the raw day if it cannot be read. */
 export function shortDay(day: string | undefined, locale: string): string {
   if (!day) return '';

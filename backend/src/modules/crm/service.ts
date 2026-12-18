@@ -592,15 +592,28 @@ export class CrmService extends BaseService {
       }
     }
 
-    const [hotelGroups, total] = await Promise.all([
+    const [rows, total] = await Promise.all([
       this.prisma.hotelGroup.findMany({
         where,
         skip,
         take: limit,
         orderBy: { name: 'asc' },
+        include: { regional_manager: { select: { first_name: true, last_name: true } } },
       }),
       this.prisma.hotelGroup.count({ where }),
     ]);
+
+    // The RM's NAME, flattened as getHotel() does. Found 2026-12-18 on a
+    // simulator walk-through: a hotel manager's Hotel groups screen printed the
+    // RM's raw user id ("cmxq24wiu01...") under the group name, because the
+    // client resolved it from a user list a hotel manager may not read and
+    // fell back to the id. Additive: regional_manager_user_id is unchanged.
+    const hotelGroups = rows.map(({ regional_manager, ...g }) => ({
+      ...g,
+      regional_manager_name: regional_manager
+        ? `${regional_manager.first_name} ${regional_manager.last_name}`.trim()
+        : null,
+    }));
 
     return {
       hotelGroups,

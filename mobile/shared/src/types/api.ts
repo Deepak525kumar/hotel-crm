@@ -548,6 +548,9 @@ export interface HotelGroup {
   id: string;
   name: string;
   regional_manager_user_id: string | null;
+  /** The RM's display name, sent by the list since 2026-12-18 (a hotel manager
+   *  cannot read the user list the id would be resolved from). */
+  regional_manager_name?: string | null;
   is_active: boolean;
   /**
    * The vacancy story, which the server sends and this client ignored

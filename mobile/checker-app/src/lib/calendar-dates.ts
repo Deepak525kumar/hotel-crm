@@ -37,15 +37,34 @@ export function calendarTimeOf(iso: string): string {
   });
 }
 
-export function formatDay(day: string): string {
-  // day is YYYY-MM-DD (date-only); parsing/formatting as UTC avoids a
-  // local-timezone off-by-one when the device's own timezone differs.
-  return new Date(`${day}T00:00:00.000Z`).toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
+/**
+ * THE way this app shows a day: "Wed, 10 Feb" in the phone's language.
+ *
+ * Found 2026-12-18 on a simulator walk-through: one shift was shown three ways
+ * -- `10/2/2027` on Home (a bare toLocaleDateString()), `2027-02-10` on the
+ * checker's Home (the raw key), "Wed, 10 Feb" on Schedule -- and this helper
+ * itself hard-coded en-US ("Wed, Feb 10"), so even the screens that used it
+ * disagreed with Schedule. Use this for every day a person reads.
+ *
+ * Takes a YYYY-MM-DD key or a full ISO timestamp; a timestamp is shown as its
+ * calendar day in CALENDAR_TIMEZONE (a start date is stored as an instant).
+ * `locale` is for tests; screens leave it to the device.
+ */
+export function formatDay(day: string, locale?: string): string {
+  const key = day.length > 10 ? calendarDateOf(day) : day;
+  // Parsed and formatted as UTC: a date-only key has no timezone, and reading
+  // it in the device's would be an off-by-one west of Greenwich.
+  const d = new Date(`${key}T00:00:00.000Z`);
+  if (Number.isNaN(d.getTime())) return day;
+  return d.toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+/** formatDay with the year, for dates that are not near today (start dates). */
+export function formatDate(day: string, locale?: string): string {
+  const key = day.length > 10 ? calendarDateOf(day) : day;
+  const d = new Date(`${key}T00:00:00.000Z`);
+  if (Number.isNaN(d.getTime())) return day;
+  return d.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
 /** Every ISO day from `start` to `end` inclusive, in order. Empty if reversed. */

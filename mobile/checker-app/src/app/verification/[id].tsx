@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { formatDay } from '@/lib/calendar-dates';
 import {
   ActivityIndicator,
   Alert,
@@ -273,7 +274,7 @@ export default function VerificationEvidenceScreen() {
                     ? [verification.hotel.name, verification.hotel.city].filter(Boolean).join(' · ')
                     : null,
                   verification.assignment?.day
-                    ? new Date(verification.assignment.day).toLocaleDateString()
+                    ? formatDay(verification.assignment.day)
                     : null,
                 ]
                   .filter(Boolean)

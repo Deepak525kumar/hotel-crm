@@ -1,4 +1,5 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { longDate } from '@/lib/assignment-groups';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { router } from 'expo-router';
@@ -43,7 +44,7 @@ import { roleLabelKey } from '@/lib/creatable-roles';
  * and nothing else in the app says it out loud.
  */
 export default function Profile() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const scope = scopeOf(user);
@@ -99,7 +100,7 @@ export default function Profile() {
               <SectionHeader title={t('nav.onboarding')} />
               <Detail label={t('fields.jobTitle')} value={employment.data.job_title} />
               <Detail label={t('fields.status')} value={employment.data.status} />
-              <Detail label={t('fields.date')} value={employment.data.start_date} />
+              <Detail label={t('fields.date')} value={longDate(employment.data.start_date, i18n.language)} />
             </Card>
           ) : null}
 

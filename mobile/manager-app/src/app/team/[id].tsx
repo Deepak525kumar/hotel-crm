@@ -1,4 +1,5 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { longDate } from '@/lib/assignment-groups';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -41,7 +42,7 @@ import { actionsFor, needsReason, type LifecycleAction } from '@/lib/lifecycle';
  * are Admin-owned and are not.
  */
 export default function TeamMember() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [pending, setPending] = useState<LifecycleAction | null>(null);
@@ -132,7 +133,7 @@ export default function TeamMember() {
                 <Card>
                   <ThemedText type="small">{employment.data.job_title}</ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">
-                    {employment.data.status} · {employment.data.start_date}
+                    {employment.data.status} · {longDate(employment.data.start_date, i18n.language)}
                   </ThemedText>
                 </Card>
               ) : (
