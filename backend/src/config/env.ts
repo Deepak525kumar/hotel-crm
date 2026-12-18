@@ -358,6 +358,12 @@ const envSchema = z.object({
   // load.
   REWORK_EXPIRY_INTERVAL_MS: z.coerce.number().int().positive().default(3600000),
   REWORK_EXPIRY_BATCH_SIZE: z.coerce.number().int().positive().default(50),
+  // App Store demo hotel only (demo-occupancy-job.ts): unset = job not
+  // registered. Never set this to a real hotel -- it invents occupancy.
+  DEMO_OCCUPANCY_HOTEL_ID: z.string().min(1).optional(),
+  // 15 min: a new Berlin day is picked up shortly after midnight, and a run
+  // that finds every room already set does one read and nothing else.
+  DEMO_OCCUPANCY_INTERVAL_MS: z.coerce.number().int().positive().default(900000),
   GEO_RETENTION_SWEEP_BATCH_SIZE: z.coerce.number().int().positive().default(500),
   GEO_RETENTION_SWEEP_MAX_BATCHES_PER_RUN: z.coerce.number().int().positive().default(50),
 

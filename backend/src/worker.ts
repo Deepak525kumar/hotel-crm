@@ -15,6 +15,8 @@ import {
   TransportRegistry,
 } from './modules/notifications/outbox-transport.js';
 import { SessionSweepJob } from './modules/auth/session-sweep-job.js';
+import { DemoOccupancyJob } from './modules/housekeeping/demo-occupancy-job.js';
+import { housekeepingService } from './modules/housekeeping/service.js';
 import { GeoRetentionSweepJob } from './modules/geo/retention-sweep-job.js';
 import { RetentionSweepJob } from './modules/retention/sweep-job.js';
 import { PlatformTableSweepJob } from './modules/retention/platform-table-sweep-job.js';
@@ -183,6 +185,16 @@ async function main() {
           intervalMs: env.SHIFT_REMINDER_INTERVAL_MS,
         })
       );
+
+    // App Store demo hotel only; off unless configured (demo-occupancy-job.ts).
+    if (env.DEMO_OCCUPANCY_HOTEL_ID) {
+      scheduler.register(
+        new DemoOccupancyJob(prisma, housekeepingService, {
+          hotelId: env.DEMO_OCCUPANCY_HOTEL_ID,
+          intervalMs: env.DEMO_OCCUPANCY_INTERVAL_MS,
+        })
+      );
+    }
 
     const worker = new OutboxWorker(
       new OutboxRepository(prisma),
