@@ -26,7 +26,7 @@ import {
 } from '@hotel-crm/mobile-shared';
 
 import { BackLink } from '@/components/BackLink';
-import { creatableRoles, scopeFieldFor } from '@/lib/creatable-roles';
+import { creatableRoles, roleLabelKey, scopeFieldFor } from '@/lib/creatable-roles';
 import { SKILL_TAGS } from '@/lib/shift-form';
 import { resolvePickedPhoto } from '@/lib/picked-photo';
 
@@ -193,7 +193,7 @@ export default function NewTeamMember() {
             <SelectSheet
               label={t('fields.role')}
               value={role}
-              options={roles.map((r) => ({ value: r, label: r }))}
+              options={roles.map((r) => ({ value: r, label: t(roleLabelKey(r)) }))}
               onChange={(next) => {
                 setRole(next);
                 // The scope question changes with the role, so a stale answer

@@ -5,6 +5,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'expo-router';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { ScreenHeader } from '@/components/ui';
 import { api } from '@/lib/api';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -122,7 +123,9 @@ export default function MarketplaceScreen() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
-        <ThemedText type="subtitle" style={styles.header}>{t('nav.marketplace')}</ThemedText>
+        {/* ScreenHeader, like every other tab: a bare "subtitle" text made the
+            Job Marketplace title visibly smaller (walk-through 2026-12-18). */}
+        <ScreenHeader title={t('nav.marketplace')} />
         <TextInput
           style={[styles.search, { backgroundColor: theme.backgroundElement, color: theme.text, borderColor: theme.backgroundSelected }]}
           placeholder={t('jobs.searchPlaceholder')}
@@ -177,7 +180,6 @@ export default function MarketplaceScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   safeArea: { flex: 1, paddingHorizontal: Spacing.four, paddingTop: Spacing.four },
-  header: { marginBottom: Spacing.three },
   search: { borderRadius: Spacing.two, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, marginBottom: Spacing.three, fontSize: 14 },
   loader: { marginTop: Spacing.six },
   list: { gap: Spacing.two, paddingBottom: Spacing.six },

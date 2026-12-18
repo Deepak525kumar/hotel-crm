@@ -125,13 +125,16 @@ export function Button({
 export function ScreenHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
   return (
     <View style={styles.screenHeader}>
+      {/* Title first, subtitle under it — the same order as checker-app's twin.
+          The 2026-12-18 walk-through found worker's Leaderboard with the
+          subtitle above the title while checker's sat below. */}
       <View style={styles.sectionText}>
+        <ThemedText type="title">{title}</ThemedText>
         {subtitle ? (
           <ThemedText type="small" themeColor="textSecondary">
             {subtitle}
           </ThemedText>
         ) : null}
-        <ThemedText type="title">{title}</ThemedText>
       </View>
       {action}
     </View>

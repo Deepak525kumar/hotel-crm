@@ -99,9 +99,12 @@ export default function ProfileScreen() {
                 {user.email}
               </ThemedText>
               <View style={styles.badges}>
-                <Badge label={user.role} tone="primary" />
+                {/* The role's label, not the API value: the badge read "worker" /
+                    "checker" in lowercase English beside "Worker" on My details
+                    (2026-12-18 walk-through). */}
+                <Badge label={t(`roles.${user.role}`, user.role)} tone="primary" />
                 {user.employment_status ? (
-                  <Badge label={user.employment_status} tone={employmentTone} />
+                  <Badge label={t(`status.${user.employment_status.toLowerCase()}`, user.employment_status)} tone={employmentTone} />
                 ) : null}
               </View>
             </View>

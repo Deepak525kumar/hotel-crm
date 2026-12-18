@@ -580,9 +580,12 @@ function Bubble({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   centre: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.four },
+  // Column, not row: every other screen puts "← Back" on its own line above
+  // the title (reports, analytics, requests); Orla alone had it inline, which
+  // the 2026-12-18 walk-through flagged as the odd one out.
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
     gap: Spacing.two,
     paddingHorizontal: Spacing.three,
     paddingTop: Spacing.three,
