@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { resolveReplyLanguage, type ReplyLanguage } from '../i18n/reply-language.js';
+import { ambientReplyLanguage, withReplyLanguage } from '../i18n/replies.js';
 import { ForbiddenError, ValidationError } from '../../../lib/errors.js';
 import { classifyToolError, type ToolError } from './tool-errors.js';
 import { logger } from '../../../lib/logger.js';
@@ -226,9 +227,13 @@ export async function executeTool(req: ExecuteRequest): Promise<ExecutionOutcome
   // Classification is by the platform's own error CLASSES, never by message
   // text: messages get reworded and translated, and a text matcher degrades
   // silently to INTERNAL the first time somebody improves the wording.
+  // The turn's language (D24): ambient inside an orchestrated turn, else the
+  // caller's, else the person's own. invoke() and compress() both run inside
+  // it, so a refusal written in invoke() is in the same language as the answer.
+  const lang = req.language ?? ambientReplyLanguage() ?? (await resolveReplyLanguage(req.actor));
   let raw: unknown;
   try {
-    raw = await tool.invoke(args, req.actor);
+    raw = await withReplyLanguage(lang, () => tool.invoke(args, req.actor));
   } catch (error) {
     const classified = classifyToolError(error);
     logger.warn('Chatbot tool failed', {
@@ -242,7 +247,7 @@ export async function executeTool(req: ExecuteRequest): Promise<ExecutionOutcome
     return { status: 'FAILED', error: classified, durationMs: Date.now() - started };
   }
 
-  const result = tool.compress(raw, { lang: req.language ?? (await resolveReplyLanguage(req.actor)) });
+  const result = withReplyLanguage(lang, () => tool.compress(raw, { lang }));
 
   logger.info('Chatbot tool executed', {
     tool: tool.name,

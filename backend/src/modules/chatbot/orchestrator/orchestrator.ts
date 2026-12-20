@@ -19,6 +19,7 @@ import {
 } from './reference-precheck.js';
 import { classifyConfirmationReply } from './confirmation-language.js';
 import { resolveReplyLanguage } from '../i18n/reply-language.js';
+import { ambientReplyLanguage, withReplyLanguage } from '../i18n/replies.js';
 import { withPlainDates } from './plain-dates.js';
 import { renderUnsupportedDates, unsupportedDates } from './date-provenance.js';
 import { buildObservation } from './observation.js';
@@ -146,7 +147,10 @@ export async function runTurn(params: {
   const userText = params.text ?? commandLabel(params.commandId);
 
   try {
-    const result = await executeTurn(params);
+    // The whole turn runs in the person's language (D24): every tool sentence,
+    // refusal and question below reads it through t(). Decided once, here.
+    const lang = await resolveReplyLanguage(params.actor, params.text ? [params.text] : []);
+    const result = await withReplyLanguage(lang, () => executeTurn(params));
     await recordTurn({
       conversationId: params.conversationId,
       turnIndex,
@@ -265,8 +269,10 @@ async function executeTurn(params: {
 }): Promise<TurnResult> {
   const prisma = getPrisma();
   const env = getEnv();
-  // Decided once per turn and handed to every tool's compress() (D24).
-  const replyLanguage = await resolveReplyLanguage(params.actor, params.text ? [params.text] : []);
+  // Decided once per turn in runTurn (D24); resolved here only if called
+  // outside it.
+  const replyLanguage =
+    ambientReplyLanguage() ?? (await resolveReplyLanguage(params.actor, params.text ? [params.text] : []));
 
   // OBSERVE ONLY. Records that an injection attempt was made; changes nothing
   // about what happens next, by design (ADR-074, ratified 2026-09-08). The

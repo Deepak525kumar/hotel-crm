@@ -20,9 +20,14 @@
  * Dates stay ISO inside these strings; plain-dates.ts turns them into
  * "So., 20. Dez." in the person's language after the transcript is written.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ReplyLanguage } from './reply-language.js';
+import { selfService } from './catalogues/selfService.js';
+import { planning } from './catalogues/planning.js';
+import { housekeeping } from './catalogues/housekeeping.js';
+import { people } from './catalogues/people.js';
 
-const en = {
+const core = {
   'team.none': 'No shifts found for your team.',
   'team.noneToday': 'Nobody is scheduled today.',
   'team.row': '{worker} on {day}{time}',
@@ -48,10 +53,18 @@ const en = {
   'board.inspectionNone': "No rooms are waiting for inspection at {hotel} on {day}.",
 } as const;
 
+// One slice per area, each typed complete in every language (catalogues/types.ts).
+const AREAS = [selfService, planning, housekeeping, people] as const;
+const merged = <L extends 'de' | 'fr' | 'uk' | 'ar' | 'ur'>(lang: L, own: Record<keyof typeof core, string>) =>
+  Object.assign({}, own, ...AREAS.map((a) => a[lang])) as Catalogue;
+
+const en = { ...core, ...selfService.en, ...planning.en, ...housekeeping.en, ...people.en };
+
 export type ReplyKey = keyof typeof en;
 type Catalogue = Record<ReplyKey, string>;
+type CoreCatalogue = Record<keyof typeof core, string>;
 
-const de: Catalogue = {
+const deCore: CoreCatalogue = {
   'team.none': 'Für dein Team wurden keine Schichten gefunden.',
   'team.noneToday': 'Heute ist niemand eingeteilt.',
   'team.row': '{worker} am {day}{time}',
@@ -77,7 +90,7 @@ const de: Catalogue = {
   'board.inspectionNone': "Im {hotel} warten am {day} keine Zimmer auf die Kontrolle.",
 };
 
-const fr: Catalogue = {
+const frCore: CoreCatalogue = {
   'team.none': 'Aucun service trouvé pour votre équipe.',
   'team.noneToday': "Personne n'est planifié aujourd'hui.",
   'team.row': '{worker} le {day}{time}',
@@ -103,7 +116,7 @@ const fr: Catalogue = {
   'board.inspectionNone': "Aucune chambre à contrôler à {hotel} le {day}.",
 };
 
-const uk: Catalogue = {
+const ukCore: CoreCatalogue = {
   'team.none': 'Для вашої команди змін не знайдено.',
   'team.noneToday': 'Сьогодні ніхто не запланований.',
   'team.row': '{worker}, {day}{time}',
@@ -129,7 +142,7 @@ const uk: Catalogue = {
   'board.inspectionNone': "У {hotel}, {day}, жоден номер не чекає на перевірку.",
 };
 
-const ar: Catalogue = {
+const arCore: CoreCatalogue = {
   'team.none': 'لم يتم العثور على مناوبات لفريقك.',
   'team.noneToday': 'لا أحد مجدول اليوم.',
   'team.row': '{worker} في {day}{time}',
@@ -155,7 +168,7 @@ const ar: Catalogue = {
   'board.inspectionNone': "لا توجد غرف بانتظار الفحص في {hotel} يوم {day}.",
 };
 
-const ur: Catalogue = {
+const urCore: CoreCatalogue = {
   'team.none': 'آپ کی ٹیم کے لیے کوئی شفٹ نہیں ملی۔',
   'team.noneToday': 'آج کوئی شیڈول نہیں ہے۔',
   'team.row': '{worker}، {day}{time}',
@@ -181,6 +194,12 @@ const ur: Catalogue = {
   'board.inspectionNone': "{hotel} میں {day} کو کوئی کمرہ معائنے کا منتظر نہیں۔",
 };
 
+const de = merged('de', deCore);
+const fr = merged('fr', frCore);
+const uk = merged('uk', ukCore);
+const ar = merged('ar', arCore);
+const ur = merged('ur', urCore);
+
 export const REPLY_CATALOGUES: Readonly<Record<ReplyLanguage, Catalogue>> = { en, de, fr, uk, ar, ur };
 
 /**
@@ -193,4 +212,34 @@ export function reply(lang: ReplyLanguage, key: ReplyKey, vars: Record<string, s
   return template.replace(/\{(\w+)\}/g, (whole, name: string) =>
     Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : whole
   );
+}
+
+/**
+ * THE LANGUAGE OF THE TURN BEING ANSWERED, ambient.
+ *
+ * A tool's sentences are not all written in compress(): refusals are built
+ * in invoke(), confirmation questions in prepare(), "which hotel?" in shared
+ * helpers like worker-reference.ts -- none of which receive a language, and
+ * threading one through every signature would touch every tool and every
+ * helper for a value that never changes within a turn. So the orchestrator
+ * (and the executor, for direct tool calls) runs the turn inside
+ * withReplyLanguage(), and any sentence anywhere below it calls t().
+ *
+ * Outside a turn (a unit test calling compress() directly, a job) it is
+ * English, which is what every existing test asserts.
+ */
+const turnLanguage = new AsyncLocalStorage<ReplyLanguage>();
+
+export function withReplyLanguage<T>(lang: ReplyLanguage, fn: () => T): T {
+  return turnLanguage.run(lang, fn);
+}
+
+/** The current turn's language, or undefined outside a turn. */
+export function ambientReplyLanguage(): ReplyLanguage | undefined {
+  return turnLanguage.getStore();
+}
+
+/** One of Orla's sentences in the current turn's language (English outside a turn). */
+export function t(key: ReplyKey, vars: Record<string, string | number> = {}): string {
+  return reply(turnLanguage.getStore() ?? 'en', key, vars);
 }
