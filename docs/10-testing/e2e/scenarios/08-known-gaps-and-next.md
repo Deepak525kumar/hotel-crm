@@ -30,8 +30,6 @@ whole E2E suite).
 | 14 | **Shift-summary PUT returns `500` on an invalid body instead of `422`** | `PUT /calendar/hotels/:hotel_id/shift-summaries/:date` calls `dailyShiftSummarySchema.parse(req.body)` (`calendar/shift-summary/routes.ts:68`) — the throwing form. The raised `ZodError` is not an `AppError`, so the error handler falls through to its generic branch and answers `500 INTERNAL_ERROR` with "An unexpected error occurred". Reproduced with `{"total_rooms":"abc"}`; the backend log shows a bare `ZodError`. Every other route in this repo uses `safeParse` + `ValidationError` (see `assignments/controller.ts`'s `zodDetails`, or the `validateQuery` middleware). Note the field names are also easy to get wrong from the scenario text — they are `stay_over_rooms`/`total_people_working`, not `stayover_rooms`/`workers_assigned` — and getting them wrong is exactly what produces the misleading 500. | A client sending a malformed summary is told the server broke, with no field-level detail, and the failure looks like an outage rather than bad input. Also pollutes error tracking with a non-incident | `backend/src/modules/calendar/shift-summary/routes.ts:68` (`.parse`, should be `.safeParse` + `ValidationError`); contrast `middleware/validation.ts` | Swap to `safeParse` and raise `ValidationError` with the Zod issues, matching the rest of the codebase. Cheap, contained fix |
 | 15 | **Worker Home/Schedule hide today's shift** (found 2026-12-20, APPLE-W1) | Every worker with >5 future shifts, the App Review account included: Home shows the 5 most recently *booked* shifts, "Upcoming" is capped at 5, and today is last on Schedule | `assignments/service.ts:483` (`confirmed_at desc`), worker `(app)/index.tsx:65` (`limit: 5`), `shifts.tsx:109`. Repro: runs/2026-12-20-full-traversal/apple-reviewer-path.md | No (fix both: opt-in asc order from today + client) |
 | 16 | **Manager-app Calendar shows "Nothing scheduled" when the 6-week grid has >100 placements** (2026-12-20, CAL-1) | Managers/RMs of any busy hotel see an empty day | `mobile/shared/src/lib/api.ts:756-759` per_page 100, `calendar.tsx:137` reads one page. rm2: total 521, page 1 = 22–26 Dec | No |
-| 17 | **PATCH /employees/:id returns special-category fields to a manager** (2026-12-20, SEC-2) | konfession, disability_status, personal_data in the response body | `employee-management/service.ts:310` | No |
-| 18 | **Cross-group leaderboard read by checker** (2026-12-20, SR-16) | Süd checker reads Nord rows via `/quality/leaderboard/by-hotel/:id`; the analytics twin 403s | `quality/service.ts:2246` | No |
 | 19 | **Orla "who is working today?" answers a week+ newest first, incl. cancelled; German question answered in English** (2026-12-20, WM-1) | Wrong answer on the most common manager question | `chatbot/orchestrator/router-l0.ts:56-69`; `self-service.tools.ts:1082-1111` | No |
 | 20 | **Session survives app deletion** (2026-12-20, APPLE-K1) | Reinstall opens as the previous user (Keychain persists). Contradicts scenario 11 line 54 | all three apps' auth-store `initialize()` | Owner: forced re-sign-in once at rollout |
 | 21 | **Consent notice has placeholders and is German for every language** (F-001/APPLE-3) | Every role, every day, first screen; App Review risk | `consent/service.ts:47,63,127-128` | DPO text + version bump |
@@ -251,6 +249,22 @@ is legitimate (add a pin with its authority and remediation owner) or it is an a
 authorization widening (revert the code).
 
 ## 6. Fixed — history (do not re-investigate, but do regression-test)
+### 2026-12-20 — Server-side leaks from the full-traversal audit (`6f524cf7`, deployed and verified on production)
+
+Formerly §1 rows 17–18, plus the related audit items. Verified on production the same day as
+seeded users (runs/2026-12-20-full-traversal/README.md, "Push 1 verification").
+
+| Item | Fix | Regression test |
+|---|---|---|
+| SEC-2: manager's PATCH /employees/:id returned konfession, disability_status | `updateEmployee` returns `toGeneralProfile()` | `employee-update-general-profile.db.test.ts` |
+| SR-16 / SEC-3 / API-1: a checker read other groups' leaderboard, blocklist, hotel list and detail | checker = employment group + hotels rostered today (D22), `lib/roster-scope.ts#listCheckerVisibleHotelIds`; inspection writes keep the bypass | `checker-group-scope.db.test.ts` |
+| Worker could read the hotel blocklist | role gate on GET (D5) | `checker-group-scope.db.test.ts` |
+| billing_info returned to hotel managers | admin + group RM only (D8) | `checker-group-scope.db.test.ts` |
+| SEC-1 / SR-1: RM email change on managers | allowed in group (D7), incl. managers with no EmploymentRecord; refused for other groups and other RMs | `users-email-change-scope.db.test.ts` |
+| APPLE-R1: reset emails to demo.com / *.invalid | `EMAIL_SUPPRESSED_DOMAINS` (default `demo.com,*.invalid`); row closed `SUPPRESSED: …`, provider not called | `email-suppression.db.test.ts` |
+| TEST-1: schema-compat test printed the env | dotenv mocked, `load()` returns void | `chatbot-exchange-schema-compat.test.ts` |
+| SR-17: teardown touched real rows without stopping | dry-run-first refusal + `--snapshot` on production | `prod-demo-seed.db.test.ts` |
+
 ### 2026-08-24 — Two rating paths, one unevidenced; and four i18n keys that never existed
 
 Found during a code-level audit of the checker app against its backend routes.

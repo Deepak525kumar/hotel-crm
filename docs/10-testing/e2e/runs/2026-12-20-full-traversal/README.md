@@ -30,3 +30,22 @@ About 110 new findings. Top items: consent notice placeholders and German-only t
 `.gitignore` here. The repository is public, and the screenshots were taken on
 production, some of them of exactly the cross-group views this audit reports as
 leaks. The reports name each screenshot by path and describe what it showed.
+
+## Push 1 verification (2026-12-20, after `6f524cf7` deployed as `67f3fdec`)
+
+Manual SSM deploy (GitHub Actions still billing-locked). Checked on production through the
+public API as seeded users; the suppression check read back from the production database.
+
+| Check | Account | Result |
+|---|---|---|
+| Checker hotel list | chk211 (Süd) | 3 hotels, all Süd (was 13 across 6 groups) |
+| Nord hotel detail / leaderboard by hotel / blocklist | chk211 | 403 / 403 / 403 |
+| Own-group Isartor, same three | chk211 | 200 / 200 / 200 |
+| Hotel blocklist | w1201 (Nord worker) | 403; mgr12 still 200 |
+| billing_info, list and detail | mgr12 / rm1 | absent / present |
+| PATCH /employees/:id (job title unchanged) | mgr12 | 200, no konfession or disability_status |
+| Reset for w1209@demo-20261220.invalid | public | EMAIL row DELIVERED, `last_error = SUPPRESSED: domain *.invalid`, attempts 0, closed in 70 ms |
+
+Not re-checked on production: the RM email change (D7). It would rewrite a seeded manager's
+sign-in address and revoke that account's sessions, which the remaining App Review and seeded
+walkthroughs still use. Covered by `users-email-change-scope.db.test.ts` against real Postgres.
