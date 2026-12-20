@@ -274,7 +274,9 @@
     "draft": "مسودة",
     "open": "مفتوح",
     "partiallyFilled": "مكتمل جزئيًا",
-    "filled": "مكتمل"
+    "filled": "مكتمل",
+    "requested": "مطلوب",
+    "fulfilled": "تم التنفيذ"
   },
   "assignments": {
     "shiftDetails": "تفاصيل الوردية",

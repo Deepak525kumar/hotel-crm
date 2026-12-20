@@ -691,6 +691,11 @@ export interface ListWorkRequestsQuery {
   shift_date?: string;
   /** Filters to broadcast rows only (true) or marketplace rows only (false). */
   is_broadcast?: boolean;
+  /**
+   * The server's one definition of an open request (D9, 2026-12-20): OPEN or
+   * PARTIALLY_FILLED, shift date today (Berlin) or later, soonest first.
+   */
+  live?: "true";
   page?: number;
   per_page?: number;
 }
@@ -1575,6 +1580,8 @@ export type PayslipRequestStatus = "REQUESTED" | "FULFILLED";
 export interface PayslipRequest {
   id: string;
   worker_id: string;
+  /** Additive server field (C4, 2026-12-20); absent on older backends. */
+  worker_name?: string | null;
   period_start: string;
   period_end: string;
   status: PayslipRequestStatus;

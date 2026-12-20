@@ -77,10 +77,13 @@ export default function Payslips() {
               <DataRow
                 key={row.id}
                 title={`${row.period_start} – ${row.period_end}`}
-                subtitle={row.worker_id}
+                // The worker's name, never a raw user id (C4, 2026-12-20 audit:
+                // "cmxv12u7k003l…" under every request). The id stays only as a
+                // fallback for a backend older than the field.
+                subtitle={row.worker_name ?? row.worker_id}
                 trailing={
                   <Badge
-                    label={row.status}
+                    label={row.status === 'FULFILLED' ? t('status.fulfilled') : t('status.requested')}
                     tone={row.status === 'FULFILLED' ? 'success' : 'warning'}
                   />
                 }

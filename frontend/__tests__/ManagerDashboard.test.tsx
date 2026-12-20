@@ -10,7 +10,7 @@ import { useAttendance } from "@/hooks/useAttendance";
 import { useAbsencesInRange } from "@/hooks/useCalendar";
 import { useUserDirectory } from "@/hooks/useUsers";
 import { useAllPayslipRequests } from "@/hooks/usePayslipRequests";
-import { useOpenBroadcasts } from "@/hooks/useWorkRequests";
+import { useOpenBroadcasts, useOpenRequests } from "@/hooks/useWorkRequests";
 import { ApiError, attendanceApi, hrApi } from "@/lib/api";
 import {
   buildHotelDays,
@@ -42,7 +42,7 @@ jest.mock("@/hooks/useAttendance", () => ({ useAttendance: jest.fn() }));
 jest.mock("@/hooks/useCalendar", () => ({ useAbsencesInRange: jest.fn() }));
 jest.mock("@/hooks/useUsers", () => ({ useUserDirectory: jest.fn() }));
 jest.mock("@/hooks/usePayslipRequests", () => ({ useAllPayslipRequests: jest.fn() }));
-jest.mock("@/hooks/useWorkRequests", () => ({ useOpenBroadcasts: jest.fn() }));
+jest.mock("@/hooks/useWorkRequests", () => ({ useOpenBroadcasts: jest.fn(), useOpenRequests: jest.fn() }));
 // ApiError stays real: the 403/404 handling branches on `instanceof`.
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
@@ -131,6 +131,7 @@ beforeEach(() => {
   m(useAttendance).mockReturnValue({ records: [], hasNext: false, isLoading: false, error: undefined });
   m(useAllPayslipRequests).mockReturnValue({ items: [], hasNext: false, isLoading: false, error: undefined });
   m(useOpenBroadcasts).mockReturnValue({ broadcasts: [], hasNext: false, isLoading: false, error: undefined, available: true });
+  m(useOpenRequests).mockReturnValue({ requests: [], hasNext: false, isLoading: false, error: undefined });
   m(useSWR).mockReturnValue(ok([]));
   m(hrApi.fulfilPayrollRequest).mockResolvedValue({});
 });
@@ -263,12 +264,27 @@ describe("Actions", () => {
     expect(button).toBeEnabled();
   });
 
+  // D9 (2026-12-20; MA-9 / RM-A2): the count is the server's open-request
+  // definition, broadcast or not -- not the broadcasts list, which left out
+  // ordinary requests and disagreed with Analytics.
+  it("counts open requests from the server's live list, not the broadcasts list", () => {
+    m(useOpenBroadcasts).mockReturnValue({ broadcasts: [], isLoading: false, available: true });
+    m(useOpenRequests).mockReturnValue({
+      requests: [job({ id: "r1", shift_date: DAY }), job({ id: "r2", shift_date: DAY })],
+      hasNext: false,
+      isLoading: false,
+    });
+    render(<ManagerActionRequired today={DAY} />);
+    expect(screen.getByText("Open job requests").closest("li")).toHaveTextContent(/^2/);
+  });
+
   it.each(["admin", "manager", "regional_manager"] as Role[])("offers every action to %s", (role) => {
     signIn(role);
     const a = asg({ worker_name: "Ana" });
     m(useAssignmentsInRange).mockReturnValue(ok([a, asg({ worker_name: "Gone", status: "NO_SHOW" })]));
     m(useAttendance).mockReturnValue({ records: [att({ assignment_id: a.id })], isLoading: false });
     m(useOpenBroadcasts).mockReturnValue({ broadcasts: [job({ shift_date: DAY })], isLoading: false, available: true });
+    m(useOpenRequests).mockReturnValue({ requests: [job({ shift_date: DAY })], isLoading: false });
     m(useAllPayslipRequests).mockReturnValue({
       items: [{ id: "p", worker_id: "w1", period_start: "2026-11-01", period_end: "2026-11-30" }],
       isLoading: false,
@@ -290,6 +306,7 @@ describe("Actions", () => {
     m(useAssignmentsInRange).mockReturnValue(ok([a, asg({ status: "NO_SHOW" })]));
     m(useAttendance).mockReturnValue({ records: [att({ assignment_id: a.id })], isLoading: false });
     m(useOpenBroadcasts).mockReturnValue({ broadcasts: [job({ shift_date: DAY })], isLoading: false, available: true });
+    m(useOpenRequests).mockReturnValue({ requests: [job({ shift_date: DAY })], isLoading: false });
     m(useAllPayslipRequests).mockReturnValue({
       items: [{ id: "p", worker_id: "w1", period_start: "2026-11-01", period_end: "2026-11-30" }],
       isLoading: false,

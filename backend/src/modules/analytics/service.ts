@@ -7,6 +7,7 @@ import {
 import { BaseService } from '../../lib/base-service.js';
 import { DashboardStats, HotelSummary, LeaderboardEntry, WorkerStats } from './types.js';
 import { deriveRatingTier } from '../quality/rating-tiers.js';
+import { liveOpenWhere } from '../job-requests/service.js';
 
 interface OverallRatingRow {
   worker_id: string;
@@ -429,11 +430,10 @@ export class AnalyticsService extends BaseService {
       hotelRoomLogCount,
       topWorkers,
     ] = await Promise.all([
+      // D9 (2026-12-20): the one open-request definition, so this figure
+      // equals manager Home's and the Requests list's (it counted past shifts).
       this.prisma.jobRequest.aggregate({
-        where: {
-          hotel_id: hotelId,
-          status: { in: [WorkRequestStatus.OPEN, WorkRequestStatus.PARTIALLY_FILLED] },
-        },
+        where: { hotel_id: hotelId, ...liveOpenWhere() },
         _count: { id: true },
         _sum: { workers_needed: true },
       }),
@@ -450,10 +450,7 @@ export class AnalyticsService extends BaseService {
       // so the real figure was already available one table over.
       this.prisma.jobRequestSkillSlot.aggregate({
         where: {
-          job_request: {
-            hotel_id: hotelId,
-            status: { in: [WorkRequestStatus.OPEN, WorkRequestStatus.PARTIALLY_FILLED] },
-          },
+          job_request: { hotel_id: hotelId, ...liveOpenWhere() },
         },
         _sum: { confirmed_count: true },
       }),

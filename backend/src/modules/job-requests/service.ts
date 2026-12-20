@@ -9,6 +9,7 @@ import {
   WorkRequestStatus,
 } from '@prisma/client';
 import { BaseService } from '../../lib/base-service.js';
+import { todayInCalendarTimezone } from '../../lib/utils.js';
 import { DatabaseTransaction } from '../../lib/db.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../../lib/errors.js';
 import {
@@ -66,6 +67,29 @@ const ALLOWED_TRANSITIONS: Partial<Record<WorkRequestStatus, WorkRequestStatus[]
 // TargetRoleEnum's own comment in types.ts.
 function actorRoleToTargetRole(role: string): UserRole {
   return role === 'checker' ? UserRole.CHECKER : UserRole.WORKER;
+}
+
+/**
+ * THE definition of an open request (owner decision D9, 2026-12-20).
+ *
+ * Still to be filled (OPEN or PARTIALLY_FILLED) and not yet over: a shift
+ * date of today or later, today being the Europe/Berlin day keyed at
+ * midnight UTC like every DATE column here. Manager Home counted the first
+ * page of rows newest-first and dropped past ones (0), Analytics counted
+ * every OPEN/PARTIALLY_FILLED row ever (6, past shifts included), and the
+ * list showed whatever status was picked (2) -- three numbers for one
+ * question in one hotel (MA-9 / RM-A2, full-traversal audit).
+ *
+ * Scope is NOT part of this: callers add it (list() from the actor,
+ * analytics from the hotel id).
+ */
+export const LIVE_OPEN_STATUSES: WorkRequestStatus[] = [WorkRequestStatus.OPEN, WorkRequestStatus.PARTIALLY_FILLED];
+
+export function liveOpenWhere(today: string = todayInCalendarTimezone()): Prisma.JobRequestWhereInput {
+  return {
+    status: { in: LIVE_OPEN_STATUSES },
+    shift_date: { gte: new Date(`${today}T00:00:00.000Z`) },
+  };
 }
 
 export class JobRequestService extends BaseService {
@@ -248,6 +272,9 @@ export class JobRequestService extends BaseService {
       // only value they're ever allowed to see.
       ...(query.target_role ? { target_role: query.target_role as UserRole } : {}),
     };
+    const live = query.live === 'true';
+    // ANDed, so an explicit status or shift_date still narrows within "open".
+    if (live) where.AND = [liveOpenWhere()];
 
     // PATCH-04: non-management roles only see requests for hotels where they
     // hold an ACTIVE roster membership. isSelfScopedRole() rather than
@@ -329,7 +356,11 @@ export class JobRequestService extends BaseService {
         where,
         skip: (query.page - 1) * query.per_page,
         take: query.per_page,
-        orderBy: [{ shift_date: 'desc' }, { created_at: 'desc' }],
+        // Open requests are a to-do list: the soonest shift first. History
+        // (the default) stays newest first.
+        orderBy: live
+          ? [{ shift_date: 'asc' }, { shift_start_time: 'asc' }, { created_at: 'asc' }]
+          : [{ shift_date: 'desc' }, { created_at: 'desc' }],
         // Regression correction: list() previously omitted skill_slots,
         // making broadcast job requests indistinguishable from marketplace
         // requests. getById() already returned this field; list() now

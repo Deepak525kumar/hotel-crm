@@ -907,6 +907,8 @@ export type PayslipRequestStatusType = 'REQUESTED' | 'FULFILLED';
 export interface PayslipRequestDto {
   id: string;
   worker_id: string;
+  /** Additive server field (C4, 2026-12-20); absent on older backends. */
+  worker_name?: string | null;
   period_start: string;
   period_end: string;
   status: PayslipRequestStatusType;

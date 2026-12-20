@@ -104,10 +104,10 @@ describe('Home bands', () => {
       page: 1,
     });
     expect(spies.listTeam.mock.calls[0][0]).toMatchObject({ from: today, to: today, perPage: 100 });
-    expect(spies.jobs.mock.calls[0][0]).toMatchObject({
-      status: ['OPEN', 'PARTIALLY_FILLED'],
-      is_broadcast: true,
-    });
+    // D9 (2026-12-20): the server's open-request definition, broadcast or
+    // not -- is_broadcast=true counted 0 while Analytics showed 6 (MA-9).
+    expect(spies.jobs.mock.calls[0][0]).toMatchObject({ live: true });
+    expect(spies.jobs.mock.calls[0][0]).not.toHaveProperty('is_broadcast');
   });
 
   it('shows today and tomorrow by name, with the absence named', async () => {

@@ -86,6 +86,11 @@ export const ListWorkRequestsQuerySchema = z.object({
     .enum(['true', 'false'])
     .optional()
     .transform((v) => (v === undefined ? undefined : v === 'true')),
+  // "Open requests" as the owner defined them (D9, 2026-12-20): OPEN or
+  // PARTIALLY_FILLED with a shift date of today (Berlin) or later, soonest
+  // first. One definition for Home, Analytics, the list and Orla -- they had
+  // shown 0, 6 and 2 for the same hotel (MA-9 / RM-A2). See liveOpenWhere().
+  live: z.enum(['true', 'false']).optional(),
   page: z.coerce.number().int().positive().default(1),
   per_page: z.coerce.number().int().positive().max(100).default(20),
 });

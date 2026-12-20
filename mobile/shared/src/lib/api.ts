@@ -296,6 +296,10 @@ function isFormDataLike(value: unknown): value is FormData {
   );
 }
 
+/** /assignments/calendar-entries caps per_page at 100. */
+export const CALENDAR_PAGE_SIZE = 100;
+const CALENDAR_MAX_PAGES = 50;
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const headers: Record<string, string> = {
     // A FormData body must NOT carry an explicit Content-Type — the runtime
@@ -620,8 +624,16 @@ export const api = {
       per_page?: number;
       is_broadcast?: boolean;
       hotelId?: string;
+      /**
+       * The server's one definition of an open request (D9, 2026-12-20):
+       * OPEN or PARTIALLY_FILLED, shift date today (Berlin) or later, soonest
+       * first. Home, the Requests list's "Open requests" filter, Analytics and
+       * Orla all count exactly these rows.
+       */
+      live?: boolean;
     }) => {
       const qs = new URLSearchParams();
+      if (params?.live) qs.set('live', 'true');
       for (const st of ([] as string[]).concat(params?.status ?? [])) qs.append('status', st);
       // ListWorkRequestsQuerySchema already takes hotel_id; for a manager or
       // RM the service ANDs it with their own scope, so an out-of-group id
@@ -753,10 +765,22 @@ export const api = {
      * FEATURE_JOBDISPATCH_PHASE2 gates this. With the flag off it 404s rather
      * than 403ing, so callers must treat "not found" as "unavailable".
      */
-    calendarEntries: (params: { from: string; to: string; hotelId?: string }) => {
-      const qs = new URLSearchParams({ from: params.from, to: params.to, per_page: '100' });
-      if (params.hotelId) qs.set('hotel_id', params.hotelId);
-      return request<CalendarEntry[]>(`/assignments/calendar-entries?${qs.toString()}`);
+    calendarEntries: async (params: { from: string; to: string; hotelId?: string }) => {
+      // CAL-1 (2026-12-20 audit): this read ONE page of 100, ordered newest
+      // day first, and the calendar showed "Nothing scheduled" for any day not
+      // on it. rm2's six-week grid held 521 placements; page one covered 22-26
+      // Dec, so today was empty. Every page is read now. request() returns only
+      // `data`, so a short page is the end marker; the cap stops a server bug
+      // from looping forever (50 x 100 is far beyond any six-week grid).
+      const all: CalendarEntry[] = [];
+      for (let page = 1; page <= CALENDAR_MAX_PAGES; page++) {
+        const qs = new URLSearchParams({ from: params.from, to: params.to, per_page: String(CALENDAR_PAGE_SIZE), page: String(page) });
+        if (params.hotelId) qs.set('hotel_id', params.hotelId);
+        const rows = await request<CalendarEntry[]>(`/assignments/calendar-entries?${qs.toString()}`);
+        all.push(...(rows ?? []));
+        if (!rows || rows.length < CALENDAR_PAGE_SIZE) break;
+      }
+      return all;
     },
 
     createCalendarEntry: (input: { worker_id: string; hotel_id: string; day: string }) =>

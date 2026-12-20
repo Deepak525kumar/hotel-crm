@@ -96,6 +96,8 @@ export interface CreatePayslipRequestRequest {
 export interface PayslipRequestDto {
   id: string;
   worker_id: string;
+  /** Additive (C4, 2026-12-20). Present on the list; null when no name is set. */
+  worker_name?: string | null;
   period_start: string;
   period_end: string;
   status: PayslipRequestStatusType;

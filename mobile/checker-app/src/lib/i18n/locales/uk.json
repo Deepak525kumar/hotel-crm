@@ -273,7 +273,9 @@
     "draft": "Чернетка",
     "open": "Відкрито",
     "partiallyFilled": "Частково заповнено",
-    "filled": "Заповнено"
+    "filled": "Заповнено",
+    "requested": "Запитано",
+    "fulfilled": "Виконано"
   },
   "assignments": {
     "shiftDetails": "Деталі зміни",

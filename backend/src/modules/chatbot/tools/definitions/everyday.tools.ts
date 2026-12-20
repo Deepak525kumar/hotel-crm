@@ -328,7 +328,6 @@ export const withdrawWorkerAbsence = registerTool<WithdrawWorkerAbsenceArgs>({
  * job_requests.list_for_my_team / job_requests.cancel_request  (manager)
  * ------------------------------------------------------------------ */
 
-const LIVE_REQUEST_STATUSES = ['DRAFT', 'OPEN', 'PARTIALLY_FILLED'];
 
 interface RequestRow {
   id: string;
@@ -358,9 +357,13 @@ async function listLiveRequests(
     if (resolved.status !== 'RESOLVED') return refuseUnresolvedHotel(resolved);
     hotel = { hotelId: resolved.hotelId, name: resolved.name };
   }
+  // live: the one server definition of an open request (D9, 2026-12-20),
+  // the same rows manager Home, Analytics and the Requests list count. This
+  // used to fetch the 50 NEWEST-dated rows and drop past ones afterwards, so
+  // a hotel with many future requests could lose the soonest ones.
   const { data } = await jobRequestService.list(
     {
-      status: LIVE_REQUEST_STATUSES,
+      live: 'true',
       ...(filter.day ? { shift_date: filter.day } : {}),
       ...(hotel ? { hotel_id: hotel.hotelId } : {}),
       page: 1,
@@ -368,10 +371,7 @@ async function listLiveRequests(
     } as never,
     toServiceActor(actor)
   );
-  // Past requests are history, not something to manage.
-  const today = todayIso();
   const rows = ((data ?? []) as RequestRow[])
-    .filter((r) => LIVE_REQUEST_STATUSES.includes(String(r.status)) && String(r.shift_date) >= today)
     // Day, then start time: the data-layer run listed an 18:00 request above a
     // 07:00 one on the same day, which is not how anyone reads a rota.
     .sort(

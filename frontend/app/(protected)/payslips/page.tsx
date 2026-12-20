@@ -35,15 +35,15 @@ const STATUS_TONE: Record<PayslipRequestStatus, "warning" | "success"> = {
   FULFILLED: "success",
 };
 
-const STATUS_LABEL: Record<PayslipRequestStatus, string> = {
-  REQUESTED: "Requested",
-  FULFILLED: "Fulfilled",
+const STATUS_LABEL_KEY: Record<PayslipRequestStatus, string> = {
+  REQUESTED: "status.requested",
+  FULFILLED: "status.fulfilled",
 };
 
 const STATUS_FILTERS = [
-  { value: "", label: "All statuses" },
-  { value: "REQUESTED", label: "Requested" },
-  { value: "FULFILLED", label: "Fulfilled" },
+  { value: "", labelKey: "filters.allStatuses" },
+  { value: "REQUESTED", labelKey: "status.requested" },
+  { value: "FULFILLED", labelKey: "status.fulfilled" },
 ];
 
 function PayslipRequestRow({ request }: { request: PayslipRequest }) {
@@ -64,9 +64,9 @@ function PayslipRequestRow({ request }: { request: PayslipRequest }) {
     <TR>
       <TD className="font-medium">
         <TextLink href={`/users/${request.worker_id}`}>
-          {/* We link to the user, ideally we'd show the name but PayslipRequest doesn't include worker name by default. 
-              The backend returns a raw PayslipRequest object. Linking to the worker profile provides details. */}
-          View Worker
+          {/* The list carries worker_name since C4 (2026-12-20); "View Worker"
+              remains only for a backend older than the field. */}
+          {request.worker_name ?? "View Worker"}
         </TextLink>
       </TD>
       <TD>
@@ -78,7 +78,7 @@ function PayslipRequestRow({ request }: { request: PayslipRequest }) {
         </span>
       </TD>
       <TD>
-        <Badge tone={STATUS_TONE[request.status]}>{STATUS_LABEL[request.status]}</Badge>
+        <Badge tone={STATUS_TONE[request.status]}>{t(STATUS_LABEL_KEY[request.status])}</Badge>
       </TD>
       <TD className="text-right">
         {request.status === "REQUESTED" && (
@@ -123,7 +123,7 @@ export default function PayslipsPage() {
               label={t("fields.status")}
               value={status}
               onChange={(e) => onStatusChange(e.target.value)}
-              options={STATUS_FILTERS}
+              options={STATUS_FILTERS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
             />
           </div>
         </div>

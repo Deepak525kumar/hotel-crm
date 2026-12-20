@@ -273,7 +273,9 @@
     "draft": "Entwurf",
     "open": "Offen",
     "partiallyFilled": "Teilweise besetzt",
-    "filled": "Besetzt"
+    "filled": "Besetzt",
+    "requested": "Angefragt",
+    "fulfilled": "Erledigt"
   },
   "assignments": {
     "shiftDetails": "Schichtdetails",

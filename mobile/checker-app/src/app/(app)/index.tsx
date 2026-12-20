@@ -69,7 +69,7 @@ export default function HomeScreen() {
     isLoading: assignmentsLoading,
     isValidating: assignmentsValidating,
     mutate: mutateAssignments,
-  } = useSWR(user ? `/assignments/list/${user.id}` : null, () => api.assignments.list({ limit: 5 }), { refreshInterval: POLL_INTERVAL_MS });
+  } = useSWR(user ? `/assignments/list/${user.id}` : null, () => api.assignments.list({ upcoming: true, limit: 100 }), { refreshInterval: POLL_INTERVAL_MS });
 
   const {
     data: attendance,

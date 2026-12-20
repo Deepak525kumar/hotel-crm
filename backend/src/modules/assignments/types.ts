@@ -35,6 +35,19 @@ export const ListAssignmentsQuerySchema = z.object({
   // 2026-08-30). Bounded: this becomes several LIKE clauses across joined
   // tables, and an unbounded term is a cheap way to make an expensive query.
   q: z.string().trim().max(120).optional(),
+  // APPLE-W1 (2026-12-20 audit): the worker apps listed shifts newest-BOOKED
+  // first, so anyone with more shifts than one page -- the App Review account
+  // included -- never saw today's. `upcoming=true` asks the server for shifts
+  // from today (Europe/Berlin, computed here so no client has to) plus any
+  // still IN_PROGRESS, soonest first. Opt-in: web, Orla and the manager app
+  // keep the confirmed_at-desc default they already rely on.
+  upcoming: z.enum(['true', 'false']).optional(),
+  // WM-1 (2026-12-20): Orla's "who is working today?" listed cancelled and
+  // reassigned shifts as if those people were coming, newest booked first.
+  // `live_only` drops CANCELLED/REASSIGNED (ignored when `status` is given);
+  // `order=day` sorts by the shift's day, soonest first. Both opt-in.
+  live_only: z.enum(['true', 'false']).optional(),
+  order: z.enum(['day', 'booked']).optional(),
   page: z.coerce.number().int().min(1).default(1),
   per_page: z.coerce.number().int().min(1).max(100).default(20),
 }).refine((v) => (v.from == null) === (v.to == null), {

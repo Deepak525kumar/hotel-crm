@@ -111,6 +111,23 @@ export function useBroadcastEligibility(id: string | null | undefined) {
  * 404 together, so a 404 here is the only signal the client has that the
  * fill-gap actions would fail too.
  */
+/**
+ * Open requests as the server defines them (D9, 2026-12-20): broadcast or
+ * not, OPEN or PARTIALLY_FILLED, from today (Berlin), soonest first. The
+ * "needs me" count reads this, so it equals the manager app's Home, the
+ * Requests list's "Open requests" filter and Analytics -- they had shown 0, 6
+ * and 2 for one hotel (MA-9 / RM-A2).
+ */
+export function useOpenRequests() {
+  const perPage = 100;
+  const { items, hasNext, ...swr } = usePaginatedList(
+    ["work-requests-live", perPage],
+    () => workRequestsApi.list({ live: "true", per_page: perPage }),
+    perPage,
+  );
+  return { ...swr, requests: items, hasNext };
+}
+
 export function useOpenBroadcasts() {
   const result = useBroadcasts({ status: ["OPEN", "PARTIALLY_FILLED"], per_page: 100 });
   const available = !(result.error instanceof ApiError && result.error.status === 404);

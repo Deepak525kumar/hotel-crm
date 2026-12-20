@@ -389,3 +389,29 @@ describe('isFallbackMessage', () => {
     expect(error.isFallbackMessage).toBe(true);
   });
 });
+
+// APPLE-W1 (2026-12-20 audit): Home and Schedule must ask for upcoming shifts,
+// soonest first, and the page size they ask for must actually reach the API.
+// The client sent `?limit=`, which /assignments never read, so every caller got
+// 20 rows ordered by booking date and today's shift fell off the page.
+describe('assignments.list query', () => {
+  beforeEach(() => mockFetch.mockReset());
+
+  it('sends per_page (which the API reads), capped at the API maximum, and upcoming=true when asked', async () => {
+    mockFetch.mockResolvedValueOnce(res(200, { data: [] }));
+    await api.assignments.list({ upcoming: true, limit: 250 });
+    const url = new URL(String(mockFetch.mock.calls[0]![0]), 'https://x.invalid');
+    expect(url.pathname.endsWith('/assignments')).toBe(true);
+    expect(url.searchParams.get('per_page')).toBe('100');
+    expect(url.searchParams.get('upcoming')).toBe('true');
+    expect(url.searchParams.has('limit')).toBe(false);
+  });
+
+  it('leaves upcoming off unless asked, so other screens keep the default order', async () => {
+    mockFetch.mockResolvedValueOnce(res(200, { data: [] }));
+    await api.assignments.list({ limit: 20 });
+    const url = new URL(String(mockFetch.mock.calls[0]![0]), 'https://x.invalid');
+    expect(url.searchParams.has('upcoming')).toBe(false);
+    expect(url.searchParams.get('per_page')).toBe('20');
+  });
+});

@@ -273,7 +273,9 @@
     "draft": "Brouillon",
     "open": "Ouvert",
     "partiallyFilled": "Partiellement pourvu",
-    "filled": "Pourvu"
+    "filled": "Pourvu",
+    "requested": "Demandée",
+    "fulfilled": "Traitée"
   },
   "assignments": {
     "shiftDetails": "Détails du service",

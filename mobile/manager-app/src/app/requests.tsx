@@ -30,6 +30,8 @@ import { hotelFilterFor } from '@/lib/hotel-filter';
 import { workRequestStatusLabel } from '@/lib/assignment-format';
 
 const STATUSES = ['DRAFT', 'OPEN', 'PARTIALLY_FILLED', 'FILLED', 'CANCELLED', 'EXPIRED'] as const;
+/** Filter value for the server's open-request definition (D9). */
+const LIVE = '__live__';
 
 /**
  * Work requests, including broadcasts.
@@ -55,7 +57,9 @@ export default function Requests() {
 
   const { data, error, isLoading, mutate } = useSWR(['work-requests', status, kind, hotel], () =>
     api.workRequests.list({
-      status: status ?? undefined,
+      // "Open requests" is the server's live definition (D9), not a status.
+      live: status === LIVE ? true : undefined,
+      status: status && status !== LIVE ? status : undefined,
       hotelId: hotel,
       is_broadcast: kind === 'all' ? undefined : kind === 'broadcast',
     })
@@ -172,6 +176,7 @@ export default function Requests() {
             value={status}
             options={[
               { value: '__any__', label: t('common.all') },
+              { value: LIVE, label: t('analytics.openRequests') },
               ...STATUSES.map((s) => ({ value: s, label: workRequestStatusLabel(s, t) })),
             ]}
             onChange={(next) => setStatus(next === '__any__' ? null : next)}

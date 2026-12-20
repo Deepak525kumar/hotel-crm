@@ -99,7 +99,7 @@ export default function ScheduleScreen() {
     isValidating: refreshing,
     mutate,
   } = useSWR(user ? `/assignments/list_all/${user.id}` : null, () =>
-    api.assignments.list({ limit: 100 }),
+    api.assignments.list({ upcoming: true, limit: 100 }),
     { refreshInterval: POLL_INTERVAL_MS }
   );
 

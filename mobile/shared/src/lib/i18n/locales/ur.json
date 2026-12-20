@@ -274,7 +274,9 @@
     "draft": "مسودہ",
     "open": "کھلا",
     "partiallyFilled": "جزوی طور پر پُر",
-    "filled": "پُر"
+    "filled": "پُر",
+    "requested": "درخواست کی گئی",
+    "fulfilled": "مکمل"
   },
   "assignments": {
     "shiftDetails": "شفٹ کی تفصیلات",

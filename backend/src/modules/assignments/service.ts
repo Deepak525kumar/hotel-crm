@@ -475,12 +475,28 @@ export class AssignmentService extends BaseService {
       ];
     }
 
+    // See ListAssignmentsQuerySchema.upcoming. A night shift that started
+    // yesterday and is still running belongs at the top, hence IN_PROGRESS
+    // regardless of day. Pushed onto AND so it cannot collide with the scope
+    // or search clauses above.
+    const upcoming = query.upcoming === 'true';
+    if (query.live_only === 'true' && !query.status) {
+      where.status = { notIn: [AssignmentStatus.CANCELLED, AssignmentStatus.REASSIGNED] };
+    }
+    if (upcoming) {
+      const today = new Date(`${todayInCalendarTimezone()}T00:00:00.000Z`);
+      where.AND = [
+        ...(Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : []),
+        { OR: [{ day: { gte: today } }, { status: AssignmentStatus.IN_PROGRESS }] },
+      ];
+    }
+
     const [records, total] = await Promise.all([
       this.prisma.workerAssignment.findMany({
         where,
         skip: (query.page - 1) * query.per_page,
         take: query.per_page,
-        orderBy: { confirmed_at: 'desc' },
+        orderBy: upcoming || query.order === 'day' ? [{ day: 'asc' }, { confirmed_at: 'asc' }] : { confirmed_at: 'desc' },
       }),
       this.prisma.workerAssignment.count({ where }),
     ]);

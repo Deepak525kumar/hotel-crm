@@ -596,10 +596,16 @@ export const api = {
       }),
   },
   assignments: {
-    list: (params?: { page?: number; limit?: number }) => {
+    // `limit` went out as `?limit=`, which /assignments has never read (it
+    // reads `per_page`), so every caller silently got 20 rows whatever it asked
+    // for -- found 2026-12-20 alongside APPLE-W1. `upcoming` asks for today
+    // onward (Berlin, decided by the server) plus anything still running,
+    // soonest first; see ListAssignmentsQuerySchema.upcoming.
+    list: (params?: { page?: number; limit?: number; upcoming?: boolean }) => {
       const qs = new URLSearchParams();
       if (params?.page) qs.set('page', String(params.page));
-      if (params?.limit) qs.set('limit', String(params.limit));
+      if (params?.limit) qs.set('per_page', String(Math.min(params.limit, 100)));
+      if (params?.upcoming) qs.set('upcoming', 'true');
       const q = qs.toString();
       return request<WorkerAssignment[]>(`/assignments${q ? `?${q}` : ''}`);
     },

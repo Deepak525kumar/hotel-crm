@@ -1109,6 +1109,11 @@ export class HrService extends BaseService {
         orderBy: { created_at: 'desc' },
         skip: (page - 1) * limit,
         take: limit,
+        // The worker's name (C4, 2026-12-20 audit): the manager app listed
+        // each request under a raw user id, and the web under a link whose
+        // comment admitted it wanted the name. Scope was already applied to
+        // `where`, so this names only people the caller may see.
+        include: { worker: { select: { first_name: true, last_name: true } } },
       }),
       this.prisma.payslipRequest.count({ where }),
     ]);
@@ -1334,10 +1339,15 @@ export class HrService extends BaseService {
     escalated_at: Date | null;
     created_at: Date;
     updated_at: Date;
+    worker?: { first_name: string | null; last_name: string | null } | null;
   }): PayslipRequestDto {
+    const workerName = request.worker
+      ? [request.worker.first_name, request.worker.last_name].filter(Boolean).join(' ') || null
+      : undefined;
     return {
       id: request.id,
       worker_id: request.worker_id,
+      ...(workerName !== undefined ? { worker_name: workerName } : {}),
       period_start: request.period_start.toISOString().slice(0, 10),
       period_end: request.period_end.toISOString().slice(0, 10),
       status: request.status as PayslipRequestStatusType,

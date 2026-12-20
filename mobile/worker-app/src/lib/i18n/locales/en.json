@@ -273,7 +273,9 @@
     "draft": "Draft",
     "open": "Open",
     "partiallyFilled": "Partially filled",
-    "filled": "Filled"
+    "filled": "Filled",
+    "requested": "Requested",
+    "fulfilled": "Fulfilled"
   },
   "assignments": {
     "shiftDetails": "Shift details",

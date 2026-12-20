@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { useAllPayslipRequests } from "@/hooks/usePayslipRequests";
 import { useAsyncAction } from "@/hooks/useAsyncAction";
 import { useUserDirectory } from "@/hooks/useUsers";
-import { useOpenBroadcasts } from "@/hooks/useWorkRequests";
+import { useOpenRequests } from "@/hooks/useWorkRequests";
 import { useAuthStore } from "@/stores/auth";
 import { ApiError, employeesApi, hrApi } from "@/lib/api";
 import { todayKeyInCalendarTimezone } from "@/lib/calendar";
@@ -85,7 +85,7 @@ export function ManagerActionRequired({ today }: { today?: string }) {
 
   const payslips = useAllPayslipRequests({ status: "REQUESTED", limit: PAGE });
   const queue = useSWR("/employees/review-queue", () => employeesApi.getReviewQueue());
-  const jobs = useOpenBroadcasts();
+  const jobs = useOpenRequests();
   const directory = useUserDirectory(canAct(user, "users:read"));
 
   const sources = [payslips, queue, jobs];
@@ -93,7 +93,7 @@ export function ManagerActionRequired({ today }: { today?: string }) {
     return <Skeleton className="h-24 w-full dark:bg-gray-800" data-testid="needs-me-skeleton" />;
   }
 
-  const openJobs = upcomingOpenJobRequests(jobs.broadcasts, day).length;
+  const openJobs = upcomingOpenJobRequests(jobs.requests, day).length;
   // A page-sized result means "at least this many"; say so rather than
   // presenting a truncated count as exact.
   const shown = (n: number, full: boolean) => (full ? `${n}+` : String(n));

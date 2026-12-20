@@ -49,6 +49,12 @@ function shiftWhen(shift: WorkerAssignment): string {
     .join('  ·  ');
 }
 
+// APPLE-W1 (2026-12-20): Home asks for every upcoming shift, soonest first,
+// so the "Upcoming" tile counts all of them; the list shows only the next few.
+// Before, it showed whichever 20 were booked most recently, and today's shift
+// (booked weeks earlier) was not among them.
+const HOME_SHIFT_COUNT = 5;
+
 export default function HomeScreen() {
   const { t } = useTranslation();
   const { user } = useAuthStore();
@@ -62,7 +68,7 @@ export default function HomeScreen() {
     isLoading: assignmentsLoading,
     isValidating: assignmentsValidating,
     mutate: mutateAssignments,
-  } = useSWR(user ? `/assignments/list/${user.id}` : null, () => api.assignments.list({ limit: 5 }), { refreshInterval: POLL_INTERVAL_MS });
+  } = useSWR(user ? `/assignments/list/${user.id}` : null, () => api.assignments.list({ upcoming: true, limit: 100 }), { refreshInterval: POLL_INTERVAL_MS });
 
   // Open jobs are listed here, not just linked to: the dashboard is where a
   // worker without shifts actually looks for work, and this section previously
@@ -159,7 +165,7 @@ export default function HomeScreen() {
                    twice within one screen. */
                 <EmptyState title={t('home.noUpcomingShifts')} body={t('home.noUpcomingShiftsBody')} />
               ) : (
-                upcoming.map((shift, index) => (
+                upcoming.slice(0, HOME_SHIFT_COUNT).map((shift, index) => (
                   <Animated.View entering={FadeInUp.delay(index * 80)} key={shift.id}>
                     <Pressable
                       onPress={() => router.push(`/shift/${shift.id}`)}

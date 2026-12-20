@@ -25,10 +25,17 @@ export default function Login() {
 
   const submit = async () => {
     if (busy) return;
-    setBusy(true);
     setError(null);
+    // MA-LOGIN (2026-12-20 audit): empty fields went to the server and came
+    // back as a generic failure, and the hard-coded English labels ignored
+    // the manager's language. Same guard and keys as the worker app.
+    if (!email.trim() || !password.trim()) {
+      setError(t('auth.credentialsRequired'));
+      return;
+    }
+    setBusy(true);
     try {
-      await login(email, password);
+      await login(email.trim(), password);
       // No navigation here on purpose: index.tsx owns the redirect, and it is
       // the only place that runs role admission. Pushing a route from here
       // would let a worker past the wrong-app screen.
@@ -54,14 +61,19 @@ export default function Login() {
             <View style={styles.header}>
               <ThemedText type="h1">{APP_NAME}</ThemedText>
               <ThemedText themeColor="textSecondary">
-                Sign in with your work email.
+                {t('auth.signInTo', { app: APP_NAME })}
               </ThemedText>
             </View>
 
             <Input
-              label="Email"
+              label={t('auth.email')}
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(v) => {
+                setEmail(v);
+                // A stale error under a field being corrected reads as if the
+                // new input were wrong too.
+                if (error) setError(null);
+              }}
               keyboardType="email-address"
               textContentType="username"
               autoComplete="email"
@@ -72,9 +84,12 @@ export default function Login() {
                 credentials" for a correctly typed password with nothing on
                 screen to explain it. */}
             <Input
-              label="Password"
+              label={t('auth.password')}
               value={password}
-              onChangeText={setPassword}
+              onChangeText={(v) => {
+                setPassword(v);
+                if (error) setError(null);
+              }}
               secureTextEntry
               textContentType="password"
               onSubmitEditing={() => void submit()}
@@ -83,7 +98,7 @@ export default function Login() {
 
             {error ? <ThemedText themeColor="danger">{error}</ThemedText> : null}
 
-            <Button label="Sign in" onPress={() => void submit()} loading={busy} />
+            <Button label={t('auth.signIn')} onPress={() => void submit()} loading={busy} />
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>

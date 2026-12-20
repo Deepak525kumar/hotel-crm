@@ -38,7 +38,6 @@ import { addDays } from '@/lib/agenda';
 import {
   ACTION_TOKENS,
   CALENDAR_ROUTE,
-  OPEN_JOB_STATUSES,
   RAISE_JOB_ROUTE,
   WEEK_DAYS,
   absenceNames,
@@ -166,9 +165,12 @@ export default function Home() {
     api.hr.listPayroll({ status: 'REQUESTED', limit: PAGE })
   );
   const jobs = useSWR(['work-requests', 'open-broadcasts', hotel], () =>
+    // live (D9): every open request, broadcast or not, from today, soonest
+    // first -- the server's definition, so this count equals the Requests
+    // list's "Open requests" and Analytics. It read is_broadcast=true and
+    // showed 0 while Analytics showed 6 for the same hotel (MA-9 / RM-A2).
     api.workRequests.list({
-      status: OPEN_JOB_STATUSES,
-      is_broadcast: true,
+      live: true,
       per_page: PAGE,
       hotelId: hotel,
     })
