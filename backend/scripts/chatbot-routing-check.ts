@@ -471,6 +471,11 @@ const CASES: Array<[role: string, phrase: string, label: string, check: Check]> 
   ['manager', 'how much work has Ben got today?', 'board_summary load', picks('housekeeping.board_summary')],
   ['manager', 'which rooms are unassigned?', 'board_summary unassigned', picks('housekeeping.board_summary')],
   ['manager', 'wer hat heute Zimmer 214?', 'board_summary assignee (de)', (t, a) => t === 'housekeeping.board_summary' && a?.room === '214'],
+  // D15 (2026-12-20): a manager's "waiting for inspection" is the board's
+  // inspection column (focus), not the checker's rooms_to_check.
+  // Not the chip's own phrases (those match L0 and never reach the model).
+  ['manager', 'which rooms still need checking today?', 'board_summary focus inspection', (t, a) => t === 'housekeeping.board_summary' && a?.focus === 'inspection'],
+  ['manager', 'welche Zimmer müssen noch kontrolliert werden?', 'board_summary focus inspection (de)', (t, a) => t === 'housekeeping.board_summary' && a?.focus === 'inspection'],
   ['worker', 'which rooms are mine today?', 'my_rooms_today assigned', picks('housekeeping.my_rooms_today')],
   ['worker', 'welche Zimmer habe ich heute?', 'my_rooms_today (de)', picks('housekeeping.my_rooms_today')],
   ['worker', 'how long should room 214 take?', 'my_rooms_today minutes', picks('housekeeping.my_rooms_today')],
@@ -501,7 +506,12 @@ async function main() {
   let pass = 0;
   const failures: string[] = [];
 
-  for (const [role, phrase, label, check] of CASES) {
+  // ROUTING_ONLY=<text>: run only the cases whose label contains it -- for
+  // checking a newly added case without paying for all 170+ again. The full
+  // run, twice, is still what a description change needs.
+  const only = process.env.ROUTING_ONLY;
+  const cases = only ? CASES.filter(([, , label]) => label.includes(only)) : CASES;
+  for (const [role, phrase, label, check] of cases) {
     const a = actor(role);
     const tools = visibleTools(a);
 
@@ -539,7 +549,7 @@ async function main() {
     }
   }
 
-  console.log(`\n=== ${pass}/${CASES.length} routed correctly ===`);
+  console.log(`\n=== ${pass}/${cases.length} routed correctly ===`);
   if (failures.length > 0) {
     console.log(`\n${failures.join('\n')}`);
     process.exitCode = 1;

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ReplyLanguage } from '../i18n/reply-language.js';
 import type { ActorContext } from './actor.js';
 import { isRoomBoardEnabled } from '../../../config/feature-flags.js';
 
@@ -59,6 +60,11 @@ export type ForbiddenArgKey = (typeof FORBIDDEN_ARG_KEYS)[number];
 export type SafeArgs = Record<string, unknown> & {
   [K in ForbiddenArgKey]?: never;
 };
+
+/** What compress() is told about the turn. */
+export interface CompressContext {
+  lang: ReplyLanguage;
+}
 
 export interface CompactResult {
   /** Rendered deterministically by the caller — never by a model. */
@@ -265,8 +271,12 @@ export interface ToolRegistration<A extends SafeArgs = SafeArgs> {
    */
   finalAnswer?: boolean;
 
-  /** Mandatory: bounds tokens and strips fields the model has no need for. */
-  compress: (raw: unknown) => CompactResult;
+  /**
+   * Mandatory: bounds tokens and strips fields the model has no need for.
+   * `ctx.lang` is the language Orla is answering in (D24, 2026-12-20): build
+   * every sentence with reply() from i18n/replies.ts, never an English literal.
+   */
+  compress: (raw: unknown, ctx?: CompressContext) => CompactResult;
   maxResultTokens: number;
 }
 

@@ -26,7 +26,8 @@ import {
 import { notificationService } from '../../../notifications/service.js';
 import type { AssignmentDto } from '../../../assignments/types.js';
 import { toServiceActor, type ActorContext } from '../actor.js';
-import { registerTool, type CompactResult, SHIFT_STAFF } from '../registry.js';
+import { registerTool, type CompactResult, type CompressContext, SHIFT_STAFF } from '../registry.js';
+import { reply } from '../../i18n/replies.js';
 import { asRefusal, refuse } from '../tool-errors.js';
 import { APPROVED_2026_12_09_ORLA_TOOL_FIXES, APPROVED_2026_12_11_VERBATIM_FIXES } from '../approvals.js';
 
@@ -1079,7 +1080,8 @@ interface TeamAssignmentRow {
   hotel_name?: string | null;
 }
 
-function compressTeamAssignments(raw: unknown): CompactResult {
+function compressTeamAssignments(raw: unknown, ctx?: CompressContext): CompactResult {
+  const lang = ctx?.lang ?? 'en';
   const rows = ((raw as { data?: TeamAssignmentRow[] } | null)?.data ?? []) as TeamAssignmentRow[];
   const data = rows.map((row) => ({
     // Names, not ids. A manager asking who is working wants people, and an
@@ -1096,17 +1098,21 @@ function compressTeamAssignments(raw: unknown): CompactResult {
     status: row.status ?? null,
   }));
 
+  // In the person's language (D24); English literals here were MA-ORLA-1.
   return {
     summary:
       data.length === 0
-        ? 'No shifts found for your team.'
+        ? reply(lang, 'team.none')
         : data
             .slice(0, 12)
-            .map((d) => {
-              const when = d.from && d.to ? ` ${d.from}-${d.to}` : '';
-              return `${d.worker ?? 'unnamed'} on ${d.day ?? 'day unknown'}${when}`;
-            })
-            .join('; ') + (data.length > 12 ? ` (+${data.length - 12} more)` : ''),
+            .map((d) =>
+              reply(lang, 'team.row', {
+                worker: d.worker ?? reply(lang, 'team.unnamed'),
+                day: d.day ?? reply(lang, 'team.dayUnknown'),
+                time: d.from && d.to ? ` ${d.from}-${d.to}` : '',
+              })
+            )
+            .join('; ') + (data.length > 12 ? ` ${reply(lang, 'list.more', { count: data.length - 12 })}` : ''),
     data,
   };
 }
@@ -1149,6 +1155,11 @@ export const listTeamAssignments = registerTool<TeamAssignmentsArgs>({
         ...(args.from && args.to ? { from: args.from, to: args.to } : {}),
         ...(args.q ? { q: args.q } : {}),
         ...(args.status ? { status: args.status as never } : {}),
+        // WM-1 (2026-12-20): a manager asking who is working means people who
+        // are coming, in the order they come. Without these, cancelled and
+        // reassigned shifts were listed, newest BOOKED first.
+        live_only: 'true',
+        order: 'day',
         page: 1,
         // `per_page`, NOT `limit`. ListAssignmentsQuerySchema has no `limit`
         // key, so the cap this tool declared was silently dropped and every

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { resolveReplyLanguage, type ReplyLanguage } from '../i18n/reply-language.js';
 import { ForbiddenError, ValidationError } from '../../../lib/errors.js';
 import { classifyToolError, type ToolError } from './tool-errors.js';
 import { logger } from '../../../lib/logger.js';
@@ -64,6 +65,12 @@ export interface ExecuteRequest {
   /** Set once a confirmation token has been verified (§6). */
   confirmed?: boolean;
   requestId?: string;
+  /**
+   * The language to answer in, when the caller already knows it (the
+   * orchestrator does, from what was typed). Otherwise the person's saved
+   * language, else English. See i18n/reply-language.ts.
+   */
+  language?: ReplyLanguage;
 }
 
 /**
@@ -235,7 +242,7 @@ export async function executeTool(req: ExecuteRequest): Promise<ExecutionOutcome
     return { status: 'FAILED', error: classified, durationMs: Date.now() - started };
   }
 
-  const result = tool.compress(raw);
+  const result = tool.compress(raw, { lang: req.language ?? (await resolveReplyLanguage(req.actor)) });
 
   logger.info('Chatbot tool executed', {
     tool: tool.name,

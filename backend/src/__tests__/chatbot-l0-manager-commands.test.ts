@@ -28,6 +28,7 @@ jest.mock('../config/feature-flags.js', () => ({
 import {
   L0_COMMANDS,
   commandManifest,
+  l0Args,
   matchL0,
 } from '../modules/chatbot/orchestrator/router-l0.js';
 import { resolveTool, FORBIDDEN_ARG_KEYS } from '../modules/chatbot/tools/registry.js';
@@ -60,7 +61,9 @@ describe('every command points at a tool that exists', () => {
    */
   it('never carries an argument that names a person, hotel or role', () => {
     for (const command of L0_COMMANDS) {
-      for (const key of Object.keys(command.args)) {
+      // l0Args, not command.args: team_today's are a function of the day, and
+      // Object.keys on a function is [] -- the check would pass vacuously.
+      for (const key of Object.keys(l0Args(command))) {
         expect({ command: command.id, forbidden: (FORBIDDEN_ARG_KEYS as readonly string[]).includes(key) }).toEqual({
           command: command.id,
           forbidden: false,
@@ -74,7 +77,7 @@ describe('every command points at a tool that exists', () => {
     // tap -- and nothing else would catch it, since no user text is involved.
     for (const command of L0_COMMANDS) {
       const tool = resolveTool(command.tool)!;
-      expect({ command: command.id, ok: tool.args.safeParse(command.args).success }).toEqual({
+      expect({ command: command.id, ok: tool.args.safeParse(l0Args(command)).success }).toEqual({
         command: command.id,
         ok: true,
       });
@@ -83,9 +86,37 @@ describe('every command points at a tool that exists', () => {
 });
 
 describe('the manifest offers only what the caller can use', () => {
-  it('shows a manager the team chips', () => {
-    const ids = commandManifest(as('MANAGER')).map((c) => c.id);
-    expect(ids).toEqual(expect.arrayContaining(['team_today', 'team_clocked_in', 'team_off']));
+  /**
+   * D15 (owner, 2026-12-20), MA-23 / RM-A11: a manager and an RM were shown
+   * My payslips, My contract, My documents, My hours and My messages --
+   * permitted, because self-service tools are offered to every role, and
+   * useless at a front desk. Their chips are exactly these four, in order.
+   */
+  it.each(['MANAGER', 'REGIONAL_MANAGER', 'ADMIN'] as const)('shows a %s exactly the four D15 chips', (role) => {
+    const ids = commandManifest(as(role)).map((c) => c.id);
+    expect(ids).toEqual(['team_today', 'rooms_to_inspect', 'open_requests', 'today_board']);
+  });
+
+  it('labels the chips in the language it is given', () => {
+    const de = commandManifest(as('MANAGER'), 'de').map((c) => c.label);
+    expect(de).toEqual(['Wer arbeitet heute?', 'Zimmer zur Kontrolle', 'Offene Anfragen', 'Zimmerübersicht heute']);
+    const en = commandManifest(as('MANAGER')).map((c) => c.label);
+    expect(en[0]).toBe('Who is working today?');
+  });
+
+  it('has a chip label in every language for every command', () => {
+    for (const lang of ['en', 'de', 'fr', 'uk', 'ar', 'ur'] as const) {
+      for (const entry of commandManifest(as('ADMIN'), lang).concat(commandManifest(as('WORKER'), lang), commandManifest(as('CHECKER'), lang))) {
+        // reply() leaves an unknown key visible as itself.
+        expect({ lang, id: entry.id, raw: entry.label.startsWith('chip.') }).toEqual({ lang, id: entry.id, raw: false });
+      }
+    }
+  });
+
+  it('still answers a manager who TYPES a worker phrase', () => {
+    // chipFor decides buttons only, never what is understood.
+    expect(matchL0('my payslips')?.id).toBe('my_payslips');
+    expect(matchL0('who is off today')?.id).toBe('team_off');
   });
 
   /**
@@ -102,6 +133,9 @@ describe('the manifest offers only what the caller can use', () => {
   it('still gives a worker their own chips, including hours', () => {
     const ids = commandManifest(as('WORKER')).map((c) => c.id);
     expect(ids).toEqual(expect.arrayContaining(['my_shifts', 'my_hours', 'my_payslips']));
+    expect(ids).not.toContain('rooms_to_inspect');
+    expect(ids).not.toContain('open_requests');
+    expect(ids).not.toContain('today_board');
   });
 
   /**
@@ -135,6 +169,12 @@ describe('the manager phrases resolve without a model', () => {
     ['wer ist heute da', 'team_clocked_in'],
     ['who called in sick', 'team_off'],
     ['wer ist heute krank', 'team_off'],
+    ['rooms waiting for inspection', 'rooms_to_inspect'],
+    ['Welche Zimmer warten auf die Kontrolle?', 'rooms_to_inspect'],
+    ['open requests', 'open_requests'],
+    ['Welche Anfragen sind noch offen?', 'open_requests'],
+    ["Today's board", 'today_board'],
+    ['Zimmerübersicht heute', 'today_board'],
     ['my hours', 'my_hours'],
     ['wie viele stunden habe ich gearbeitet', 'my_hours'],
   ])('"%s" resolves to %s', (phrase, id) => {

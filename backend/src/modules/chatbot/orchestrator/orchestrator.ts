@@ -18,6 +18,7 @@ import {
   precheckReferences,
 } from './reference-precheck.js';
 import { classifyConfirmationReply } from './confirmation-language.js';
+import { resolveReplyLanguage } from '../i18n/reply-language.js';
 import { withPlainDates } from './plain-dates.js';
 import { renderUnsupportedDates, unsupportedDates } from './date-provenance.js';
 import { buildObservation } from './observation.js';
@@ -31,7 +32,7 @@ import { recordInjectionAttempt } from '../guardrails/injection-tripwire.js';
 import { recordTurn, replayableHistory } from '../memory/transcript.js';
 import { redact } from '../guardrails/redaction.js';
 import { getProvider, ProviderUnavailableError } from '../provider/llm-provider.js';
-import { matchL0, resolveCommandId } from './router-l0.js';
+import { l0Args, matchL0, resolveCommandId } from './router-l0.js';
 import { buildMessages, buildSystemPrompt, toolSpec, visibleTools } from './router-l1.js';
 import {
   renderBudgetFallback,
@@ -264,6 +265,8 @@ async function executeTurn(params: {
 }): Promise<TurnResult> {
   const prisma = getPrisma();
   const env = getEnv();
+  // Decided once per turn and handed to every tool's compress() (D24).
+  const replyLanguage = await resolveReplyLanguage(params.actor, params.text ? [params.text] : []);
 
   // OBSERVE ONLY. Records that an injection attempt was made; changes nothing
   // about what happens next, by design (ADR-074, ratified 2026-09-08). The
@@ -470,6 +473,7 @@ async function executeTurn(params: {
         rawArgs: pending.args,
         actor: params.actor,
         requestId: params.requestId,
+        language: replyLanguage,
         confirmed: true,
       });
     } catch (error) {
@@ -582,6 +586,9 @@ async function executeTurn(params: {
       : undefined;
 
   if (command) {
+    // Resolved once, so the call, its duplicate check and its audit row all
+    // carry the same day even across midnight.
+    const commandArgs = l0Args(command);
     const registered = resolveTool(command.tool);
     const tier = registered?.tier ?? 'READ_ONLY';
     const turnIndex = conversation.turn_count;
@@ -594,7 +601,7 @@ async function executeTurn(params: {
         conversationId: params.conversationId,
         turnIndex,
         toolName: command.tool,
-        args: command.args,
+        args: commandArgs,
       });
       if (prior) {
         logger.info('Chatbot tool call skipped as duplicate', {
@@ -615,9 +622,10 @@ async function executeTurn(params: {
     // cheapest route artificially scarce.
     const outcome = await executeTool({
       toolName: command.tool,
-      rawArgs: command.args,
+      rawArgs: commandArgs,
       actor: params.actor,
       requestId: params.requestId,
+      language: replyLanguage,
     });
 
     // Recorded for every tier and both outcomes — the audit value of "this
@@ -627,7 +635,7 @@ async function executeTurn(params: {
       turnIndex,
       toolName: command.tool,
       tier,
-      args: command.args,
+      args: commandArgs,
       confirmed: false,
       outcome,
     });
@@ -1191,6 +1199,7 @@ async function executeTurn(params: {
     rawArgs: completion.toolUse.input,
     actor: params.actor,
     requestId: params.requestId,
+    language: replyLanguage,
   });
 
   const registered = l1Tool;

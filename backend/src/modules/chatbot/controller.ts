@@ -6,6 +6,7 @@ import { actorFromRequest } from './tools/actor.js';
 import { chatbotService } from './service.js';
 import { ExchangeMessageSchema, InvokeToolSchema, StartConversationSchema } from './types.js';
 import { commandManifest } from './orchestrator/router-l0.js';
+import { preferredReplyLanguage } from './i18n/reply-language.js';
 
 function zodDetails(error: import('zod').ZodError) {
   return error.errors.map((e) => ({ field: e.path.join('.'), message: e.message }));
@@ -218,8 +219,10 @@ export async function listCommands(
   try {
     // The actor decides WHICH chips: a chip whose tool this person cannot
     // call is a button that can only answer "You do not have access to that".
+    // Labels in the person's own language (D24); English when none is set.
     const actor = actorFromRequest(req);
-    sendSuccess(res, commandManifest(actor), { requestId: req.requestId });
+    const lang = (await preferredReplyLanguage(actor)) ?? 'en';
+    sendSuccess(res, commandManifest(actor, lang), { requestId: req.requestId });
   } catch (error) {
     next(error);
   }

@@ -18,9 +18,17 @@
  * worse than spending a token on getting it right.
  */
 
-import { resolveTool, offeredTo } from '../tools/registry.js';
+import { resolveTool, offeredTo, SHIFT_STAFF, type ChatRole } from '../tools/registry.js';
 import { actorHasPermission } from '../tools/executor.js';
 import type { ActorContext } from '../tools/actor.js';
+import { todayInCalendarTimezone } from '../../../lib/utils.js';
+import { reply, type ReplyKey } from '../i18n/replies.js';
+import type { ReplyLanguage } from '../i18n/reply-language.js';
+
+/** A command's arguments for THIS request. */
+export function l0Args(command: Pick<L0Command, 'args'>): Record<string, unknown> {
+  return typeof command.args === 'function' ? command.args() : command.args;
+}
 
 export interface L0Command {
   /** Stable id the client sends when a chip is tapped. */
@@ -29,14 +37,37 @@ export interface L0Command {
   label: string;
   /** The tool this resolves to. */
   tool: string;
-  /** Fixed arguments — never taken from user text (nothing to parse, nothing to inject). */
-  args: Record<string, unknown>;
+  /**
+   * Arguments — never taken from user text (nothing to parse, nothing to
+   * inject). A function when they depend on WHEN the question is asked:
+   * "today" cannot be a constant (WM-1, 2026-12-20: `team_today` had `{}`, so
+   * the tool got no day at all and listed every shift, newest booked first).
+   * Read through l0Args(), never directly.
+   */
+  args: Record<string, unknown> | (() => Record<string, unknown>);
   /**
    * Exact phrases that resolve here. Compared after normalization
    * (lowercased, punctuation stripped, whitespace collapsed).
    */
   phrases: string[];
+  /**
+   * Who is shown this command as a CHIP. Absent: everyone the tool is offered
+   * to. Matching by phrase or id is unaffected, so a manager who types "my
+   * payslips" is still answered -- this only decides which buttons appear.
+   *
+   * Why it exists (MA-23 / RM-A11, 2026-12-20 audit): a manager's chips were
+   * My payslips, My contract, My documents, My hours, My messages, because
+   * every self-service tool is offered to every role and the manifest
+   * filtered only by permission. A manager opening Orla at the front desk
+   * was offered their own payslip and nothing for running the shift. Owner
+   * decision D15 fixed their chips at four; the rest are worker/checker
+   * chips, or phrase-only.
+   */
+  chipFor?: ReadonlyArray<ChatRole>;
 }
+
+/** The manager/RM/admin chips of owner decision D15, in this order. */
+const MANAGEMENT: ReadonlyArray<ChatRole> = ['admin', 'manager', 'regional_manager'];
 
 export const L0_COMMANDS: readonly L0Command[] = [
   // ---- MANAGERS ---------------------------------------------------------
@@ -55,7 +86,12 @@ export const L0_COMMANDS: readonly L0Command[] = [
     id: 'team_today',
     label: "Who's on today",
     tool: 'assignments.list_for_my_team',
-    args: {},
+    // Today in Europe/Berlin, resolved per request (CALENDAR_TIMEZONE): a UTC
+    // "today" hands a night-shift manager yesterday's list after 23:00.
+    args: () => {
+      const today = todayInCalendarTimezone();
+      return { from: today, to: today };
+    },
     phrases: [
       'who is on today',
       'whos on today',
@@ -66,6 +102,59 @@ export const L0_COMMANDS: readonly L0Command[] = [
       'wer arbeitet heute',
       'wer ist heute eingeteilt',
     ],
+    chipFor: MANAGEMENT,
+  },
+  {
+    // D15. The board's inspection column, today, one hotel. A manager over
+    // several hotels is asked which one, with the options listed.
+    id: 'rooms_to_inspect',
+    label: 'Rooms waiting for inspection',
+    tool: 'housekeeping.board_summary',
+    args: { focus: 'inspection' },
+    phrases: [
+      'rooms waiting for inspection',
+      'which rooms are waiting for inspection',
+      'rooms to inspect',
+      'rooms waiting for a check',
+      'zimmer zur kontrolle',
+      'welche zimmer warten auf die kontrolle',
+    ],
+    chipFor: MANAGEMENT,
+  },
+  {
+    // D15. Live requests: today onwards, open, within the caller's hotels.
+    id: 'open_requests',
+    label: 'Open requests',
+    tool: 'job_requests.list_for_my_team',
+    args: {},
+    phrases: [
+      'open requests',
+      'open job requests',
+      'what requests are open',
+      'which requests are open',
+      'offene anfragen',
+      'welche anfragen sind offen',
+      'welche anfragen sind noch offen',
+    ],
+    chipFor: MANAGEMENT,
+  },
+  {
+    id: 'today_board',
+    label: "Today's board",
+    tool: 'housekeeping.board_summary',
+    args: {},
+    phrases: [
+      // normalize() turns the apostrophe into a space: "Today's board", the
+      // chip's own label typed back, arrives as "today s board".
+      'today s board',
+      'todays board',
+      'today board',
+      'room board',
+      'show the room board',
+      'zimmeruebersicht',
+      'zimmeruebersicht heute',
+    ],
+    chipFor: MANAGEMENT,
   },
   {
     id: 'team_clocked_in',
@@ -83,6 +172,8 @@ export const L0_COMMANDS: readonly L0Command[] = [
       'wer hat eingestempelt',
       'hat jemand nicht eingestempelt',
     ],
+    // Phrase-only since D15 (four management chips); still answered when typed.
+    chipFor: [],
   },
   {
     id: 'team_off',
@@ -100,6 +191,8 @@ export const L0_COMMANDS: readonly L0Command[] = [
       'wer hat urlaub',
       'wer fehlt heute',
     ],
+    // Phrase-only since D15 (four management chips); still answered when typed.
+    chipFor: [],
   },
 
   {
@@ -117,6 +210,7 @@ export const L0_COMMANDS: readonly L0Command[] = [
       'meine gehaltsabrechnung',
       'habe ich meine lohnabrechnung',
     ],
+    chipFor: SHIFT_STAFF,
   },
   {
     id: 'my_inspections',
@@ -131,6 +225,7 @@ export const L0_COMMANDS: readonly L0Command[] = [
       'meine kontrollen',
       'meine pruefungen',
     ],
+    chipFor: SHIFT_STAFF,
   },
   {
     id: 'my_contract',
@@ -149,6 +244,7 @@ export const L0_COMMANDS: readonly L0Command[] = [
       'wann endet mein vertrag',
       'wann laeuft mein vertrag aus',
     ],
+    chipFor: SHIFT_STAFF,
   },
   {
     id: 'my_documents',
@@ -177,6 +273,7 @@ export const L0_COMMANDS: readonly L0Command[] = [
       'fehlen noch unterlagen',
       'sind meine unterlagen vollstaendig',
     ],
+    chipFor: SHIFT_STAFF,
   },
   {
     // Added with `attendance.my_hours` (2026-09-10). Hours are what people
@@ -194,6 +291,7 @@ export const L0_COMMANDS: readonly L0Command[] = [
       'meine stunden',
       'wie viele stunden habe ich gearbeitet',
     ],
+    chipFor: SHIFT_STAFF,
   },
   {
     id: 'my_rooms',
@@ -212,6 +310,7 @@ export const L0_COMMANDS: readonly L0Command[] = [
       'wie viele zimmer habe ich geschafft',
       'wie viele zimmer habe ich gemacht',
     ],
+    chipFor: SHIFT_STAFF,
   },
   {
     id: 'my_notifications',
@@ -235,6 +334,7 @@ export const L0_COMMANDS: readonly L0Command[] = [
       'gibt es neuigkeiten',
       'zeig meine nachrichten',
     ],
+    chipFor: SHIFT_STAFF,
   },
   {
     id: 'my_shifts',
@@ -271,6 +371,7 @@ export const L0_COMMANDS: readonly L0Command[] = [
       'arbeitsplan',
       'wann arbeite ich',
     ],
+    chipFor: SHIFT_STAFF,
   },
   {
     id: 'my_upcoming_shifts',
@@ -295,6 +396,7 @@ export const L0_COMMANDS: readonly L0Command[] = [
       'kommende schichten',
       'bestaetigte schichten',
     ],
+    chipFor: SHIFT_STAFF,
   },
 ];
 
@@ -464,7 +566,8 @@ export function resolveCommandId(id: string): L0Command | undefined {
 
 /** The manifest the client renders as quick-reply chips. */
 export function commandManifest(
-  actor?: ActorContext
+  actor?: ActorContext,
+  lang: ReplyLanguage = 'en'
 ): Array<{ id: string; label: string; tool: string }> {
   // FILTERED BY WHAT THIS PERSON CAN ACTUALLY USE.
   //
@@ -477,15 +580,21 @@ export function commandManifest(
   //
   // Checked against the SAME permission the executor enforces, so the chips a
   // person sees and the calls that will actually succeed cannot drift apart.
-  // Called without an actor it returns everything, as before.
-  const visible = actor
-    ? L0_COMMANDS.filter((c) => {
-        const tool = resolveTool(c.tool);
-        if (!tool) return false;
-        if (!offeredTo(tool, actor.role)) return false;
-        return tool.permission === null || actorHasPermission(actor, tool.permission);
-      })
-    : L0_COMMANDS;
+  // Then by chipFor: permitted is not the same as useful (D15). Called
+  // without an actor it returns everything, in English, as before.
+  if (!actor) return L0_COMMANDS.map((c) => ({ id: c.id, label: c.label, tool: c.tool }));
 
-  return visible.map((c) => ({ id: c.id, label: c.label, tool: c.tool }));
+  const visible = L0_COMMANDS.filter((c) => {
+    if (c.chipFor && !c.chipFor.includes(actor.role as ChatRole)) return false;
+    const tool = resolveTool(c.tool);
+    if (!tool) return false;
+    if (!offeredTo(tool, actor.role)) return false;
+    return tool.permission === null || actorHasPermission(actor, tool.permission);
+  });
+
+  // Labels in the person's language (D24): the apps render the label as-is,
+  // so an English label put "Who is working today?" in front of a German
+  // manager whose answer then came back in German. The caller resolves the
+  // language (preferredReplyLanguage), keeping this function synchronous.
+  return visible.map((c) => ({ id: c.id, label: reply(lang, `chip.${c.id}` as ReplyKey), tool: c.tool }));
 }

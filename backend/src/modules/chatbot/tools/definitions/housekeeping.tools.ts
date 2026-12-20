@@ -6,7 +6,8 @@ import { housekeepingService } from '../../../housekeeping/service.js';
 import { describeUnresolvedHotel, resolveHotelReference } from '../worker-reference.js';
 import { unresolvedOptions } from '../name-match.js';
 import { toServiceActor, type ActorContext } from '../actor.js';
-import { registerTool, type ChatRole, type CompactResult } from '../registry.js';
+import { registerTool, type ChatRole, type CompactResult, type CompressContext } from '../registry.js';
+import { reply } from '../../i18n/replies.js';
 import { asRefusal, refuse } from '../tool-errors.js';
 import { compactRooms, resolveRoomSpec, type SpecRoom } from '../room-spec.js';
 import { APPROVED_2026_12_13_ROOM_BOARD_MANAGER, APPROVED_2026_12_15_ROOM_ASSIGNMENT } from '../approvals.js';
@@ -440,6 +441,11 @@ const SummaryArgs = z
     hotel_name: HOTEL_NAME,
     day: isoDate.optional(),
     room: z.string().trim().min(1).max(32).optional(),
+    // Only the rooms waiting for a check (D15, 2026-12-20): the manager chip
+    // "Rooms waiting for inspection". An input on this tool rather than a new
+    // tool, because the board already holds the answer (owner rule,
+    // 2026-12-14: extend before adding). rooms_to_check is the checker's.
+    focus: z.enum(['inspection']).optional(),
   })
   .strict();
 type SummaryArgs = z.infer<typeof SummaryArgs>;
@@ -455,8 +461,10 @@ export const boardSummaryTool = registerTool<SummaryArgs>({
     'room, one room\'s state, who it is assigned to, who cleaned it, and how long it took against its ideal time. ' +
     'Use for "how many rooms are still unclean?", "what is left to clean", "who has room 214?", "who cleaned 214?", ' +
     '"how long did 214 take?", "how much work has Ben got today?", "which rooms are unassigned?", "how many hours ' +
-    'has Ada earned today?", "wer hat Zimmer 214?", "wie viele Zimmer sind noch schmutzig". Answer it directly: ' +
-    'hotel_name only if the manager names a hotel, day (YYYY-MM-DD) only if not today, room for one room. To ' +
+    'has Ada earned today?", "wer hat Zimmer 214?", "wie viele Zimmer sind noch schmutzig". For "which rooms are ' +
+    'waiting for inspection?" or "welche Zimmer warten auf die Kontrolle?" from a manager -> focus "inspection". ' +
+    'Answer it directly: hotel_name only if the manager names a hotel, day (YYYY-MM-DD) only if not today, room ' +
+    'for one room. A checker asking what they can check uses housekeeping.rooms_to_check. To ' +
     'CHANGE who has rooms use housekeeping.assign_rooms; for hours over several days use reports.work_summary.',
   tier: 'READ_ONLY',
   confirm: false,
@@ -480,16 +488,17 @@ export const boardSummaryTool = registerTool<SummaryArgs>({
     }
     const day = args.day ?? todayInCalendarTimezone();
     const board = await housekeepingService.board(toServiceActor(actor), { hotel_id: hotel.hotelId, day });
-    return { hotel: hotel.name, day, room: args.room ?? null, floors: board.floors };
+    return { hotel: hotel.name, day, room: args.room ?? null, focus: args.focus ?? null, floors: board.floors };
   },
 
-  compress: (raw: unknown): CompactResult => {
+  compress: (raw: unknown, ctx?: CompressContext): CompactResult => {
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     const r = raw as {
       hotel: string;
       day: string;
       room: string | null;
+      focus?: 'inspection' | null;
       floors: Array<{
         name: string;
         counts: { departures: number; stayovers: number; arrivals: number; unclean: number; inspection: number; not_set: number };
@@ -550,6 +559,20 @@ export const boardSummaryTool = registerTool<SummaryArgs>({
 
     const sum = (k: keyof (typeof r.floors)[number]['counts']) => r.floors.reduce((n, f) => n + f.counts[k], 0);
     const all = r.floors.flatMap((f) => f.rooms);
+    if (r.focus === 'inspection') {
+      const lang = ctx?.lang ?? 'en';
+      const waiting = all.filter((x) => x.cleaning_status === 'INSPECTION').map((x) => x.number);
+      const rooms =
+        waiting.length > MAX_LISTED
+          ? `${waiting.slice(0, MAX_LISTED).join(', ')} ${reply(lang, 'list.more', { count: waiting.length - MAX_LISTED })}`
+          : waiting.join(', ');
+      return {
+        summary: waiting.length
+          ? reply(lang, 'board.inspection', { count: waiting.length, hotel: r.hotel, day: r.day, rooms })
+          : reply(lang, 'board.inspectionNone', { hotel: r.hotel, day: r.day }),
+        data: { day: r.day, inspection: waiting.length },
+      };
+    }
     const list = (s: RoomCleaningStatus) => {
       const rooms = all.filter((x) => x.cleaning_status === s).map((x) => x.number);
       return rooms.length > MAX_LISTED ? `${rooms.slice(0, MAX_LISTED).join(', ')} and ${rooms.length - MAX_LISTED} more` : rooms.join(', ');

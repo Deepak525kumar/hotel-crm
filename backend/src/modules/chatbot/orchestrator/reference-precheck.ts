@@ -330,7 +330,10 @@ export async function actorManagerNames(actor: ActorContext): Promise<string[]> 
  * changes.
  */
 const ENGLISH_WORDS = /\b(the|to|for|and|is|are|my|we|i|what|how|make|add|me|give|want|shift|rooms?|today|not|please|put|on|of|did|with)\b/gi;
-const GERMAN_WORDS = /\b(der|die|das|und|ist|ich|wir|mein|meine|was|wie|mach|heute|nicht|bitte|für|fuer|mit|zimmer|schicht|auf|von|am|ein|eine)\b/gi;
+// "wer", "arbeitet", "morgen", "zeig" ... added 2026-12-20: "wer arbeitet
+// heute" matched only "heute", fell under the two-word floor, and a German
+// manager was answered in English (MA-ORLA-1).
+const GERMAN_WORDS = /\b(der|die|das|und|ist|ich|wir|mein|meine|was|wie|mach|heute|nicht|bitte|für|fuer|mit|zimmer|schicht|schichten|auf|von|am|ein|eine|wer|wo|wann|welche|arbeitet|arbeiten|morgen|gestern|zeig|zeige|sind|hat|haben|noch|offen|offene|eingeteilt|eingecheckt)\b/gi;
 
 export function detectWritingLanguage(texts: readonly string[]): string | null {
   const joined = texts.join(' ');
