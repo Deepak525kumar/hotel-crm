@@ -1,0 +1,5 @@
+# Screenshots stay local (2026-12-20). The repo is public, and these were taken
+# on production: some show the App Review accounts and the cross-group views
+# the audit found leaking (other groups' hotels). The reports cite them by
+# path; the text carries what each one showed.
+shots/
