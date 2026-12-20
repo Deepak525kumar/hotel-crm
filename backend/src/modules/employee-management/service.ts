@@ -21,6 +21,7 @@ import {
 } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { isScopedManagerRole, isWorkerInGroupScope } from '../../lib/scope.js';
+import { isHotelVisibleToChecker } from '../../lib/roster-scope.js';
 import { canCreateRole, createRoleDenialMessage, isExactlyOneLevelAbove } from '../../lib/role-hierarchy.js';
 import type { AuthContext } from '../../lib/types.js';
 import { bumpTokenGeneration } from '../auth/service.js';
@@ -307,7 +308,13 @@ export class EmployeeManagementService extends BaseService {
       { action: 'update_employee_details', updated_fields: Object.keys(data) }
     );
 
-    return updated;
+    // 2026-12-20 (SEC-2, full-traversal audit): this was `return updated`,
+    // the raw EmploymentRecord, so a manager editing a job title got back
+    // konfession and disability_status: special-category data the general
+    // profile must never carry (REQ-EMP-007). Seen live on production in a
+    // PATCH response. Every other return in this file already went through
+    // toGeneralProfile(); this one had been missed.
+    return toGeneralProfile(updated);
   }
 
   async bulkImport(actor: AuthContext, rows: CreateEmployeeRequest[]) {
@@ -397,7 +404,15 @@ export class EmployeeManagementService extends BaseService {
 
   // IF-EMP-GetBlocklist / v0 (REQ-EMP-005). The hotel-scoped route already
   // enforces checkHotelAccess(); no additional scope check here.
-  async getBlocklist(_actor: AuthContext, filters: { hotelId?: string; employeeId?: string; page?: number; limit?: number }) {
+  async getBlocklist(actor: AuthContext, filters: { hotelId?: string; employeeId?: string; page?: number; limit?: number }) {
+    // 2026-12-20 (full-traversal audit, D22): checkHotelAccess() lets every
+    // checker through, so a checker read other groups' blocklists. Held here
+    // to their employment group plus the hotels they are rostered at today.
+    if (actor.role === 'checker') {
+      if (!filters.hotelId || !(await isHotelVisibleToChecker(actor.userId, filters.hotelId))) {
+        throw new ForbiddenError(`Cannot access hotel ${filters.hotelId ?? ''}`.trim());
+      }
+    }
     const where: Prisma.EmployeeBlocklistEntryWhereInput = {};
     if (filters.hotelId) where.hotel_id = filters.hotelId;
     if (filters.employeeId) {

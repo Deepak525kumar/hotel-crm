@@ -713,8 +713,22 @@ export class UserService extends BaseService {
       return { ...user, role: user.role.toLowerCase(), permissions: ROLE_PERMISSIONS[user.role] ?? [] };
     }
 
+    // Owner decision D7 (2026-12-20, after the full-traversal audit flagged
+    // this as SEC-1): a regional manager MAY change a hotel manager's sign-in
+    // email, as well as a worker's or checker's, inside their own group. This
+    // is deliberately wider than updateUser's worker/checker-only rule; the
+    // email change is already revoked-sessions + notified-to-both-addresses.
+    // Two gaps closed alongside: a manager is linked to the group through the
+    // hotel they run (Hotel.manager_user_id), often with no EmploymentRecord,
+    // so the worker-grain check alone refused the RM's own managers; and
+    // nothing stopped one RM re-pointing another RM's account.
     if (isScopedManagerRole(actorRole)) {
-      const inScope = await isWorkerInGroupScope(actorScope, userId);
+      if (user.role === 'REGIONAL_MANAGER' && userId !== actorId) {
+        throw new ForbiddenError("Only admins can change a regional manager's email");
+      }
+      const inScope =
+        (await isWorkerInGroupScope(actorScope, userId)) ||
+        (user.role === 'MANAGER' && (await isManagerInGroupScope(actorScope, userId)));
       if (!inScope) {
         throw new ForbiddenError('You can only change the email of users in your own group');
       }

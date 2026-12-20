@@ -174,6 +174,9 @@ const envSchema = z.object({
   SENDGRID_API_KEY: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM_ADDRESS: z.string().email().optional(),
+  // Never email these domains (D12, 2026-12-20). Unset = the built-in default
+  // in outbox-transport.ts (demo.com,*.invalid); "" = suppress nothing.
+  EMAIL_SUPPRESSED_DOMAINS: z.string().optional(),
 
   // Notifications: APNs (ES256 JWT provider auth) + FCM (Epic 7 PR 7.5,
   // ADR-029 §4). Same secret-storage/least-privilege posture as the email

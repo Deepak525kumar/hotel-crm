@@ -1,4 +1,18 @@
 import { describe, it, expect } from '@jest/globals';
+
+// TEST-1 (2026-12-20 full-traversal audit): env.ts calls
+// dotenv.config({ path: backend/.env }), so on any machine WITH a local .env
+// the file's CHATBOT_CONFIRM_TOKEN_SECRET was loaded into the boot-guard cases
+// below. "REFUSES to boot ... no secret" then resolved instead of rejecting,
+// and because load() returned the parsed Env, Jest printed that resolved
+// value, the whole config with real keys, into the failure log. CI has no
+// .env, so CI stayed green and only a developer's terminal leaked.
+// dotenv is a no-op here, and load() returns nothing, so no Env object can
+// ever reach a printed assertion again.
+jest.mock('dotenv', () => {
+  const config = () => ({ parsed: {} });
+  return { __esModule: true, default: { config }, config };
+});
 import { ExchangeMessageSchema } from '../modules/chatbot/types.js';
 
 describe('ExchangeMessageSchema backward compatibility', () => {
@@ -26,21 +40,26 @@ describe('ExchangeMessageSchema backward compatibility', () => {
 
 describe('CHATBOT_CONFIRM_TOKEN_SECRET boot guard', () => {
   const ORIGINAL = process.env;
+  // The ambient env minus anything chatbot-related, so a secret exported in
+  // the developer's shell cannot satisfy the "no secret" case either.
+  const AMBIENT = Object.fromEntries(
+    Object.entries(ORIGINAL).filter(([k]) => !k.startsWith('CHATBOT_') && k !== 'FEATURE_CHATBOT')
+  );
   const BASE = {
     NODE_ENV: 'test',
     DATABASE_URL: 'postgresql://u:p@localhost:5432/db?schema=public',
     JWT_SECRET: 'test-secret-key-minimum-32-characters-long',
     JWT_REFRESH_SECRET: 'test-refresh-secret-minimum-32-chars-xx',
   };
-  async function load(over: Record<string, string> = {}) {
+  async function load(over: Record<string, string> = {}): Promise<void> {
     jest.resetModules();
-    process.env = { ...ORIGINAL, ...BASE, ...over } as NodeJS.ProcessEnv;
-    return (await import('../config/env.js')).loadEnv();
+    process.env = { ...AMBIENT, ...BASE, ...over } as NodeJS.ProcessEnv;
+    (await import('../config/env.js')).loadEnv();
   }
   afterEach(() => { process.env = ORIGINAL; });
 
   it('boots fine with the flag OFF and no secret — read-only deployments are unaffected', async () => {
-    await expect(load({ FEATURE_CHATBOT: 'false' })).resolves.toBeDefined();
+    await expect(load({ FEATURE_CHATBOT: 'false' })).resolves.toBeUndefined();
   });
 
   it('REFUSES to boot with the flag ON and no secret', async () => {
@@ -56,6 +75,6 @@ describe('CHATBOT_CONFIRM_TOKEN_SECRET boot guard', () => {
 
   it('boots with the flag on and a proper secret', async () => {
     await expect(load({ FEATURE_CHATBOT: 'true', CHATBOT_CONFIRM_TOKEN_SECRET: 'z'.repeat(40) }))
-      .resolves.toBeDefined();
+      .resolves.toBeUndefined();
   });
 });

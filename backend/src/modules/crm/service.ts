@@ -7,7 +7,7 @@ import {
   ListHotelGroupsQuery,
 } from './types.js';
 import { resolveNonAdminScopeFilter, isScopedManagerRole } from '../../lib/scope.js';
-import { listEligibleHotelIds } from '../../lib/roster-scope.js';
+import { isHotelVisibleToChecker, listCheckerVisibleHotelIds, listEligibleHotelIds } from '../../lib/roster-scope.js';
 import { ACTIVE_ASSIGNMENT_STATUSES, assignmentService } from '../assignments/service.js';
 import { jobRequestService } from '../job-requests/service.js';
 import { notificationService } from '../notifications/service.js';
@@ -18,6 +18,24 @@ import { notificationService } from '../notifications/service.js';
 import { bumpTokenGeneration } from '../auth/service.js';
 import type { UserScope } from '../../lib/jwt.js';
 import { OutboxTransport } from '@prisma/client';
+
+/**
+ * billing_info is the customer group's invoicing details. Owner decision D8
+ * (2026-12-20): only an admin and the group's regional manager may read it.
+ * Before that, any hotel manager in the group got it on every hotel-groups
+ * read (full-traversal audit, seen live on production). The RM half is
+ * already "the group's" RM because both reads are scope-filtered to the
+ * caller's own group before this runs.
+ */
+export function withBillingVisibility<T extends { billing_info?: string | null }>(
+  group: T,
+  role: string,
+): T | Omit<T, 'billing_info'> {
+  if (role === 'admin' || role === 'regional_manager') return group;
+  const rest = { ...group };
+  delete rest.billing_info;
+  return rest;
+}
 
 export class CrmService extends BaseService {
   // ── Hotels ─────────────────────────────────────────────────────────────────
@@ -70,13 +88,19 @@ export class CrmService extends BaseService {
     // uses for the DETAIL route) — without this, widening the route's role
     // gate to admit `worker` (product decision, 2026-08-05, C-05) would leak
     // every active hotel on the platform to every worker, a strictly worse
-    // outcome than the 403 it replaces. `checker` is NOT scoped here,
-    // matching its documented cross-hotel bypass on the detail route
-    // (`resolveHotelAccess()`, PATCH-04 §4c) — checker sees every hotel on
-    // both routes, by design.
+    // outcome than the 403 it replaces.
+    //
+    // `checker` was unscoped here "by design" until 2026-12-20, matching its
+    // cross-hotel bypass on the detail route. The full-traversal audit showed
+    // what that cost on production: a checker employed in one group listed
+    // every hotel of every other customer group. Owner decision D22: a checker
+    // sees their employment group plus the hotels they are rostered at today.
     if (actorRole === 'worker') {
       const eligibleHotelIds = actorId ? await listEligibleHotelIds(actorId) : [];
       where['id'] = { in: eligibleHotelIds };
+    } else if (actorRole === 'checker') {
+      const visibleHotelIds = actorId ? await listCheckerVisibleHotelIds(actorId) : [];
+      where['id'] = { in: visibleHotelIds };
     } else if (isScopedManagerRole(actorRole)) {
       // IDOR fix (2026-08-08): a manager/regional_manager previously got NO
       // scope filtering here at all -- the is_active override above narrows
@@ -157,6 +181,11 @@ export class CrmService extends BaseService {
     // disclosed to callers who should not see it.
     if (hotel.deleted_at && !(includeDeleted && actorRole === 'admin')) {
       throw new NotFoundError('Hotel not found');
+    }
+    // The detail half of the checker directory scope (D22, 2026-12-20; see
+    // listHotels). checkHotelAccess() on this route waves checkers through.
+    if (actorRole === 'checker' && !(await isHotelVisibleToChecker(actorId, hotelId))) {
+      throw new ForbiddenError(`Cannot access hotel ${hotelId}`);
     }
 
     await this.logAudit(actorId, actorRole, 'VIEW', 'HOTEL', hotelId, {}, ip);
@@ -609,7 +638,7 @@ export class CrmService extends BaseService {
     // client resolved it from a user list a hotel manager may not read and
     // fell back to the id. Additive: regional_manager_user_id is unchanged.
     const hotelGroups = rows.map(({ regional_manager, ...g }) => ({
-      ...g,
+      ...withBillingVisibility(g, actor.role),
       regional_manager_name: regional_manager
         ? `${regional_manager.first_name} ${regional_manager.last_name}`.trim()
         : null,
@@ -652,7 +681,7 @@ export class CrmService extends BaseService {
     }
 
     await this.logAudit(actorId, actorRole, 'VIEW', 'HOTEL_GROUP', hotelGroupId, {}, ip);
-    return hotelGroup;
+    return withBillingVisibility(hotelGroup, actorRole);
   }
 
   // Person-centric assignment redesign (2026-08-07): no longer accepts or

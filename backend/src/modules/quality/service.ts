@@ -43,6 +43,7 @@ import { isHotelInScope } from '../../middleware/permissions.js';
 // From lib/scope.js, not the middleware re-export — see geo/service.ts's note:
 // pure predicates, so suites mocking the permissions middleware need not stub them.
 import { isScopedManagerRole } from '../../lib/scope.js';
+import { isHotelVisibleToChecker } from '../../lib/roster-scope.js';
 import type { UserScope } from '../../lib/jwt.js';
 import type {
   AssignReworkRequest,
@@ -2244,6 +2245,14 @@ export class QualityService extends BaseService {
   ) {
     let where: Record<string, unknown> = {};
     if (hotelId) {
+      // SR / full-traversal audit 2026-12-20: GET /leaderboard/by-hotel/:id
+      // relies on checkHotelAccess(), which waves every checker through, so a
+      // checker in one group read another group's board -- every worker's name
+      // and score. Checkers are held to their own group plus the hotels they
+      // are rostered at today (owner decision D22).
+      if (actor?.role === 'checker' && !(actor.userId && (await isHotelVisibleToChecker(actor.userId, hotelId)))) {
+        throw new ForbiddenError(`Cannot access hotel ${hotelId}`);
+      }
       // Group-grain, not hotel-grain, by design: EmploymentRecord's roster
       // eligibility is group-scoped (REQ-EMP-012, a worker may work ANY
       // hotel in their assigned group) and EmploymentRecord.primary_hotel_id

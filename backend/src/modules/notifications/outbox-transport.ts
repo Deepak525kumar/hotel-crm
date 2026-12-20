@@ -48,10 +48,52 @@ function assertNever(value: never): never {
  *
  * A handler signals success by returning normally and failure by throwing. The
  * worker owns all status/retry bookkeeping; a handler never touches the row.
+ * Returning `{ suppressed }` means "deliberately not sent, never retry": the
+ * worker closes the row and records the reason on it (see EMAIL suppression).
  */
+export type DeliveryOutcome = { suppressed: string };
+
 export interface TransportHandler {
   readonly transport: OutboxTransport;
-  deliver(event: OutboxEvent): Promise<void>;
+  deliver(event: OutboxEvent): Promise<void | DeliveryOutcome>;
+}
+
+/**
+ * Addresses this platform must never email (owner decision D12, 2026-12-20).
+ *
+ * The 2026-12-20 full-traversal audit found the App Review demo accounts on
+ * `@demo.com`, which is a real domain somebody else owns: a password reset
+ * for one of them would have been sent to a stranger's mail server, and paid
+ * for (Resend bills per send). The seeded demo tenant uses `*.invalid`, which
+ * can never deliver but is still billed as an attempt.
+ *
+ * Unset -> the built-in default below, so production is covered without a
+ * host .env edit. Set -> exactly that comma-separated list; an empty string
+ * turns suppression off. `*.x` matches the domain `x` and any subdomain of it;
+ * a bare domain matches only itself.
+ */
+export const DEFAULT_EMAIL_SUPPRESSED_DOMAINS = 'demo.com,*.invalid';
+
+export function parseSuppressedDomains(raw: string | undefined): string[] {
+  return (raw ?? DEFAULT_EMAIL_SUPPRESSED_DOMAINS)
+    .split(',')
+    .map((d) => d.trim().toLowerCase())
+    .filter((d) => d.length > 0);
+}
+
+export function suppressedDomainFor(address: string, patterns: readonly string[]): string | null {
+  const at = address.lastIndexOf('@');
+  if (at < 0) return null;
+  const domain = address.slice(at + 1).trim().toLowerCase();
+  for (const pattern of patterns) {
+    if (pattern.startsWith('*.')) {
+      const base = pattern.slice(2);
+      if (domain === base || domain.endsWith(`.${base}`)) return pattern;
+    } else if (domain === pattern) {
+      return pattern;
+    }
+  }
+  return null;
 }
 
 /**
@@ -121,10 +163,11 @@ export class EmailTransportHandler implements TransportHandler {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly providerClient: EmailProviderClient,
-    private readonly fromAddress: string
+    private readonly fromAddress: string,
+    private readonly suppressedDomains: readonly string[] = parseSuppressedDomains(undefined)
   ) {}
 
-  async deliver(event: OutboxEvent): Promise<void> {
+  async deliver(event: OutboxEvent): Promise<void | DeliveryOutcome> {
     if (event.aggregate_type !== OutboxAggregateType.NOTIFICATION) {
       // No other aggregate type exists yet (ADR-029 §9); defensive guard
       // against a future aggregate type reaching this handler unexpectedly.
@@ -186,8 +229,21 @@ export class EmailTransportHandler implements TransportHandler {
     const emailText =
       payload && typeof payload.email_text === 'string' ? payload.email_text : notification.message;
 
+    const to = pinnedTo ?? notification.user.email;
+    // Checked on the FINAL destination, pinned or not: an email change pins
+    // the old address, which may be the suppressed one.
+    const suppressedBy = suppressedDomainFor(to, this.suppressedDomains);
+    if (suppressedBy) {
+      logger.info('EmailTransportHandler: destination domain is suppressed, not sending', {
+        event_id: event.event_id,
+        aggregate_id: event.aggregate_id,
+        pattern: suppressedBy,
+      });
+      return { suppressed: `domain ${suppressedBy}` };
+    }
+
     await this.providerClient.send({
-      to: pinnedTo ?? notification.user.email,
+      to,
       from: this.fromAddress,
       subject: notification.title,
       text: emailText,
@@ -210,15 +266,17 @@ export function resolveEmailTransportHandler(
     sendgridApiKey?: string;
     resendApiKey?: string;
     fromAddress?: string;
+    suppressedDomains?: string;
   }
 ): TransportHandler {
   const { emailService, sendgridApiKey, resendApiKey, fromAddress } = config;
+  const suppressed = parseSuppressedDomains(config.suppressedDomains);
 
   if (emailService === 'sendgrid' && sendgridApiKey && fromAddress) {
-    return new EmailTransportHandler(prisma, new SendgridProviderClient(sendgridApiKey), fromAddress);
+    return new EmailTransportHandler(prisma, new SendgridProviderClient(sendgridApiKey), fromAddress, suppressed);
   }
   if (emailService === 'resend' && resendApiKey && fromAddress) {
-    return new EmailTransportHandler(prisma, new ResendProviderClient(resendApiKey), fromAddress);
+    return new EmailTransportHandler(prisma, new ResendProviderClient(resendApiKey), fromAddress, suppressed);
   }
 
   logger.warn(

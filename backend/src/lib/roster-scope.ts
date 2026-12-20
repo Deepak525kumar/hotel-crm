@@ -32,6 +32,7 @@ import { EmploymentStatus, UserRole } from '@prisma/client';
 import { getPrisma } from './db.js';
 import { isHotelInScope } from './scope.js';
 import type { UserScope } from './jwt.js';
+import { todayInCalendarTimezone } from './utils.js';
 
 /**
  * Resolves a worker's group-grain scope from their PR 5.6 EmploymentRecord.
@@ -136,4 +137,48 @@ export async function listEligibleWorkerIds(
     select: { user_id: true },
   });
   return records.map((r) => r.user_id);
+}
+
+/**
+ * Which hotels a CHECKER may see (D5/D22, owner decision 2026-12-20).
+ *
+ * Until 2026-12-20 a checker had no hotel limit at all: resolveHotelAccess()
+ * waves checkers through (PATCH-04 §4c, quality staff work across hotels) and
+ * listHotels() deliberately left them unscoped. The full-traversal audit
+ * showed what that meant on production: a checker employed in one group read
+ * another group's hotel directory, its blocklist and its leaderboard (every
+ * worker's name and average score). The owner chose "employment group plus
+ * the hotels they are rostered at that day": a checker borrowed by another
+ * group for a shift can still do that shift, and sees nothing else there.
+ *
+ * Deliberately NOT applied inside resolveHotelAccess(): that bypass also
+ * carries inspection writes, where a checker finishing yesterday's late
+ * inspection must not be locked out at midnight. The read leaks are closed at
+ * their own routes/services instead, which is where the audit found them.
+ *
+ * "Rostered today" = a live (not CANCELLED/REASSIGNED) assignment whose
+ * WorkerAssignment.day is today in Europe/Berlin. `day` is written by every
+ * creation path (PR 9.6), so it covers calendar-placed and broadcast shifts
+ * alike. A DATE column is keyed at midnight UTC; today's key is built the
+ * same way.
+ */
+export async function listCheckerVisibleHotelIds(userId: string): Promise<string[]> {
+  const prisma = getPrisma();
+  const today = new Date(`${todayInCalendarTimezone()}T00:00:00.000Z`);
+  const [groupHotelIds, rostered] = await Promise.all([
+    listEligibleHotelIds(userId),
+    prisma.workerAssignment.findMany({
+      where: {
+        worker_id: userId,
+        status: { notIn: ['CANCELLED', 'REASSIGNED'] },
+        day: today,
+      },
+      select: { hotel_id: true },
+    }),
+  ]);
+  return [...new Set([...groupHotelIds, ...rostered.map((a) => a.hotel_id)])];
+}
+
+export async function isHotelVisibleToChecker(userId: string, hotelId: string): Promise<boolean> {
+  return (await listCheckerVisibleHotelIds(userId)).includes(hotelId);
 }

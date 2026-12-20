@@ -68,11 +68,18 @@ export class OutboxRepository {
     });
   }
 
-  /** Terminal success. Guarded on PROCESSING so a reaper/other worker can't double-transition. */
-  async markDelivered(id: string, now: Date = new Date()): Promise<void> {
+  /**
+   * Terminal success. Guarded on PROCESSING so a reaper/other worker can't double-transition.
+   *
+   * `note` records a deliberate non-send (`SUPPRESSED: …`, 2026-12-20) on a
+   * row that is otherwise closed like a delivery. A new OutboxStatus value was
+   * considered and rejected: a Postgres enum value cannot be dropped in a
+   * down.sql, and every change here must be reversible.
+   */
+  async markDelivered(id: string, now: Date = new Date(), note: string | null = null): Promise<void> {
     await this.prisma.outboxEvent.updateMany({
       where: { id, status: OutboxStatus.PROCESSING },
-      data: { status: OutboxStatus.DELIVERED, processed_at: now, last_error: null },
+      data: { status: OutboxStatus.DELIVERED, processed_at: now, last_error: note },
     });
   }
 

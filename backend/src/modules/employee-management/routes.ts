@@ -157,10 +157,18 @@ router.post(
 );
 
 // Hotel blocklist (REQ-EMP-005 / RULE-EMP-07) — hotel-scoped via
-// checkHotelAccess(); service performs no additional scope check.
+// checkHotelAccess().
+//
+// The role list was added 2026-12-20 (full-traversal audit). This GET was
+// permission-only, and WORKER holds `employees:read` (for their own HR
+// record), so any worker could read who is banned from their hotels and why.
+// Owner decision D5: workers never see the blocklist. A checker still may,
+// but checkHotelAccess() waves checkers through, so the service holds them
+// to their own group plus today's rostered hotels (D22).
 router.get(
   '/hotels/:hotel_id/blocklist',
   checkHotelAccess(),
+  requireRole(['admin', 'manager', 'regional_manager', 'checker']),
   requirePermission('employees:read'),
   ...controller.getBlocklist
 );

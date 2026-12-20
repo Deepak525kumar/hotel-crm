@@ -112,8 +112,10 @@ export class OutboxWorker {
       return;
     }
     try {
-      await handler.deliver(row);
-      await this.repository.markDelivered(row.id);
+      const outcome = await handler.deliver(row);
+      // A suppressed send is terminal and must not retry; the reason goes on
+      // the row so "why did nobody get this email" is answerable from the DB.
+      await this.repository.markDelivered(row.id, new Date(), outcome ? `SUPPRESSED: ${outcome.suppressed}` : null);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const status = await this.repository.recordFailure({

@@ -106,8 +106,12 @@ jest.mock('../config/env.js', () => ({
 // lib/roster-scope.js#listEligibleHotelIds, which is not reachable through
 // `this.prisma` (it calls getPrisma() internally) — mocked directly.
 const mockListEligibleHotelIds = jest.fn() as jest.MockedFunction<(...args: any[]) => any>;
+const mockListCheckerVisibleHotelIds = jest.fn() as jest.MockedFunction<(...args: any[]) => any>;
+const mockIsHotelVisibleToChecker = jest.fn() as jest.MockedFunction<(...args: any[]) => any>;
 jest.mock('../lib/roster-scope.js', () => ({
   listEligibleHotelIds: (...args: unknown[]) => mockListEligibleHotelIds(...args),
+  listCheckerVisibleHotelIds: (...args: unknown[]) => mockListCheckerVisibleHotelIds(...args),
+  isHotelVisibleToChecker: (...args: unknown[]) => mockIsHotelVisibleToChecker(...args),
 }));
 
 import { CrmService } from '../modules/crm/service.js';
@@ -186,19 +190,23 @@ describe('CrmService - Hotels', () => {
       expect(findManyCall[0]?.where.id).toEqual({ in: [] });
     });
 
-    // Matches resolveHotelAccess()'s documented cross-hotel bypass for
-    // checker on the DETAIL route (PATCH-04 §4c) — the list must not be
-    // roster-scoped for checker, or it would be narrower than the detail
-    // route it's supposed to match.
-    it('does NOT roster-scope a checker\'s hotel list (matches the detail-route cross-hotel bypass)', async () => {
+    // Until 2026-12-20 this pinned the opposite: a checker's list was NOT
+    // scoped, matching the detail route's cross-hotel bypass. The
+    // full-traversal audit showed a checker listing every other customer
+    // group's hotels on production; owner decision D22 limits a checker to
+    // their employment group plus the hotels they are rostered at today. The
+    // real-DB half of this rule is checker-group-scope.db.test.ts.
+    it("scopes a checker's hotel list to the hotels the checker may see (D22)", async () => {
       mockPrisma.hotel.findMany.mockResolvedValue([]);
       mockPrisma.hotel.count.mockResolvedValue(0);
+      mockListCheckerVisibleHotelIds.mockResolvedValue(['h_own', 'h_rostered']);
 
       await service.listHotels({ page: 1, limit: 20, country: undefined, search: undefined, is_active: undefined }, 'checker', 'c1');
 
+      expect(mockListCheckerVisibleHotelIds).toHaveBeenCalledWith('c1');
       expect(mockListEligibleHotelIds).not.toHaveBeenCalled();
       const findManyCall = (mockPrisma.hotel.findMany as jest.Mock).mock.calls[0] as Array<{ where: { id?: unknown } }>;
-      expect(findManyCall[0]?.where.id).toBeUndefined();
+      expect(findManyCall[0]?.where.id).toEqual({ in: ['h_own', 'h_rostered'] });
     });
 
     // IDOR fix (2026-08-08): a manager/regional_manager previously got NO

@@ -84,6 +84,7 @@ async function main() {
           sendgridApiKey: env.SENDGRID_API_KEY,
           resendApiKey: env.RESEND_API_KEY,
           fromAddress: env.EMAIL_FROM_ADDRESS,
+          suppressedDomains: env.EMAIL_SUPPRESSED_DOMAINS,
         })
       )
       .register(

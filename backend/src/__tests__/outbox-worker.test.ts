@@ -44,7 +44,9 @@ describe('OutboxWorker (ADR-029 §3 Platform Worker)', () => {
     await worker.runOnce();
 
     expect(handler.deliver).toHaveBeenCalledTimes(1);
-    expect(repository.markDelivered).toHaveBeenCalledWith('a');
+    // No note: an ordinary delivery. (A suppressed send passes `SUPPRESSED: …`;
+    // see email-suppression.db.test.ts.)
+    expect(repository.markDelivered).toHaveBeenCalledWith('a', expect.any(Date), null);
     expect(repository.recordFailure).not.toHaveBeenCalled();
     expect(scheduler.tick).toHaveBeenCalledTimes(1);
   });
