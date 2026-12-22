@@ -534,7 +534,8 @@
     "missingRequired": "لازمی دستاویزات غائب ہیں",
     "missingRequiredDesc": "براہ کرم درج ذیل غائب دستاویزات اپ لوڈ کریں:",
     "uploadFailedReason": "اپ لوڈ ناکام: {{reason}}",
-    "uploadSuccess": "Document uploaded successfully"
+    "uploadSuccess": "Document uploaded successfully",
+    "expiresOn": "میعاد ختم {{date}}"
   },
   "hr": {
     "title": "ایچ آر اور پے رول",

@@ -1,3 +1,5 @@
+import i18next from "i18next";
+import { intlLocale } from "@/lib/display-dates";
 /**
  * Pure date helpers and view types shared by the calendar page and its
  * extracted components (components/calendar/CalendarFilters.tsx,
@@ -143,11 +145,33 @@ export function startOfMonthGrid(d: Date): Date {
   return startOfWeek(firstOfMonth);
 }
 
-export const WEEKDAY_LABEL = new Intl.DateTimeFormat("en", { weekday: "short" });
-export const DAY_LABEL = new Intl.DateTimeFormat("en", { day: "numeric", month: "short" });
-export const MONTH_DAY_LABEL = new Intl.DateTimeFormat("en", { day: "numeric" });
-export const MONTH_TITLE_LABEL = new Intl.DateTimeFormat("en", { month: "long", year: "numeric" });
-export const FULL_DAY_LABEL = new Intl.DateTimeFormat("en", {
+/**
+ * Calendar grid labels in the UI language (review-consistency CR-18,
+ * 2026-12-20: these were built once with "en", so a German manager read
+ * "Mon", "December" on every calendar). Resolved per call because the
+ * language can change after this module loads; the grid's Date objects are
+ * browser-local, so no zone is forced here -- the grid is built the same way.
+ */
+function labelFormatter(opts: Intl.DateTimeFormatOptions): { format: (d: Date) => string } {
+  const cache = new Map<string, Intl.DateTimeFormat>();
+  return {
+    format: (d: Date) => {
+      const locale = intlLocale(i18next.language);
+      let f = cache.get(locale);
+      if (!f) {
+        f = new Intl.DateTimeFormat(locale, opts);
+        cache.set(locale, f);
+      }
+      return f.format(d);
+    },
+  };
+}
+
+export const WEEKDAY_LABEL = labelFormatter({ weekday: "short" });
+export const DAY_LABEL = labelFormatter({ day: "numeric", month: "short" });
+export const MONTH_DAY_LABEL = labelFormatter({ day: "numeric" });
+export const MONTH_TITLE_LABEL = labelFormatter({ month: "long", year: "numeric" });
+export const FULL_DAY_LABEL = labelFormatter({
   weekday: "long",
   day: "numeric",
   month: "long",

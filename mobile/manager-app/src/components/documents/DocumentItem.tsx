@@ -20,7 +20,7 @@ const CATEGORY_LABEL_KEY: Record<DocumentCategory, string> = {
 };
 
 export function DocumentItem({ document, onDelete, isDeleting }: { document: WorkerDocument; onDelete?: (id: string) => void; isDeleting?: boolean }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (
     <ThemedView type="backgroundElement" style={styles.card}>
       <ThemedView style={styles.row} type="backgroundElement">
@@ -30,7 +30,7 @@ export function DocumentItem({ document, onDelete, isDeleting }: { document: Wor
           </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
             {formatBytes(document.file_size_bytes)} · {t(CATEGORY_LABEL_KEY[document.category])}
-            {document.expires_at && ` · Expires ${formatExpiry(document.expires_at)}`}
+            {document.expires_at && ` · ${t('documents.expiresOn', { date: formatExpiry(document.expires_at, i18n.language) })}`}
           </ThemedText>
         </ThemedView>
         <ThemedView style={styles.actions} type="backgroundElement">

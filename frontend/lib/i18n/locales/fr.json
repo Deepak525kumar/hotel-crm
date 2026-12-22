@@ -533,7 +533,8 @@
     "missingRequired": "Documents requis manquants",
     "missingRequiredDesc": "Veuillez téléverser les documents manquants suivants :",
     "uploadFailedReason": "Échec du téléversement : {{reason}}",
-    "uploadSuccess": "Document uploaded successfully"
+    "uploadSuccess": "Document uploaded successfully",
+    "expiresOn": "Expire le {{date}}"
   },
   "hr": {
     "title": "RH et paie",

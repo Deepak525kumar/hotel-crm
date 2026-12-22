@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Card, Radius, Spacing, ThemedText, useTheme } from '@hotel-crm/mobile-shared';
 
 import { weekTotals, type WeekCell, type WeekRow } from '@/lib/dashboard';
+import { intlLocale } from '@hotel-crm/mobile-shared';
 
 const HOTEL_COL = 112;
 const DAY_COL = 52;
@@ -15,7 +16,7 @@ const DAY_COL = 52;
  */
 function fmt(day: string, locale: string, opts: Intl.DateTimeFormatOptions): string {
   const [y, m, d] = day.split('-').map(Number);
-  return new Intl.DateTimeFormat(locale, { ...opts, timeZone: 'UTC' }).format(
+  return new Intl.DateTimeFormat(intlLocale(locale), { ...opts, timeZone: 'UTC' }).format(
     new Date(Date.UTC(y, m - 1, d, 12))
   );
 }

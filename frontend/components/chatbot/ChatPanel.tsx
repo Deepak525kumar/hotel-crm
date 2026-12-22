@@ -17,6 +17,7 @@ import {
 import { Composer } from "./Composer";
 import { conversationAsText, useChatbotStore } from "@/stores/chatbot";
 import type { ChatMessage, ChatbotConversationSummary } from "@/lib/types";
+import { formatDateTimeLabel } from "@/lib/display-dates";
 
 /**
  * The conversation surface. Rendered both as a full page and inside the
@@ -302,17 +303,7 @@ function HistoryList({
 
   // Berlin, like every other time on this platform: a conversation at 00:30
   // belongs to the day the person lived it.
-  const when = (iso: string) => {
-    try {
-      return new Intl.DateTimeFormat(locale, {
-        dateStyle: "medium",
-        timeStyle: "short",
-        timeZone: "Europe/Berlin",
-      }).format(new Date(iso));
-    } catch {
-      return iso;
-    }
-  };
+  const when = (iso: string) => formatDateTimeLabel(iso, locale);
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-2">

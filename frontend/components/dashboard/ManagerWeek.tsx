@@ -8,6 +8,7 @@ import { buildWeekStrip, weekKeys, weekTotals, type WeekCell } from "@/lib/dashb
 import { Card, CardContent, CardHeader, CardTitle, Skeleton, TextLink } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { useWeekAssignments } from "./useWeekAssignments";
+import { intlLocale } from "@/lib/display-dates";
 
 /** A bare Berlin date as a local-midnight Date, so formatting keeps its y/m/d for every viewer. */
 function localDate(key: string): Date {
@@ -70,9 +71,9 @@ export function ManagerWeek({ today }: { today?: string }) {
     [assignments.data, broadcasts, days],
   );
   const totals = weekTotals(rows, days);
-  const weekday = new Intl.DateTimeFormat(i18n.language, { weekday: "short" });
-  const dayNum = new Intl.DateTimeFormat(i18n.language, { day: "numeric", month: "numeric" });
-  const fullDay = new Intl.DateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "long" });
+  const weekday = new Intl.DateTimeFormat(intlLocale(i18n.language), { weekday: "short" });
+  const dayNum = new Intl.DateTimeFormat(intlLocale(i18n.language), { day: "numeric", month: "numeric" });
+  const fullDay = new Intl.DateTimeFormat(intlLocale(i18n.language), { weekday: "long", day: "numeric", month: "long" });
 
   return (
     <Card className="min-w-0">

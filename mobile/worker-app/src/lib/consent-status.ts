@@ -1,4 +1,5 @@
 import type { ConsentStatus } from '@/types/api';
+import { formatDateTimeLabel } from '@/lib/display-dates';
 
 /**
  * These functions return translation KEYS (and, for the description, the
@@ -26,20 +27,20 @@ export interface ConsentDescription {
   values: Record<string, string>;
 }
 
-export function statusDescription(status: ConsentStatus): ConsentDescription | null {
+export function statusDescription(status: ConsentStatus, lang?: string): ConsentDescription | null {
   switch (status.status) {
     case 'granted':
       return {
         key: 'consent.decidedAt',
         values: {
-          when: new Date(status.decided_at).toLocaleString(),
+          when: formatDateTimeLabel(status.decided_at, lang),
           version: status.notice_version,
         },
       };
     case 'declined':
       return {
         key: 'consent.declinedPreviously',
-        values: { when: new Date(status.decided_at).toLocaleString() },
+        values: { when: formatDateTimeLabel(status.decided_at, lang) },
       };
     case 'absent':
       return null;

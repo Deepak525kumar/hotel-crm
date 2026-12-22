@@ -8,7 +8,7 @@ import { CalendarIcon, MapPinIcon } from "lucide-react";
 import { useAssignments } from "@/hooks/useAssignments";
 import { useHotel } from "@/hooks/useHotels";
 import { useWorkRequest } from "@/hooks/useWorkRequests";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatDayKey } from "@/lib/format";
 
 export function WorkerUpcomingSchedule() {
   const { t } = useTranslation();
@@ -70,7 +70,7 @@ export function WorkerUpcomingSchedule() {
             </div>
             <div>
               <TextLink href={`/assignments/${nextAssignment.id}`} className="text-sm font-semibold text-indigo-900 hover:text-indigo-700 dark:text-indigo-100 dark:hover:text-indigo-300 block">
-                {workRequest ? `${workRequest.shift_date}, ${workRequest.shift_start_time} - ${workRequest.shift_end_time}` : formatDateTime(nextAssignment.confirmed_at)}
+                {workRequest ? `${formatDayKey(workRequest.shift_date)}, ${workRequest.shift_start_time} – ${workRequest.shift_end_time}` : formatDateTime(nextAssignment.confirmed_at)}
               </TextLink>
               <div className="flex items-center text-xs text-gray-500 dark:text-gray-400 mt-1 space-x-1">
                 <MapPinIcon className="h-3.5 w-3.5" />

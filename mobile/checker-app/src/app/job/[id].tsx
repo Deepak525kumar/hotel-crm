@@ -9,6 +9,7 @@ import { Spacing } from '@/constants/theme';
 import type { WorkRequest } from '@/types/api';
 import { useTranslation } from 'react-i18next';
 import { BackLink } from '@/components/BackLink';
+import { formatDayLabel } from '@/lib/display-dates';
 
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
@@ -20,7 +21,7 @@ function InfoRow({ label, value }: { label: string; value: string }) {
 }
 
 export default function JobDetailScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const [job, setJob] = useState<WorkRequest | null>(null);
@@ -62,9 +63,7 @@ export default function JobDetailScreen() {
           <ThemedView type="backgroundElement" style={styles.section}>
             <InfoRow
               label={t('fields.date')}
-              value={new Date(job.shift_date).toLocaleDateString('en-US', {
-                weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
-              })}
+              value={formatDayLabel(job.shift_date, i18n.language, { weekday: 'long', month: 'long', year: 'always' })}
             />
             <View style={styles.divider} />
             <InfoRow label={t('fields.time')} value={`${job.shift_start_time} – ${job.shift_end_time}`} />

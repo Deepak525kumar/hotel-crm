@@ -20,6 +20,7 @@ import { BackLink } from '@/components/BackLink';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { conversationAsText, useChatbotStore, type ChatMessage } from '@/stores/chatbot-store';
+import { formatDateTimeLabel } from '@/lib/display-dates';
 
 /**
  * The assistant screen.
@@ -120,17 +121,7 @@ export default function AssistantScreen() {
   };
 
   // Berlin, like every other time on this platform.
-  const when = (iso: string) => {
-    try {
-      return new Intl.DateTimeFormat(i18n?.language ?? 'en', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-        timeZone: 'Europe/Berlin',
-      }).format(new Date(iso));
-    } catch {
-      return iso;
-    }
-  };
+  const when = (iso: string) => formatDateTimeLabel(iso, i18n?.language);
 
   if (available !== true) {
     return (

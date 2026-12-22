@@ -533,7 +533,8 @@
     "missingRequired": "Бракує обов’язкових документів",
     "missingRequiredDesc": "Будь ласка, завантажте такі відсутні документи:",
     "uploadFailedReason": "Не вдалося завантажити: {{reason}}",
-    "uploadSuccess": "Document uploaded successfully"
+    "uploadSuccess": "Document uploaded successfully",
+    "expiresOn": "Діє до {{date}}"
   },
   "hr": {
     "title": "Кадри та зарплата",

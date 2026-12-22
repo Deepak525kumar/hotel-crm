@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Radius, Spacing, ThemedText, useTheme } from '@hotel-crm/mobile-shared';
 
 import { notificationIcon } from '@/lib/notification-view';
+import { formatDateTimeLabel } from '@hotel-crm/mobile-shared';
 
 /**
  * One notification in the list (owner, 2026-12-14): an icon for what it is
@@ -23,7 +24,7 @@ export function NotificationRow({
   const { i18n } = useTranslation();
   const unread = !n.read_at;
   const icon = notificationIcon(n.type);
-  const when = new Date(n.created_at).toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'short' });
+  const when = formatDateTimeLabel(n.created_at, i18n.language);
   return (
     <Pressable
       onPress={onPress}

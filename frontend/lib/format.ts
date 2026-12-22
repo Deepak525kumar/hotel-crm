@@ -1,14 +1,21 @@
+import i18next from "i18next";
 import { todayKeyInCalendarTimezone } from "@/lib/calendar";
+import { formatDateTimeLabel, formatDayLabel } from "@/lib/display-dates";
 /**
  * Presentation-layer formatting helpers. Centralised so date/number rendering
  * stays consistent across detail views and tables.
+ *
+ * Dates go through lib/display-dates.ts (owner D14/D25, 2026-12-20): Berlin,
+ * the UI language, 24-hour, the year only when it is not this year. These
+ * used to call toLocaleString() bare -- the BROWSER's locale and zone, with
+ * seconds -- so the same instant read differently per machine.
  */
 
 /** Formats an ISO timestamp as a localized date + time, or "—" when absent/invalid. */
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return "—";
   const d = new Date(value);
-  return isNaN(d.getTime()) ? "—" : d.toLocaleString();
+  return isNaN(d.getTime()) ? "—" : formatDateTimeLabel(d, i18next.language);
 }
 
 /** Formats an ISO timestamp as a localized date, or "—" when absent/invalid. */
@@ -24,21 +31,16 @@ export function formatDateTime(value: string | null | undefined): string {
  */
 export function formatDayKey(value: string | null | undefined): string {
   if (!value) return "—";
-  const d = new Date(`${value.slice(0, 10)}T00:00:00.000Z`);
-  if (isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString(undefined, {
-    timeZone: "UTC",
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+  const key = value.slice(0, 10);
+  if (isNaN(new Date(`${key}T00:00:00.000Z`).getTime())) return "—";
+  return formatDayLabel(key, i18next.language, { year: "always" });
 }
 
 export function formatDate(value: string | null | undefined): string {
   if (!value) return "—";
   const d = new Date(value);
-  return isNaN(d.getTime()) ? "—" : d.toLocaleDateString();
+  if (isNaN(d.getTime())) return "—";
+  return formatDayLabel(/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : d, i18next.language, { weekday: false, year: "always" });
 }
 
 /**

@@ -39,15 +39,22 @@ describe('isoDateInCalendarTimezone', () => {
 });
 
 describe('formatDay', () => {
+  // Pinned "now": the year shows only when it is not the current one (owner
+  // D25, 2026-12-20), so an unpinned clock would break these on 1 January.
+  beforeEach(() => jest.useFakeTimers({ now: new Date('2026-12-23T10:00:00Z') }));
+  afterEach(() => jest.useRealTimers());
+
+  // en-US is month-first ("Tue, Jul 28"); D25 rules it out for English.
   it('formats a YYYY-MM-DD string for display without a local-timezone off-by-one', () => {
-    expect(formatDay('2026-07-28', 'en-US')).toBe('Tue, Jul 28');
+    expect(formatDay('2026-07-28', 'en-US')).toBe('Tue 28 Jul');
   });
 
   // 2026-12-18 walk-through: the helper hard-coded en-US, so it disagreed with
   // Schedule ("Wed, 10 Feb") on a British or German phone.
   it("follows the requested locale instead of hard-coding en-US", () => {
-    expect(formatDay('2027-02-10', 'en-GB')).toBe('Wed 10 Feb');
-    expect(formatDay('2027-02-10', 'de-DE')).toMatch(/^Mi\.?, 10\. Feb/);
+    expect(formatDay('2027-02-10', 'en-GB')).toBe('Wed, 10 Feb 2027');
+    expect(formatDay('2027-02-10', 'de-DE')).toMatch(/^Mi\.?, 10\. Feb\.? 2027$/);
+    expect(formatDay('2026-02-10', 'en-GB')).toBe('Tue 10 Feb');
   });
 
   // A start date is stored as an instant; it was printed raw

@@ -65,7 +65,22 @@ describe('longDate', () => {
     expect(longDate('nonsense', 'en')).toBe('nonsense');
   });
 
+  // Owner D25 (2026-12-20): the year only when it is not the current one.
   it('matches the short form the board and assignments already use', () => {
-    expect(shortDay('2027-02-10', 'en-GB')).toBe('Wed 10 Feb');
+    jest.useFakeTimers({ now: new Date('2027-01-15T10:00:00Z') });
+    try {
+      expect(shortDay('2027-02-10', 'en-GB')).toBe('Wed 10 Feb');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('names the year when the day is not in the current year', () => {
+    jest.useFakeTimers({ now: new Date('2026-12-23T10:00:00Z') });
+    try {
+      expect(shortDay('2027-02-10', 'en-GB')).toBe('Wed, 10 Feb 2027');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

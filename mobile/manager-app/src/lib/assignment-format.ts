@@ -1,4 +1,6 @@
 import type { AssignmentStatus, BadgeTone } from '@hotel-crm/mobile-shared';
+import i18next from 'i18next';
+import { formatDateTimeLabel } from '@hotel-crm/mobile-shared/src/lib/display-dates';
 
 /** Assignment status colour. CANCELLED and NO_SHOW are not the same fact. */
 export function assignmentTone(status: string): BadgeTone {
@@ -69,25 +71,16 @@ export function assignmentStatusLabel(
 }
 
 /**
- * An ISO timestamp as "YYYY-MM-DD HH:mm", in the DEVICE's zone.
+ * An ISO timestamp as Berlin wall-clock in the app language, e.g.
+ * "20 Dec, 14:30" (owner D14/D25, 2026-12-20).
  *
- * Several screens render the raw ISO string ("2026-09-23T04:12:07.881Z"),
- * which is unreadable and, worse, UTC: a manager reading 04:12 for a shift
- * that started at 06:12 Berlin time has been told the wrong thing.
- *
- * Local getters rather than `toLocaleString(..., { timeZone })`: Hermes ships
- * a trimmed Intl and a named zone is not reliably available on every device
- * this app runs on. Every user of this app is in `CALENDAR_TIMEZONE`
- * (Europe/Berlin), which is what their device is set to, so local IS Berlin
- * here -- stated explicitly because it is an assumption, not a guarantee.
+ * It used to build "YYYY-MM-DD HH:mm" from the device's local getters, on the
+ * reasoning that a named zone was not reliable under Hermes. The shared
+ * formatter now falls back to the device zone itself if Intl refuses the
+ * zone, so the screens get the owner's style without losing that guard.
  */
-export function formatDateTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(
-    d.getHours()
-  )}:${pad(d.getMinutes())}`;
+export function formatDateTime(iso: string, lang: string = i18next.language): string {
+  return formatDateTimeLabel(iso, lang);
 }
 
 /**

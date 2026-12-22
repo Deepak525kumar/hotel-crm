@@ -50,6 +50,7 @@ export * from './lib/api';
 export * from './lib/api-error-i18n';
 export * from './lib/locales';
 export * from './lib/scope';
+export * from './lib/display-dates';
 export * from './lib/persistent-storage';
 
 // Stores

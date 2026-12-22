@@ -44,7 +44,7 @@ export function ConsentStatusCard({
   withdrawing: boolean;
 }) {
   const theme = useTheme();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   if (loading) {
     return <ActivityIndicator style={styles.loader} />;
   }
@@ -57,7 +57,7 @@ export function ConsentStatusCard({
     );
   }
 
-  const description = statusDescription(status);
+  const description = statusDescription(status, i18n.language);
   const action = statusAction(status);
 
   return (

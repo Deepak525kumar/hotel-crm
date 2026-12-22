@@ -14,10 +14,11 @@ import { useTranslation } from 'react-i18next';
 import { formatMinutes } from '@/lib/room-plan';
 import { Badge, Button } from '@/components/ui';
 import { attendanceStatusTone } from '@/lib/attendance-status-tone';
+import { formatDateTimeLabel } from '@/lib/display-dates';
+import i18n from 'i18next';
 
 function formatDateTime(iso: string | null): string {
-  if (!iso) return '--';
-  return new Date(iso).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+  return iso ? formatDateTimeLabel(iso, i18n.language) : '--';
 }
 
 function InfoRow({ label, value, color }: { label: string; value: string; color?: string }) {

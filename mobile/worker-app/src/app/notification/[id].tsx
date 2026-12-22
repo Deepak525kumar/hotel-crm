@@ -16,6 +16,7 @@ import { api } from '@/lib/api';
 import { notificationDetails, notificationIcon } from '@/lib/notification-view';
 import { resolvePushTapRoute } from '@/lib/push-notifications';
 import { useNotificationStore } from '@/stores/notification-store';
+import { formatDateTimeLabel } from '@/lib/display-dates';
 
 export const NOTIFICATIONS_KEY = '/notifications';
 
@@ -71,7 +72,7 @@ export default function NotificationDetail() {
   const icon = notificationIcon(n.type);
   const rows = notificationDetails(n.data, n.message);
   const target = resolvePushTapRoute({ type: n.type, ...(n.data ?? {}) });
-  const when = new Date(n.created_at).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
+  const when = formatDateTimeLabel(n.created_at, i18n.language, { weekday: true });
 
   return (
     <ThemedView style={styles.container}>

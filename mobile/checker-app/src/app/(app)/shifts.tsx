@@ -16,6 +16,7 @@ import { useAuthStore } from '@/stores/auth-store';
 import { api } from '@/lib/api';
 import { Spacing } from '@/constants/theme';
 import type { WorkerAssignment } from '@/types/api';
+import { formatDayLabel, formatTimeLabel } from '@/lib/display-dates';
 
 /**
  * Schedule — the merge of the old "My Shifts" and "Calendar" tabs.
@@ -31,7 +32,7 @@ import type { WorkerAssignment } from '@/types/api';
  */
 
 function ShiftCard({ item, onPress }: { item: WorkerAssignment; onPress: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const isRework = Boolean(item.rework_of_assignment_id);
   // Reads the assignment's own fields. Gating this on work_request meant every
   // calendar-placed shift (i.e. all of them in production) showed no date at
@@ -63,11 +64,7 @@ function ShiftCard({ item, onPress }: { item: WorkerAssignment; onPress: () => v
 
         {day ? (
           <ThemedText type="small" themeColor="textSecondary">
-            {new Date(day as string).toLocaleDateString(undefined, {
-              weekday: 'short',
-              month: 'short',
-              day: 'numeric',
-            })}
+            {formatDayLabel(day as string, i18n.language)}
             {item.shift_start_time && item.shift_end_time
               ? `  ·  ${item.shift_start_time} – ${item.shift_end_time}`
               : ''}
@@ -77,8 +74,7 @@ function ShiftCard({ item, onPress }: { item: WorkerAssignment; onPress: () => v
         {item.attendance?.check_in_at ? (
           <ThemedText type="small" themeColor="textSecondary">
             {t('attendance.checkedInAt', {
-              time: new Date(item.attendance.check_in_at).toLocaleTimeString(),
-              defaultValue: `Checked in: ${new Date(item.attendance.check_in_at).toLocaleTimeString()}`,
+              time: formatTimeLabel(item.attendance.check_in_at, i18n.language),
             })}
           </ThemedText>
         ) : null}

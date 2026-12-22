@@ -533,7 +533,8 @@
     "missingRequired": "Missing required documents",
     "missingRequiredDesc": "Please upload the following missing documents:",
     "uploadFailedReason": "Upload failed: {{reason}}",
-    "uploadSuccess": "Document uploaded successfully"
+    "uploadSuccess": "Document uploaded successfully",
+    "expiresOn": "Expires {{date}}"
   },
   "hr": {
     "title": "HR & Payroll",

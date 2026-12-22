@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { BackLink } from '@/components/BackLink';
 import { translateApiError } from '../lib/api-error-i18n';
 import { useTheme } from '@/hooks/use-theme';
+import { formatMonthLabel } from '@/lib/display-dates';
 
 export default function HRScreen() {
   const theme = useTheme();
@@ -72,7 +73,7 @@ export default function HRScreen() {
       // passing `undefined` here rendered a German month inside an Arabic
       // sentence for anyone whose phone and app language disagree.
       t('hr.payslipConfirm', {
-        period: firstDay.toLocaleDateString(i18n.language, { month: 'long', year: 'numeric' }),
+        period: formatMonthLabel(firstDay, i18n.language),
       }),
       [
         { text: t('common.cancel'), style: 'cancel' },

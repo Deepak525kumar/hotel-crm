@@ -14,6 +14,7 @@ import { cleaningMinutes, isBoardCheckable, orderInspectionBoard } from '@/lib/b
 import { idealOf } from '@/lib/room-plan';
 import { calendarTimeOf } from '@/lib/calendar-dates';
 import type { Board, BoardRoom } from '@/types/api';
+import { formatDayLabel } from '@/lib/display-dates';
 
 /**
  * Rooms waiting for a check (ROOM_BOARD_PLAN step 5): by floor, oldest
@@ -26,9 +27,7 @@ import type { Board, BoardRoom } from '@/types/api';
  */
 /** "2026-12-14" -> "Mon 14 Dec" in the app language, Berlin calendar day. */
 export function carriedDayLabel(day: string, lang?: string): string {
-  return new Intl.DateTimeFormat(lang || undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Berlin' }).format(
-    new Date(`${day.slice(0, 10)}T12:00:00Z`)
-  );
+  return formatDayLabel(day.slice(0, 10), lang);
 }
 
 export function InspectionBoard({ board, onRefresh }: { board: Board; onRefresh: () => Promise<unknown> }) {

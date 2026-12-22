@@ -534,7 +534,8 @@
     "missingRequired": "مستندات مطلوبة ناقصة",
     "missingRequiredDesc": "يرجى رفع المستندات الناقصة التالية:",
     "uploadFailedReason": "فشل الرفع: {{reason}}",
-    "uploadSuccess": "Document uploaded successfully"
+    "uploadSuccess": "Document uploaded successfully",
+    "expiresOn": "ينتهي في {{date}}"
   },
   "hr": {
     "title": "الموارد البشرية والرواتب",

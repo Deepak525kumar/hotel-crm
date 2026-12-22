@@ -2,15 +2,14 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CALENDAR_TIMEZONE } from "@/lib/calendar";
 import type { DayPerson, HotelDay } from "@/lib/dashboard";
 import { Badge } from "@/components/ui";
 import { FillGapLinks } from "./FillGapLinks";
+import i18next from "i18next";
+import { formatTimeLabel } from "@/lib/display-dates";
 
 function time(iso: string | null): string | null {
-  return iso
-    ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", timeZone: CALENDAR_TIMEZONE })
-    : null;
+  return iso ? formatTimeLabel(iso, i18next.language) : null;
 }
 
 function PersonRow({ p, hotelId, day, live }: { p: DayPerson; hotelId: string; day: string; live: boolean }) {

@@ -15,6 +15,7 @@ import { api } from '@/lib/api';
 import { notificationIcon } from '@/lib/notification-view';
 import { useNotificationStore } from '@/stores/notification-store';
 import type { Notification } from '@/types/api';
+import { formatDateTimeLabel } from '@/lib/display-dates';
 
 /**
  * The notifications list. Every row opens the notification
@@ -28,7 +29,7 @@ function Row({ item, onPress }: { item: Notification; onPress: () => void }) {
   const { i18n } = useTranslation();
   const unread = !item.read_at;
   const icon = notificationIcon(item.type);
-  const when = new Date(item.created_at).toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'short' });
+  const when = formatDateTimeLabel(item.created_at, i18n.language);
   return (
     <Pressable
       onPress={onPress}

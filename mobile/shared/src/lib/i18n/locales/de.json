@@ -533,7 +533,8 @@
     "missingRequired": "Fehlende erforderliche Dokumente",
     "missingRequiredDesc": "Bitte laden Sie die folgenden fehlenden Dokumente hoch:",
     "uploadFailedReason": "Upload fehlgeschlagen: {{reason}}",
-    "uploadSuccess": "Document uploaded successfully"
+    "uploadSuccess": "Document uploaded successfully",
+    "expiresOn": "Läuft ab am {{date}}"
   },
   "hr": {
     "title": "Personal & Lohn",

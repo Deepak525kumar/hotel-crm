@@ -1,3 +1,6 @@
+import { formatDayLabel, formatTimeLabel } from '@/lib/display-dates';
+import i18n from 'i18next';
+
 // GD-18 narrow slice (OD-CAL-04 implementation-time default): "today" is
 // anchored to Europe/Berlin on the backend (matches Hotel.timezone's own
 // default, SPEC-CRM-001) — mirrored here so the client's "today"/"tomorrow"
@@ -29,12 +32,8 @@ export function calendarDateOf(iso: string): string {
 }
 
 /** Wall-clock time in the calendar timezone, for the same reason. */
-export function calendarTimeOf(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: CALENDAR_TIMEZONE,
-  });
+export function calendarTimeOf(iso: string, lang?: string): string {
+  return formatTimeLabel(iso, lang);
 }
 
 /**
@@ -54,17 +53,13 @@ export function formatDay(day: string, locale?: string): string {
   const key = day.length > 10 ? calendarDateOf(day) : day;
   // Parsed and formatted as UTC: a date-only key has no timezone, and reading
   // it in the device's would be an off-by-one west of Greenwich.
-  const d = new Date(`${key}T00:00:00.000Z`);
-  if (Number.isNaN(d.getTime())) return day;
-  return d.toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  return formatDayLabel(key, locale ?? i18n.language);
 }
 
 /** formatDay with the year, for dates that are not near today (start dates). */
 export function formatDate(day: string, locale?: string): string {
   const key = day.length > 10 ? calendarDateOf(day) : day;
-  const d = new Date(`${key}T00:00:00.000Z`);
-  if (Number.isNaN(d.getTime())) return day;
-  return d.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return formatDayLabel(key, locale ?? i18n.language, { weekday: false, year: 'always' });
 }
 
 /** Every ISO day from `start` to `end` inclusive, in order. Empty if reversed. */

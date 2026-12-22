@@ -6,6 +6,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Badge } from '@/components/ui';
 import { Elevation, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { formatDayLabel } from '@/lib/display-dates';
 
 type Tone = 'success' | 'danger' | 'warning' | 'neutral' | 'primary';
 
@@ -85,9 +86,7 @@ export function ShiftInfoCard({
   const theme = useTheme();
   const s = shiftStatusView(status);
   const date = day
-    ? new Intl.DateTimeFormat(i18n.language || undefined, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Berlin' }).format(
-        new Date(`${day.slice(0, 10)}T12:00:00Z`)
-      )
+    ? formatDayLabel(day.slice(0, 10), i18n.language, { weekday: 'long', month: 'long' })
     : null;
   const length = shiftLength(start, end);
 

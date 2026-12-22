@@ -11,6 +11,7 @@ import type { Broadcast, BroadcastEligibility, SkillTag } from '@/types/api';
 import { useTranslation } from 'react-i18next';
 import { BackLink } from '@/components/BackLink';
 import { translateApiError } from '../../lib/api-error-i18n';
+import { formatDayLabel } from '@/lib/display-dates';
 
 // Keys, resolved at render. The same four labels already live in the web
 // app's lib/skills.ts under these exact keys -- the drift that module was
@@ -32,7 +33,7 @@ function InfoRow({ label, value }: { label: string; value: string }) {
 }
 
 export default function OfferDetailScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
 
@@ -120,9 +121,7 @@ export default function OfferDetailScreen() {
           <ThemedView type="backgroundElement" style={styles.section}>
             <InfoRow
               label={t('fields.date')}
-              value={new Date(offer.shift_date).toLocaleDateString('en-US', {
-                weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
-              })}
+              value={formatDayLabel(offer.shift_date, i18n.language, { weekday: 'long', month: 'long', year: 'always' })}
             />
             <View style={styles.divider} />
             <InfoRow label={t('fields.time')} value={`${offer.shift_start_time} – ${offer.shift_end_time}`} />

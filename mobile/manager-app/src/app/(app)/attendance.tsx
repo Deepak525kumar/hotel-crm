@@ -45,6 +45,7 @@ import {
   rangeFor,
   type AttendanceRange,
 } from '@/lib/attendance-format';
+import { formatDayLabel } from '@hotel-crm/mobile-shared';
 
 /** Statuses offered in the filter sheet. LATE and ABSENT are also summary tiles. */
 const STATUSES = ['PRESENT', 'LATE', 'ABSENT', 'PARTIAL', 'EXCUSED'] as const;
@@ -167,8 +168,7 @@ export default function AttendanceScreen() {
 
   const dayLabel = (day: string) => {
     if (day === today) return t('common.today');
-    const d = new Date(`${day}T12:00:00Z`);
-    return d.toLocaleDateString(i18n.language, { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
+    return formatDayLabel(day, i18n.language, { weekday: 'long' });
   };
 
   const sheetFilterCount = (hotel ? 1 : 0) + (status && status !== 'LATE' && status !== 'ABSENT' ? 1 : 0);
