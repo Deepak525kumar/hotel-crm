@@ -2,7 +2,7 @@
   "expo": {
     "name": "FHM Worker",
     "slug": "worker-app",
-    "version": "1.0.5",
+    "version": "1.0.6",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -20,7 +20,7 @@
     "ios": {
       "icon": "./assets/images/icon.png",
       "bundleIdentifier": "com.fhmhotelservices.workerapp",
-      "buildNumber": "6",
+      "buildNumber": "7",
       "infoPlist": {
         "NSMicrophoneUsageDescription": "Orla uses the microphone so you can speak a message to the assistant instead of typing it.",
         "NSSpeechRecognitionUsageDescription": "Used only when you tap the microphone to dictate a message to Orla. Speech may be processed by Apple to turn it into text.",
