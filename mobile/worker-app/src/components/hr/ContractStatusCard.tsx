@@ -14,11 +14,13 @@ export function ContractStatusCard({
   loading,
   workerId,
   onUploadSuccess,
+  employmentStatus,
 }: {
   contract: ContractDto | null;
   loading: boolean;
   workerId: string;
   onUploadSuccess?: () => void;
+  employmentStatus?: string | null;
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -65,10 +67,15 @@ export function ContractStatusCard({
   }
 
   if (!contract) {
+    // C10 / W-R2 (2026-12-20): an ACTIVE employee with a payslip on file was
+    // told "No Active Contract. You do not have a contract in the system
+    // yet" -- read as "your job is not real". Some employments predate the
+    // in-app contract (imported, or onboarded on paper), so say what is true.
+    const active = employmentStatus === 'ACTIVE';
     return (
       <ThemedView type="backgroundElement" style={styles.card}>
-        <ThemedText type="smallBold" style={styles.emptyTitle}>{t("hr.noActiveContract")}</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary" style={styles.emptyDescription}>{t("hr.noContractYet")}</ThemedText>
+        <ThemedText type="smallBold" style={styles.emptyTitle}>{t(active ? 'hr.contractNotInApp' : 'hr.noActiveContract')}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary" style={styles.emptyDescription}>{t(active ? 'hr.contractNotInAppDesc' : 'hr.noContractYet')}</ThemedText>
       </ThemedView>
     );
   }

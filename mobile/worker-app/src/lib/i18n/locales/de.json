@@ -578,7 +578,9 @@
     "contractSavedTo": "Vertrag gespeichert unter {{uri}}",
     "contractDownloadFailed": "Der Vertrag konnte nicht heruntergeladen werden.",
     "contractModuleMissing": "Dieser App-Build enthält eine erforderliche Komponente nicht ({{module}}). Bitte aktualisieren oder installieren Sie die App neu und versuchen Sie es erneut.",
-    "uploadSignedScan": "Unterschriebenen Scan hochladen"
+    "uploadSignedScan": "Unterschriebenen Scan hochladen",
+    "contractNotInApp": "Vertrag nicht in der App",
+    "contractNotInAppDesc": "Ihre Beschäftigung ist aktiv, aber Ihr Vertrag ist nicht in der App hinterlegt. Bitte fragen Sie Ihre Führungskraft nach einer Kopie."
   },
   "consent": {
     "title": "Datenschutz-Einwilligung",

@@ -106,6 +106,10 @@ export function DocumentUploadItem({
         )}
         {isUploaded ? (
           <span className="text-sm font-medium text-green-700">{t("status.uploaded")}</span>
+        ) : disabled ? (
+          // A locked list (approved, or under review) offers no Upload button
+          // at all: a greyed one still read as "upload this" (WSTAFF-6).
+          <span className="text-sm text-gray-400" aria-hidden>—</span>
         ) : (
           <>
             <input

@@ -579,7 +579,9 @@
     "contractSavedTo": "تم حفظ العقد في {{uri}}",
     "contractDownloadFailed": "تعذّر تنزيل العقد.",
     "contractModuleMissing": "إصدار التطبيق هذا ينقصه مكوّن مطلوب ({{module}}). يرجى تحديث التطبيق أو إعادة تثبيته ثم المحاولة مرة أخرى.",
-    "uploadSignedScan": "رفع النسخة الموقعة"
+    "uploadSignedScan": "رفع النسخة الموقعة",
+    "contractNotInApp": "العقد غير موجود في التطبيق",
+    "contractNotInAppDesc": "عملك نشط، لكن عقدك غير محفوظ في التطبيق. اطلب نسخة من مديرك."
   },
   "consent": {
     "title": "الموافقة على حماية البيانات",

@@ -578,7 +578,9 @@
     "contractSavedTo": "Contract saved to {{uri}}",
     "contractDownloadFailed": "The contract could not be downloaded.",
     "contractModuleMissing": "This app build is missing a required component ({{module}}). Please update or reinstall the app, then try again.",
-    "uploadSignedScan": "Upload signed scan"
+    "uploadSignedScan": "Upload signed scan",
+    "contractNotInApp": "Contract not in the app",
+    "contractNotInAppDesc": "Your employment is active, but your contract is not stored in the app. Ask your manager for a copy."
   },
   "consent": {
     "title": "Data-protection consent",

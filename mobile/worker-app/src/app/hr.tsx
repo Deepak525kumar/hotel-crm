@@ -110,7 +110,7 @@ export default function HRScreen() {
         )}
 
         <ThemedText type="smallBold" style={styles.sectionTitle}>{t("hr.contractStatus")}</ThemedText>
-        <ContractStatusCard contract={contract} loading={loading} workerId={user.id} />
+        <ContractStatusCard contract={contract} loading={loading} workerId={user.id} employmentStatus={user.employment_status} />
 
         <PayslipRequestsList
           requests={requests}

@@ -578,7 +578,9 @@
     "contractSavedTo": "Contrat enregistré dans {{uri}}",
     "contractDownloadFailed": "Le contrat n’a pas pu être téléchargé.",
     "contractModuleMissing": "Cette version de l’application ne contient pas un composant requis ({{module}}). Veuillez mettre à jour ou réinstaller l’application, puis réessayer.",
-    "uploadSignedScan": "Téléverser le scan signé"
+    "uploadSignedScan": "Téléverser le scan signé",
+    "contractNotInApp": "Contrat absent de l'application",
+    "contractNotInAppDesc": "Votre emploi est actif, mais votre contrat n'est pas enregistré dans l'application. Demandez-en une copie à votre responsable."
   },
   "consent": {
     "title": "Consentement à la protection des données",

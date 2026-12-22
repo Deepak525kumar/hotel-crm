@@ -108,9 +108,17 @@ export default function MyOnboardingPage() {
           <Card title={isReonboarding ? "Your Documents" : "Required Documents"}>
             <div className="p-4 border-b border-gray-100 dark:border-gray-800">
               <p className="text-sm text-gray-600 dark:text-gray-400">
-                {isReonboarding
-                  ? "Welcome back — the documents from your previous engagement are still on file and do not need to be uploaded again. Only your contract is re-checked."
-                  : "Please upload all required documents listed below. Once all documents are uploaded, you can submit your application for review."}
+                {/* One instruction per state (WSTAFF-6, 2026-12-20): an ACTIVE
+                    worker read "Your onboarding is complete" above "Please
+                    upload all required documents", and someone under review
+                    was told to upload with the list locked. */}
+                {isActive
+                  ? "Your onboarding is complete. These are the documents on file."
+                  : isSubmitted
+                    ? "Your application is under review. Documents cannot be changed while your manager reviews them."
+                    : isReonboarding
+                      ? "Welcome back — the documents from your previous engagement are still on file and do not need to be uploaded again. Only your contract is re-checked."
+                      : "Please upload all required documents listed below. Once all documents are uploaded, you can submit your application for review."}
               </p>
             </div>
             <DocumentUploadList 

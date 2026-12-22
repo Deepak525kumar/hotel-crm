@@ -8,6 +8,7 @@ import { DocumentsList } from '@/components/documents/DocumentsList';
 import type { WorkerDocument, DocumentCompleteness, DocumentCategory } from '@hotel-crm/mobile-shared';
 import { useTranslation } from 'react-i18next';
 import { BackLink } from '@/components/BackLink';
+import { asksForMissingDocuments } from '@/lib/document-formatting';
 
 // For the completeness banner translation
 const CATEGORY_LABEL_KEY: Record<DocumentCategory, string> = {
@@ -94,7 +95,7 @@ export default function DocumentsScreen() {
 
   if (!user) return null;
 
-  const showCompletenessBanner = completeness && !completeness.is_complete && completeness.missing_categories.length > 0;
+  const showCompletenessBanner = asksForMissingDocuments(user?.employment_status, completeness) && completeness;
 
   return (
     <ThemedView style={styles.container}>
