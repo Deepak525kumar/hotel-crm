@@ -828,7 +828,8 @@
     "anySkill": "کوئی بھی مہارت",
     "raiseBroadcastAction": "کام کی درخواست بھیجیں",
     "slotClaimedByOther": "کسی اور نے یہ جگہ آپ سے ذرا پہلے لے لی — کوئی شفٹ تفویض نہیں ہوئی۔",
-    "checkersNeeded": "مطلوبہ چیکرز"
+    "checkersNeeded": "مطلوبہ چیکرز",
+    "noneEligible": "شائع ہو گئی، لیکن ابھی کوئی اسے نہیں لے سکتا: ٹیم میں اس مہارت والا کوئی اس دن فارغ نہیں۔"
   },
   "onboarding": {
     "managerReview": "مینیجر کا جائزہ",

@@ -624,7 +624,7 @@ export class JobRequestService extends BaseService {
    * service (or any future PR 9.8/9.9 logic) may read `position` back as
    * authoritative for a broadcast; only skill_slots may be.
    */
-  async raiseBroadcast(input: RaiseBroadcastInput, actor: Actor): Promise<WorkRequestDto> {
+  async raiseBroadcast(input: RaiseBroadcastInput, actor: Actor): Promise<WorkRequestDto & { eligible_count: number }> {
     const hotel = await this.prisma.hotel.findUnique({ where: { id: input.hotel_id } });
     if (!hotel || hotel.deleted_at) throw new NotFoundError('Hotel not found');
 
@@ -661,7 +661,7 @@ export class JobRequestService extends BaseService {
       .map((s) => `${s.headcount}x ${s.skill ?? 'Any skill'}`)
       .join(', ');
 
-    const { wr, slots } = await this.prisma.$transaction(async (tx) => {
+    const { wr, slots, eligibleCount } = await this.prisma.$transaction(async (tx) => {
       const created = await tx.jobRequest.create({
         data: {
           hotel_id: input.hotel_id,
@@ -690,7 +690,7 @@ export class JobRequestService extends BaseService {
       // pattern enqueueRosterPublished() uses below — the notification
       // enqueue can never be created for a broadcast that didn't commit, or
       // be lost for one that did.
-      await this.enqueueBroadcastNotifications(tx, created, created.skill_slots);
+      const eligibleCount = await this.enqueueBroadcastNotifications(tx, created, created.skill_slots);
       
       await this.logAudit(actor.userId, actor.role, 'CREATE', 'WORK_REQUEST', created.id, {
         hotel_id: created.hotel_id,
@@ -698,10 +698,14 @@ export class JobRequestService extends BaseService {
         skills: input.skills,
       }, undefined, undefined, undefined, tx);
       
-      return { wr: created, slots: created.skill_slots };
+      return { wr: created, slots: created.skill_slots, eligibleCount };
     });
 
-    return this.toDto(wr, slots);
+    // eligible_count (additive, MA-BC-1, 2026-12-20 audit): how many people
+    // this broadcast actually reached. A broadcast no one is eligible for --
+    // wrong skill, nobody free, an empty roster -- used to read as published
+    // like any other, and the shift simply never filled. The clients warn on 0.
+    return { ...this.toDto(wr, slots), eligible_count: eligibleCount };
   }
 
   /**
@@ -905,10 +909,12 @@ export class JobRequestService extends BaseService {
     tx: DatabaseTransaction,
     wr: JobRequest,
     skillSlots: JobRequestSkillSlot[]
-  ): Promise<void> {
+  ): Promise<number> {
     const eligibility = await this.computeBroadcastEligibility(wr, skillSlots);
+    const reached = new Set<string>();
     for (const slot of eligibility.slots) {
       for (const workerId of slot.eligible_worker_ids) {
+        reached.add(workerId);
         await notificationService.enqueue(
           {
             recipientId: workerId,
@@ -928,6 +934,8 @@ export class JobRequestService extends BaseService {
         );
       }
     }
+    // Distinct people: one person eligible for two slots is one person reached.
+    return reached.size;
   }
 
   /**

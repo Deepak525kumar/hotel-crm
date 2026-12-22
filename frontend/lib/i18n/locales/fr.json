@@ -827,7 +827,8 @@
     "anySkill": "Toute compétence",
     "raiseBroadcastAction": "Créer la demande de mission",
     "slotClaimedByOther": "Quelqu’un d’autre a pris cette place juste avant vous — aucun service n’a été attribué.",
-    "checkersNeeded": "Contrôleurs requis"
+    "checkersNeeded": "Contrôleurs requis",
+    "noneEligible": "Publiée, mais personne ne peut encore la prendre : personne de l'équipe ayant cette compétence n'est libre ce jour-là."
   },
   "onboarding": {
     "managerReview": "Validation par le responsable",

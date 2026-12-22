@@ -827,7 +827,8 @@
     "anySkill": "Beliebige Fähigkeit",
     "raiseBroadcastAction": "Jobanfrage erstellen",
     "slotClaimedByOther": "Jemand anderes hat diesen Platz kurz vor Ihnen belegt — es wurde keine Schicht zugewiesen.",
-    "checkersNeeded": "Benötigte Prüfer"
+    "checkersNeeded": "Benötigte Prüfer",
+    "noneEligible": "Veröffentlicht, aber noch kann niemand sie annehmen: Niemand im Team mit dieser Fähigkeit hat an dem Tag frei."
   },
   "onboarding": {
     "managerReview": "Manager-Prüfung",

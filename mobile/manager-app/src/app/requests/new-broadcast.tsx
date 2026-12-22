@@ -86,7 +86,11 @@ export default function NewBroadcast() {
         ...(rate.trim() && Number(rate) > 0 ? { hourly_rate: Number(rate) } : {}),
         skills: lines.map((l) => ({ skill: l.skill, headcount: Number(l.headcount.trim()) })),
       });
-      toast.show(t('fields.updated'), 'success');
+      // MA-BC-1 / MA-BC-2 (2026-12-20 audit): it said "Updated" either way,
+      // so a broadcast that reached nobody looked like any other. Zero
+      // eligible is a warning; an older backend (no field) gets "Published".
+      if (created.eligible_count === 0) toast.show(t('requests.noneEligible'), 'neutral');
+      else toast.show(t('requests.published'), 'success');
       router.replace(`/request/${created.id}`);
     } catch (e) {
       toast.show(translateApiError(e, t), 'danger');

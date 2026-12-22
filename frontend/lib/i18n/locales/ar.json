@@ -828,7 +828,8 @@
     "anySkill": "أي مهارة",
     "raiseBroadcastAction": "إنشاء طلب عمل",
     "slotClaimedByOther": "حجز شخص آخر هذا المكان قبلك مباشرة — لم يتم إسناد أي وردية.",
-    "checkersNeeded": "المدققون المطلوبون"
+    "checkersNeeded": "المدققون المطلوبون",
+    "noneEligible": "تم النشر، لكن لا أحد يستطيع قبوله بعد: لا يوجد في الفريق من لديه هذه المهارة ومتاح في ذلك اليوم."
   },
   "onboarding": {
     "managerReview": "مراجعة المدير",

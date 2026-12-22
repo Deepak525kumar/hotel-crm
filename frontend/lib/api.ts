@@ -463,8 +463,9 @@ export const workRequestsApi = {
    * immediately (OPEN) — there is no DRAFT step for a broadcast. Gated
    * server-side by FEATURE_JOBDISPATCH_PHASE2 (404 while disabled).
    */
+  /** eligible_count: distinct people reached (additive, MA-BC-1, 2026-12-20). */
   raiseBroadcast: (input: RaiseBroadcastInput) =>
-    apiFetch<WorkRequest>("/work-requests/broadcasts", {
+    apiFetch<WorkRequest & { eligible_count?: number }>("/work-requests/broadcasts", {
       method: "POST",
       body: input,
     }),

@@ -708,7 +708,9 @@ export const api = {
       description?: string;
       skills: { skill: string | null; headcount: number }[];
     }) =>
-      request<WorkRequest>('/work-requests/broadcasts', {
+      // eligible_count: distinct people the broadcast reached (additive,
+      // MA-BC-1, 2026-12-20); absent from a backend older than the field.
+      request<WorkRequest & { eligible_count?: number }>('/work-requests/broadcasts', {
         method: 'POST',
         body: JSON.stringify(input),
       }),

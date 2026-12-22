@@ -82,6 +82,9 @@ function NewBroadcastForm() {
   });
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Set when the broadcast was published but reached nobody (MA-BC-1): the
+  // page stays to say so instead of moving on as if it had gone out.
+  const [unreachedId, setUnreachedId] = useState<string | null>(null);
 
   const { data: selectedHotel } = useHotel(form.hotel_id);
   const today = selectedHotel
@@ -182,6 +185,11 @@ function NewBroadcastForm() {
 
     try {
       const created = await workRequestsApi.raiseBroadcast(input);
+      if (created.eligible_count === 0) {
+        setUnreachedId(created.id);
+        setSubmitting(false);
+        return;
+      }
       router.replace(`/requests/broadcasts/${created.id}`);
     } catch (err) {
       setError(
@@ -353,8 +361,20 @@ function NewBroadcastForm() {
 
             <FormError>{dateTimeError ?? error}</FormError>
 
+            {unreachedId && (
+              <div
+                role="status"
+                className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+              >
+                <p>{t("requests.noneEligible")}</p>
+                <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => router.replace(`/requests/broadcasts/${unreachedId}`)}>
+                  {t("common.ok")}
+                </Button>
+              </div>
+            )}
+
             <div className="flex justify-end gap-3 pt-2">
-              <Button type="submit" loading={submitting} disabled={submitting || !valid}>
+              <Button type="submit" loading={submitting} disabled={submitting || !valid || unreachedId !== null}>
                 {t("requests.raiseBroadcastAction")}
               </Button>
             </div>

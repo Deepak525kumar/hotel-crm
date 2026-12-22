@@ -827,7 +827,8 @@
     "anySkill": "Any skill",
     "raiseBroadcastAction": "Raise job request",
     "slotClaimedByOther": "Someone else claimed this slot just before you — no shift was assigned.",
-    "checkersNeeded": "Checkers needed"
+    "checkersNeeded": "Checkers needed",
+    "noneEligible": "Published, but nobody can take it yet: no one on the roster with this skill is free that day."
   },
   "onboarding": {
     "managerReview": "Manager Review",
