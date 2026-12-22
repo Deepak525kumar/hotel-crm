@@ -201,6 +201,28 @@ git status --short          # MUST be clean — delete any scratch-*.ts / *.mjs 
 **Always delete scratch scripts and test harnesses.** Multiple past runs left
 `fix_*.py`, `check_db.*`, `configure_s3.sh`, and `e2e-*.mjs` files behind in the repo root.
 
+## 6. Production run (2026-12-20 traversal)
+
+The 2026-12-20 traversal ran against **production** (`deepcleaninghub.de`), not a dev stack. The
+run wrote real rows to the production database. This section covers that run only. Everything
+above is for a dev stack.
+
+- **Tenant tag:** `demo-20261220`. Every row and object the run created carries this tag.
+- **Seed:** `backend/src/scripts/seed-prod-demo.ts`. **Teardown:** `backend/src/scripts/teardown-prod-demo.ts`.
+  Both are untracked files, not part of the repository history.
+- **Teardown must delete the S3 objects as well as the rows** (TD-1). A teardown that removes the
+  rows and leaves the objects is a FAIL.
+- **Test output must never print configuration** (TEST-1, fixed): no environment values, no
+  connection strings, no secrets. Check seed and teardown output for these before you paste any of
+  it into a run log.
+
+Verify the teardown at the data layer, not from its exit message:
+
+1. For each table the seed wrote to, count the rows where the tenant tag is `demo-20261220`.
+   **PASS:** `0` in every table.
+2. For each S3 key the seed recorded, run `aws s3api head-object`.
+   **PASS:** every key returns not found.
+
 ## Pass criteria
 
 - [ ] `pg_isready` reports accepting connections
@@ -210,3 +232,4 @@ git status --short          # MUST be clean — delete any scratch-*.ts / *.mjs 
 - [ ] Admin login returns a token; both hotel groups and hotels exist with correct FKs
 - [ ] Manager is `ACTIVE` **and** assigned (`Hotel.manager_user_id` set — verify by reading it)
 - [ ] Flag states recorded in the run log
+- [ ] Production run: teardown leaves no rows tagged `demo-20261220` and no S3 objects (TD-1); no configuration printed in output (TEST-1)

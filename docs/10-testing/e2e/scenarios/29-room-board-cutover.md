@@ -9,7 +9,7 @@ Covers ROOM_BOARD_PLAN steps 1–6 as one flow on real data:
 
 Governing records: ADR-076, `docs/implementation/ROOM_BOARD_PLAN.md`, `docs/ops/ROOM_BOARD_CUTOVER.md`.
 
-**Status:** New scenario, added 2026-12-13. **Not yet run live.** Every step has a real-Postgres test behind it:
+**Status:** New scenario, added 2026-12-13. **Partly run on production 2026-12-20** (setup, occupancy, checker verification, rework, Orla room answer). Steps outside that run stay open. Every step has a real-Postgres test behind it:
 - `housekeeping-board.db.test.ts`
 - `housekeeping-inspection.db.test.ts`
 - `chatbot-housekeeping-tools.db.test.ts`
@@ -42,6 +42,9 @@ Those tests are not a substitute for this run.
 5. **Cleaner start.**
    - Action: worker A taps 102 → Start. Worker B then taps 102 → Start.
    - Expected: B is refused, naming A. Typing 102 on an old binary is also refused, naming A.
+   - A start on a future-dated shift is refused. So is a start before the shift has checked in, as
+     finishing already is [WM-13, HK-1, 2026-12-20 traversal]. Read the start field back from
+     Postgres: it stays null.
 6. **Cleaner finish via Orla.**
    - Action: A says "done with 102".
    - Expected: Orla points to "finish room 102". A says that and confirms. Exactly one `RoomLog` for 102; the RoomDay is INSPECTION.
@@ -56,11 +59,17 @@ Those tests are not a substitute for this run.
    - Expected: PASSED, score 25, RoomDay CLEAN. A second submit for the same room is refused (409) and nothing is written.
 10. **Orla, checker.**
     - Action: the checker asks "which rooms can I check?".
-    - Expected: lists only INSPECTION rooms, with the cleaner's name.
+    - Expected: lists only INSPECTION rooms, with the cleaner's name. It never says there is no room
+     list [CK-3, 2026-12-20 traversal].
 11. **Cutover switch.**
     - Expected with the switch ON: a worker's Orla has no `rooms.my_rooms` / `rooms.fix_my_room` (`GET /chatbot/tools`), and the old "My rooms" chip is refused.
     - Switch it OFF (runbook), reload: both are back, and the new binaries show the typed screens.
     - Switch it ON again.
+
+12. **Copy from the previous day [WM-2, 2026-12-20 traversal].**
+    - Action: tomorrow, copy today's room assignments forward (the copy action on the board).
+    - Expected: the copied rows are not CLEAN. Read the `RoomDay` rows back from Postgres and check
+      their status.
 
 ## Knowingly untested here
 

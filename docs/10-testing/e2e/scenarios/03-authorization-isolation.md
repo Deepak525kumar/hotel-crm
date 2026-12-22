@@ -137,6 +137,76 @@ Manager why their review queue is empty"); the Manager side lost its explicit me
 nothing has restored it. Fix: reinstate the `manager` branch's `ForbiddenError`, mirroring the
 RM one, in `getReviewQueue()`.
 
+## Step 9 — Blocklist is hidden from checkers outside the group and from all workers (SEC-3, 2026-12-20 traversal)
+
+```bash
+# checker whose group is A, hotel B belongs to group B
+curl -s -w "\n%{http_code}\n" http://localhost:3001/api/v1/employees/hotels/<HOTEL_B>/blocklist \
+  -H "Authorization: Bearer $CHECKER_T"
+# worker at hotel A
+curl -s -w "\n%{http_code}\n" http://localhost:3001/api/v1/employees/hotels/<HOTEL_A>/blocklist \
+  -H "Authorization: Bearer $WT"
+```
+
+Before the calls, read the blocklist rows for hotel A from Postgres. Record one reason text that is not empty.
+
+**PASS:**
+- checker, other group: `403`, and the body contains no blocklist entry and no reason text;
+- worker, own hotel: `403`, and the body contains no blocklist entry and no reason text;
+- the blocklist rows are still in Postgres after both calls (the refusal did not change them).
+
+## Step 10 — A regional manager may change a manager's email only inside their group (SEC-1, 2026-12-20 traversal)
+
+Owner decision D7 (2026-12-20): a regional manager may change a manager's email inside their own
+hotel group. A regional manager from another group may not.
+
+```bash
+# RM of the manager's group
+curl -s -o /dev/null -w "%{http_code}\n" -X PUT http://localhost:3001/api/v1/users/<MANAGER_ID>/email \
+  -H "Authorization: Bearer $RM_A_T" -H "Content-Type: application/json" \
+  -d '{"email":"e2e-mgr-rmchange@test.local"}'
+# RM of another group, with a different new address
+curl -s -o /dev/null -w "%{http_code}\n" -X PUT http://localhost:3001/api/v1/users/<MANAGER_ID>/email \
+  -H "Authorization: Bearer $RM_B_T" -H "Content-Type: application/json" \
+  -d '{"email":"e2e-mgr-rmother@test.local"}'
+```
+
+Read the address back from Postgres after each call:
+`SELECT email FROM "User" WHERE id='<MANAGER_ID>';`
+
+**PASS:**
+- same-group RM: `200`, and Postgres holds `e2e-mgr-rmchange@test.local`;
+- other-group RM: `403`, and Postgres still holds the address from before this call (not `e2e-mgr-rmother@test.local`).
+
+## Step 11 — A checker sees only their group's hotels and the hotels they are rostered at (API-1, 2026-12-20 traversal)
+
+Owner decision D5/D22 (2026-12-20). A checker sees hotels in their own employment group, plus any
+hotel they are rostered at that day. A hotel in another group is not in the list, and its detail
+is refused. This is no longer an open question.
+
+```bash
+curl -s http://localhost:3001/api/v1/crm/hotels -H "Authorization: Bearer $CHECKER_T"
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3001/api/v1/crm/hotels/<HOTEL_B> \
+  -H "Authorization: Bearer $CHECKER_T"
+```
+
+Build the expected set from Postgres: the hotels whose `hotel_group_id` is the checker's group,
+plus the hotels in `WorkerAssignment` rows for this checker on today's Berlin date. Compare it with
+the hotel ids in the list response.
+
+**PASS:**
+- the list ids equal the expected set exactly; hotel B is absent;
+- `GET /crm/hotels/<HOTEL_B>` returns `403`.
+
+## Step 12 — A worker cannot read retention eligibility (SEC-4, 2026-12-20 traversal)
+
+```bash
+curl -s -w "\n%{http_code}\n" http://localhost:3001/api/v1/retention/eligibility \
+  -H "Authorization: Bearer $WT"
+```
+
+Read the eligible ids from Postgres first. **PASS:** `403`, and the body contains none of those ids.
+
 ---
 
 ## Pass criteria summary
@@ -150,6 +220,10 @@ RM one, in `getReviewQueue()`.
 - [ ] Reviewer document access follows scope; worker self-access works, cross-worker doesn't
 - [ ] Worker at the manager-only URL renders no applicant data
 - [ ] Admin has no "My Onboarding"; worker has no "Review Queue"
+- [ ] Checker other-group blocklist and any worker blocklist: `403`, no entry in the body (SEC-3)
+- [ ] Same-group RM changes a manager's email (`200`, read back from Postgres); other-group RM `403`, email unchanged (SEC-1, D7)
+- [ ] Checker `GET /crm/hotels` equals own group plus rostered hotels; other-group detail `403` (API-1, D5/D22)
+- [ ] Worker `GET /retention/eligibility`: `403` (SEC-4)
 - [x] Deactivated manager loses scope (`scope_hotel_id: null`) — **but** see the open defect
       below: the queue call itself returns `200 []`, not the documented `403`
 

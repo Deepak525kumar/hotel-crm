@@ -125,6 +125,20 @@ diagnosing a "the email went to junk" report.
 
 ---
 
+## Step 5 — Demo and test domains are suppressed, not sent [APPLE-R1, D12, 2026-12-20 traversal]
+
+Addresses at `demo.com` and `*.invalid` are on the suppression list
+(`EMAIL_SUPPRESSED_DOMAINS`). A demo or App Review account must never get mail from a
+third-party domain.
+
+Trigger a password reset for an account on one of those domains. Use a stubbed mailer only.
+Never send a real email to check this.
+
+**PASS:** the outbox event for that address reads back as `SUPPRESSED` in Postgres. The stubbed
+mailer records zero sends. A `DELIVERED` row for that address is a FAIL.
+
+---
+
 ## What sends email at all
 
 Eight notification types, out of thirty-two. Everything else is PUSH-only, and

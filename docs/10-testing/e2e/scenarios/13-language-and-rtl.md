@@ -95,10 +95,50 @@ already finished loading.
 the real `setUser` action directly (not `.setState`) so it actually exercises the fix rather
 than the component effect the earlier tests in that file deliberately bypass.
 
+## Step 4 — Settings is fully translated in DE and AR (WSTAFF-10, 2026-12-20 traversal)
+
+1. Set the worker's language to `de` with `PUT /auth/profile`. Read `preferred_language` from Postgres
+   for that account, to confirm the value saved.
+2. Open Settings. **PASS:** no English label, button or heading is visible. Each visible string is the
+   German catalogue value.
+3. Repeat with `ar`. Each visible string must be the Arabic catalogue value.
+
+**FAIL:** any English string on Settings in `de` or `ar`. This is a failure of the existing
+"translated" criterion, not a new one.
+
+## Step 5 — Dates and times follow the locale and Berlin time (WSTAFF-8, W-R3, WM-4, 2026-12-20 traversal)
+
+Owner decision D14/D25. Dates are shown in **Europe/Berlin** time, in the **user's language**, with a
+**24-hour clock**. The **year** is shown only when it is not the current year.
+
+Owner example, as given: `So., 20. Dez. 2026, 14:30`. It is a format sample: shown
+in 2026, the same date reads `So., 20. Dez., 14:30` (implemented as `year: 'auto'` in each
+package's `display-dates.ts`, fix C8).
+
+1. Pick a shift or other record with a timestamp. Read the timestamp from Postgres in UTC.
+2. Convert it to Europe/Berlin time by hand, and note the local time and the local date.
+3. Open the screen that shows the record, in `de`, then in `ar`.
+   **PASS:** the displayed time equals the Berlin time from step 2, on a 24-hour clock, and the date is
+   in the user's language.
+4. Check the year rule with one date in the current year and one date in a past year. The current-year
+   date must have no year. The past-year date must show its year.
+
+
+## Step 6 — The Orla button does not cover Settings in RTL (WSTAFF-11, 2026-12-20 traversal)
+
+Set the language to `ar` (RTL), and open Settings.
+
+**PASS:** the Orla button's bounding box does not overlap the bounding box of any Settings control
+(read both with `boundingBox()` in the browser harness). A screenshot must also show no overlap.
+**FAIL:** the Orla button covers any Settings control.
+
 ---
 
 ## Pass criteria summary
 
+- [ ] Settings fully translated in DE and AR, with no English string (Step 4, WSTAFF-10)
+- [ ] Dates and times: Berlin time, locale language, 24-hour clock, year rule (Step 5, WSTAFF-8, W-R3, WM-4)
+- [ ] Orla button clear of Settings controls in RTL (Step 6, WSTAFF-11)
 - [x] All six locales persist via `PUT /auth/profile`; a seventh is rejected with the exact
       enum list
 - [x] A fresh login (no reload) renders the correct language AND, for `ar`/`ur`, the correct

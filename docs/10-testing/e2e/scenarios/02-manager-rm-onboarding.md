@@ -162,6 +162,29 @@ the target hotel's manager, and the group's RM.
   is an actor whose queue actually contains that record
 - an applicant never reviews their own application
 
+## Step 10 — The creator keeps role-change rights only while the worker is in scope (SEC-5, 2026-12-20 traversal)
+
+The role-change branch for a regional manager (`backend/src/modules/users/service.ts`, the
+`actorRole === 'regional_manager'` block, about line 1098) lets the creator through even when the
+target is outside the RM's group: `user.created_by_id !== actorId` is the exemption. So an RM who
+created a worker keeps role-change rights after that worker moves to another group. That is the
+defect to test.
+
+Setup: an RM in group A creates a worker at a hotel in group A. Move the worker to group B (through
+the real assignment path). Then, as the RM from group A:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" -X PUT http://localhost:3001/api/v1/users/<WORKER_ID>/role \
+  -H "Authorization: Bearer $RM_A_T" -H "Content-Type: application/json" \
+  -d '{"role":"CHECKER"}'
+```
+
+Read `User.role` and the worker's `EmploymentRecord.hotel_group_id` from Postgres before and after.
+
+**PASS:** `403` ("User is not in your scope"), and both values are unchanged in Postgres.
+**FAIL:** `200`, or any change in the database. The exemption exists only for the redirect-after-create
+flow, so it should not reach a worker who is no longer in scope.
+
 ## Pass criteria summary
 
 - [ ] Admin must supply `target_hotel_group_id` for a Manager app; RM auto-fills its own
@@ -173,6 +196,7 @@ the target hotel's manager, and the group's RM.
 - [ ] Approve leaves **all** scope pointers null, including `Hotel.manager_user_id`
 - [ ] Assign writes both the EmploymentRecord fields and the Hotel/HotelGroup FK
 - [ ] No `password_hash` in any lifecycle or assign response
+- [ ] RM who created a worker loses role-change rights once the worker is out of scope (SEC-5)
 
 ## Defects this scenario has caught
 

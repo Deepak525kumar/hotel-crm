@@ -155,6 +155,25 @@ top-level import of an Expo module whose native half is absent throws during mod
 and takes down every importer — that failure presents misleadingly, as
 `Route "./shift/[id].tsx" is missing the required default export`.
 
+## Step 6c — Documents screen agrees with the database after activation (W-DOC, W-R1, MA-27, 2026-12-20 traversal)
+
+Run this on an account that went through the real path (Scenario 01 Steps 1–7). **Do not use a
+demo-seed account.** A production query on 2026-12-23 showed that only demo-seed accounts lack a
+contract and documents, so a seed account proves nothing here.
+
+1. Read the account's documents from Postgres: one `WorkerDocument` row per category. Note which
+   categories are missing.
+2. Call `GET /documents/workers/<WORKER_USER_ID>/documents/completeness` with the account's own token.
+   Its `missing_categories` must equal the set from step 1.
+3. Open the Documents screen in the worker app (or the web app) for that account.
+   The list of missing categories on screen must match `missing_categories`.
+4. Check the banner. Fix C10 (2026-12-23): the "missing documents" banner shows **only while the
+   employment status is `PENDING`**. Read `EmploymentRecord.status` from Postgres.
+   **PASS:** for an `ACTIVE` account, no "missing documents" banner is shown, even if
+   `missing_categories` is not empty. For a `PENDING` account with a non-empty list, the banner is shown.
+
+**FAIL:** the screen list and `missing_categories` disagree, or an `ACTIVE` account sees the banner.
+
 ---
 
 ## Step 7 — Cleanup
@@ -179,6 +198,7 @@ Delete objects you created and note any test rows left in the DB.
 - [ ] Stub-mode behaviour understood and prod config confirmed
 - [ ] Malware-seam tests pass; no claim of real detection
 - [ ] Upload verified **from the worker app**, not only via `curl` (Step 6b)
+- [ ] After activation, the Documents screen's missing list matches `missing_categories`, read against Postgres; banner only while PENDING (Step 6c, W-DOC, W-R1)
 
 ## Defects this scenario has caught
 

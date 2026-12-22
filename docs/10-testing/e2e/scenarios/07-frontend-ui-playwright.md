@@ -140,6 +140,20 @@ See scenario 05 step 6. At most one successful approval; one history row.
 - Already-`ACTIVE` worker → `/onboarding`: **no Submit button**. (Known: the surrounding copy
   is still stale — scenario 06 §H.)
 
+**Expected refusals, direct URL (2026-12-20 traversal; fix C11, 2026-12-21 to 23).** The sidebar
+hides these routes, so a direct URL must be refused too. Hidden is not refused. For each row,
+type the URL into the address bar, then check the network log for the API call the page makes.
+
+| Role | Routes that must be refused |
+|---|---|
+| worker | `/hotels`, `/requests`, `/payslips`, `/inspections`, `/archive`, `/analytics` |
+| checker | `/rooms` |
+| regional_manager and manager | `/inspections`, `/rooms` |
+
+**PASS:** the page renders no record data for the route. The API call it makes returns `403`, or the
+page redirects. Record which of the two happened. A `200` with data is a FAIL. These cover WSTAFF-3,
+WSTAFF-4, WSTAFF-7, WSTAFF-14, WM-14 and RM-NAV-1.
+
 ## Step 9 — Assign from the UI
 
 **CLOSED, corrected 2026-09-02 — the "no assign UI" claim is stale in two directions.**
@@ -187,10 +201,36 @@ rather than guessed. Three new unit tests in `users.test.ts`. Full backend suite
 
 **PASS:** no `pageerror`, and no console errors other than the benign pre-auth 401s.
 
+**Also (2026-12-20 traversal, WSTAFF-16): no failing background calls.** In the network log, every
+API call the pages make returns 2xx, or the expected `401` on the login page. A `403` or `500` from a
+background call is a FAIL, even when the screen looks correct.
+
+## Step 11 — Checker: History → Details opens (WSTAFF-5, 2026-12-20 traversal)
+
+As a checker with at least one rated assignment, open History and choose **Details** on a row.
+
+1. Note the rating id in the page URL, and read the `Rating` row from Postgres for that id.
+   The `Rating` must belong to this checker's own assignment.
+2. **PASS:** the Details page opens with no `403` in the network log, and the score on screen equals
+   the `Rating` row.
+3. **FAIL:** a `403`, a blank page, or a score that differs from the row.
+
+## Step 12 — Worker: "View payslips" leads to a page (WSTAFF-15, 2026-12-20 traversal)
+
+As a worker, click **View payslips** on the home or payslip area.
+
+1. Read the payslip rows Postgres holds for this worker.
+2. **PASS:** a page opens (not a dead link, and no `403`). The rows on screen match the rows read in step 1.
+3. **FAIL:** nothing opens, a `403` is returned, or the rows differ from the database.
+
 ---
 
 ## Pass criteria summary
 
+- [ ] Direct-URL refusals per role (Step 8 table) render no record data; the API returns `403` or the page redirects
+- [ ] No failing background calls on any page walked (Step 10, WSTAFF-16)
+- [ ] Checker History → Details opens with no `403`; score matches `Rating` (Step 11, WSTAFF-5)
+- [ ] Worker "View payslips" opens a page; rows match Postgres (Step 12, WSTAFF-15)
 - [x] Nav gating correct for all five roles (esp. Admin has no "My Onboarding") — verified live
 - [x] `/onboarding` renders six categories and **seven** file inputs (the 7th is the Signed
       Contract upload, sharing the page — corrected from the original "six"), no pageerror

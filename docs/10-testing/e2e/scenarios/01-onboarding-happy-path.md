@@ -164,6 +164,22 @@ Repeat steps 1-7 with a `checker` user. Checker is the **same tier** as Worker: 
 (Manager), same six-document checklist, same group-grain scope. Any behavioural difference is
 a finding.
 
+## Step 9 — The worker's HR screen matches the database (W-R2, 2026-12-20 traversal)
+
+Use an account that went through Steps 1–7 of this scenario. **Do not use a demo-seed account.** A
+production query on 2026-12-23 showed that only demo-seed accounts lack a contract and documents,
+so a seed account does not test this step.
+
+1. Read the worker's `Contract` row from Postgres. Note its `status`. It must be `ACTIVE`.
+2. Open the worker's HR screen (the contract card).
+   **PASS:** the contract status on screen is the same as the `status` read in step 1.
+3. A person who is `ACTIVE` but has **no** `Contract` row must see "contract not in the app", not
+   "No active contract" (fix C10, 2026-12-23). Do not create that case by deleting rows. If no such
+   account exists, record this part as not run.
+
+**FAIL:** the screen shows a different contract status from the database, or shows "No active
+contract" for an active person with no contract row.
+
 ---
 
 ## Pass criteria summary
@@ -179,6 +195,7 @@ a finding.
       `scanned_document_id` = the applicant's document)
 - [ ] Approve succeeds with one clean history row and an incremented `version`
 - [ ] Checker behaves identically to Worker
+- [ ] Worker HR screen contract status equals the `Contract` row in Postgres; no "No active contract" for an ACTIVE person with no contract row (Step 9, W-R2)
 
 ## Defects this scenario has caught
 

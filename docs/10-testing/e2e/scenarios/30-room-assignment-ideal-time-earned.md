@@ -11,7 +11,7 @@ It covers all surfaces:
 - manager, worker and checker apps;
 - Orla (`housekeeping.assign_rooms`, `housekeeping.set_room_minutes`, `board_summary`, `my_rooms_today`, `my_hours`).
 
-**Status:** New scenario, added 2026-12-15. **Not yet run live.** Every rule has a real-Postgres test behind it:
+**Status:** New scenario, added 2026-12-15. **Partly exercised on production 2026-12-20.** Steps outside that run stay open. Every rule has a real-Postgres test behind it:
 - `housekeeping-assignment.db.test.ts`
 - `chatbot-room-assignment-tools.db.test.ts`
 - `earned-time.test.ts`
@@ -45,6 +45,8 @@ Those tests are not a substitute for this run.
 5. **Ada cleans.**
    - Action: Ada starts and finishes 101–104, on web `/rooms` for two of them and the app for the other two.
    - Expected: each row gets `actual_minutes` and `ideal_minutes_snapshot = 30`.
+   - A start on a shift that has not checked in yet is refused, as finishing already is
+     [HK-1, 2026-12-20 traversal]. Read the room's start field back: it stays null.
 6. **Edits do not move the past.**
    - Action: set 101 to 45 minutes.
    - Expected: 101's `ideal_minutes_snapshot` stays 30.
@@ -61,13 +63,23 @@ Those tests are not a substitute for this run.
    - Expected: 105 shows "not on shift"; Ada can now Start 105.
 10. **Copy.**
     - Action: tomorrow, with Ada on shift, press "Same rooms as the day before".
-    - Expected: only Ada's rooms are copied; Ben (no shift) is skipped with a reason.
+    - Expected: only Ada's rooms are copied; Ben (no shift) is skipped with a reason. Copied rows are not
+      CLEAN: read the `RoomDay` rows back and check their status [WM-2, 2026-12-20 traversal].
 11. **Orla.**
     - Actions and expected results:
       - "gib Ada die Zimmer 106 bis 108" → confirmation lists 106, 107, 108 (3 rooms · 1h 30m) → rows written;
       - "each room takes half an hour" → `set_room_minutes` all_rooms 30;
       - "how much work has Ada got today?" → `board_summary` load line;
       - Ada asks "welche Zimmer habe ich heute?" → `my_rooms_today` lists her rooms first.
+
+12. **Too-fast cleans are flagged, not refused [HK-2, D10/D23, 2026-12-20 traversal].**
+    - Rule: a clean finished in under 25% of the room's ideal minutes is accepted and paid unchanged.
+      It is flagged "too fast" on the manager and checker room boards and in reports. It is never
+      shown to the worker.
+    - Action: Ada finishes a room with `ideal_minutes_snapshot = 30` in under 7.5 minutes.
+    - Expected: the finish is accepted. The row keeps its `actual_minutes`. `earned_minutes` still
+      counts the full 30. The "too fast" flag shows on the manager and checker boards and in reports.
+      The worker's screen shows no flag.
 
 ## Pass criteria
 

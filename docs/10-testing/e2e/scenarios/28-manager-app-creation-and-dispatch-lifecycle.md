@@ -158,6 +158,18 @@ standing between a manager and another hotel's timesheets.
 
 ---
 
+## Step 7 — A broadcast with no eligible worker says so [MA-BC-1, MA-BC-2, 2026-12-20 traversal]
+
+Publish a broadcast for a slot that no active worker can take, for example a skill nobody at the
+hotel has. Publish it through the app.
+
+**PASS:**
+- the publish response carries `eligible_count: 0`;
+- a warning shows after publish;
+- the toast says "published", not "updated";
+- the `JobRequest` row reads back from Postgres in its published status. The response alone is not
+  evidence.
+
 ## Knowingly untested here
 
 - **The forms themselves.** That the new-request screen validates before

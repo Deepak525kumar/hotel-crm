@@ -76,6 +76,24 @@ UI so it isn't silently missed the way it is today.
 ### A3 — Same for a Regional Manager
 Deactivating an RM must clear `HotelGroup.regional_manager_user_id` equivalently.
 
+### A4 — Deactivate on the Users screen, by status (RM-UI-1, 2026-12-20 traversal)
+
+Decided 2026-12-20. Managers and regional managers see their whole group by design
+(`docs/14-governance/architecture-decisions/ADR-077-hotel-managers-see-their-whole-group.md`).
+The web Users screen offers **Deactivate only on a PENDING user** (fix C11). An ACTIVE user shows
+no Deactivate control. A regional manager who could deactivate an ACTIVE colleague was the defect.
+
+1. Log in as a regional manager. Open the Users screen. Find a PENDING user in the group.
+   **PASS:** a Deactivate control is shown for that user.
+2. Click it. Read `EmploymentRecord.status` from Postgres for that user.
+   **PASS:** the status changed to `DEACTIVATED`. Read it back; the screen text alone is not proof.
+3. Find an ACTIVE user in the same group.
+   **PASS:** no Deactivate control is shown for that user.
+4. Call the endpoint directly for the ACTIVE user. Expect a refusal, and read the status back.
+   `curl -s -o /dev/null -w "%{http_code}\n" -X POST http://localhost:3001/api/v1/employees/<ACTIVE_EMP>/deactivate -H "Authorization: Bearer $RM_T" -H "Content-Type: application/json" -d '{"deactivation_reason":"TEMPORARY_LEAVE"}'`
+   **PASS:** the call is refused, and Postgres still shows `ACTIVE`. If the call succeeds, record it
+   as a FAIL: the screen hides the control, but the server did not refuse.
+
 ## B. Rejection and re-entry
 
 ### B1 — Rejected record cannot be resubmitted
@@ -180,6 +198,9 @@ documentation to activate your account"* plus the full checklist. The Submit but
 disappears, but the surrounding copy contradicts their status. Cosmetic; recorded so it isn't
 rediscovered as new.
 
+Tracked as WSTAFF-6 in `08-known-gaps-and-next.md` §1 item 3. It is a candidate regression, reopened
+in the 2026-12-20 traversal.
+
 ---
 
 ## Pass criteria summary
@@ -198,6 +219,7 @@ rediscovered as new.
 - [ ] Flag states recorded
 - [ ] `target_*` fields persist post-assignment
 - [ ] Moving a hotel moves its staff and in-review applicants; archiving refuses to strand (§G)
+- [ ] Users screen: Deactivate on PENDING only; server refuses Deactivate on an ACTIVE user (§A4, RM-UI-1)
 
 ## Not yet covered — candidates for next time
 

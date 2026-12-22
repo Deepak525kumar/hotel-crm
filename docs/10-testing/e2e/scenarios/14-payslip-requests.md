@@ -104,6 +104,10 @@ observed as a byproduct of an unrelated scenario 07 investigation, not independe
 walked through. Confirm: the card's list, the New Request form's date fields, and whether a
 Manager can trigger both the create and fulfil actions from this same surface.
 
+**List rows (UI) [MA-11, RM-A10, 2026-12-20 traversal]:** each row shows the employee's name and a
+translated status. A cuid or a raw enum value on a row is a FAIL. Compare the name with the
+`EmploymentRecord` read back from Postgres.
+
 ---
 
 ## Pass criteria summary
@@ -117,6 +121,7 @@ Manager can trigger both the create and fulfil actions from this same surface.
 - [x] Manager-initiated creation on a worker's behalf succeeds
 - [x] Manager-initiated creation for an out-of-scope worker refused
 - [ ] Frontend "Payslip Requests" card — not independently verified this pass
+- [ ] List rows show the employee's name and a translated status, not a cuid or enum [MA-11, RM-A10]
 
 ## Governing specifications
 

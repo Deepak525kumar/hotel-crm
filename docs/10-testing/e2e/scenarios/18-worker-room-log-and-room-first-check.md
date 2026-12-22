@@ -55,6 +55,10 @@ Repeat Step 1 against an assignment still `CONFIRMED` (not checked in).
 **PASS:** `400`, and **no row is written**. A room logged by someone who never
 arrived is worse than a missing room: it is a false record of work.
 
+Starting a room is gated the same way [HK-1, 2026-12-20 traversal]. A start before the
+shift has checked in is refused, as finishing already is. The refusal writes no start time:
+read the room's day row back from Postgres and check the start field is still null.
+
 ## Step 3 — One log per room per day, across workers
 
 With room 412 already logged by worker 1, have **worker 2** log `412` at the
@@ -217,7 +221,7 @@ figure to zero, which reads as data loss on any trend.
 ## Pass criteria summary
 
 1. A log's identity fields come from the assignment, never the request.
-2. Logging requires being checked in.
+2. Logging and starting a room require being checked in [HK-1, 2026-12-20 traversal].
 3. One room per hotel per day, enforced by a unique index, message names the holder.
 4. Only the owning worker may edit/remove, and only before the room is checked — admin included in the denial.
 5. Every role sees exactly its own scope; an out-of-scope `hotel_id` is a `403`, never an empty list.

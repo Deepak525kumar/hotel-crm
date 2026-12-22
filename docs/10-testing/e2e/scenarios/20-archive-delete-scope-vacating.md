@@ -195,6 +195,65 @@ RM/HotelGroup, plus a positive case confirming a live (non-archived) target stil
 
 ---
 
+## Part 3 — In-app account deletion (APPLE-1, fix A3, 2026-12-20 traversal)
+
+Account deletion is available in the app from 1.0.6. The steps below run it end to end. The
+request is only filed by the account holder. Completion is done by a manager, an RM or an admin,
+within the limits in Step 10.
+
+### Step 7 — A worker files a deletion request
+
+In the worker app: Settings → Delete account → confirm.
+
+**PASS:** the worker is signed out, and signing in again is refused. In Postgres:
+- `User.is_active` is `false`;
+- `token_generation` is higher than before the filing;
+- one `AccountDeletionRequest` row exists for the user, with status `REQUESTED`.
+
+### Step 8 — Filing again creates no second open row
+
+Sign in on a second device before filing, so two live sessions can file. File from both.
+
+**PASS:** `SELECT count(*) FROM "AccountDeletionRequest" WHERE user_id = '<id>' AND status = 'REQUESTED';`
+returns `1`.
+
+### Step 9 — The worker's manager or RM completes the request
+
+Sign in as the worker's own manager, or their RM. Open More → Deletion requests in the manager
+app, or `/users/deletion-requests` on the web. Complete the request.
+
+**PASS:** in Postgres:
+- `User.deleted_at` is set;
+- the worker's `EmploymentRecord` status is `DELETED`;
+- the request status is `COMPLETED`, with `completed_by_id` set to the completing user.
+
+### Step 10 — Completion limits
+
+- A manager outside the worker's hotel group does not see the request in the list. Their
+  `POST /users/deletion-requests/:id/complete` returns `403`.
+- A manager's own request can be completed by their RM or an admin. Another manager gets `403`.
+- A request filed by any other role, such as a checker or an RM, can be completed by an admin
+  only. Anyone else gets `403`.
+
+**PASS:** every refusal is `403`. The request row still reads `REQUESTED`, with `completed_by_id`
+null. The target user row is unchanged.
+
+### Step 11 — Nobody files for another user
+
+The filing endpoint takes no user id. Send one anyway, naming a different user's id.
+
+**PASS:** no `AccountDeletionRequest` row exists for the other user. Any row created belongs to the
+caller. The other user's row is unchanged.
+
+## Part 4 — The users list status label (WM-6, 2026-12-20 traversal)
+
+### Step 12 — An inactive user's label matches the status
+
+On the web users list, filter by the inactive status.
+
+**PASS:** each inactive user's label reads "inactive", matching the filter. The row's
+`User.is_active` in Postgres is `false`.
+
 ## Pass criteria summary
 
 Updated 2026-09-02 (second pass) after actually running this scenario. Run log:
@@ -219,6 +278,15 @@ Updated 2026-09-02 (second pass) after actually running this scenario. Run log:
 - [x] Assigning a *new* manager/RM to an archived hotel/group is refused — **was a real
       defect** (`200` success, wrote a live pointer onto an archived entity), found and fixed
       live this pass; re-verified after the fix returns `404` with a clean transaction rollback
+
+- [ ] A worker's deletion request signs them out, refuses sign-in, and writes `User.is_active=false`,
+      a higher `token_generation` and one `REQUESTED` `AccountDeletionRequest` (APPLE-1, fix A3)
+- [ ] A second filing creates no second open row
+- [ ] The manager or RM completes it: `deleted_at` set, employment `DELETED`, request `COMPLETED`
+      with `completed_by_id` (read from Postgres)
+- [ ] Out-of-group managers, peer managers and non-admins are refused with `403` and write nothing
+- [ ] Nobody can file for another user; the endpoint takes no user id
+- [ ] Inactive users' status label matches the status filter (WM-6)
 
 ## Why this scenario is two parts, not one
 

@@ -197,6 +197,17 @@ human-facing `employee_id`. The app rendered blank rows keyed by `undefined`
 (duplicate React keys) because it had declared an `employee_id` field that had
 never been on this wire.
 
+**Reads by other roles [SR-3, 2026-12-20 traversal].** The same list is refused to a checker and
+to a worker:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $CHECKER_T" "…/employees/hotels/$HOTEL/blocklist"   # expect 403
+curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $WORKER_T" "…/employees/hotels/$HOTEL/blocklist"    # expect 403
+```
+
+**PASS:** both return `403`. The `reason` on the row created above reads back from
+`EmployeeBlocklistEntry` in Postgres, and it is not empty.
+
 ### Step 8b — The cuid that made every add fail
 
 ```bash
@@ -301,7 +312,7 @@ instead of intersecting it. Treat as a security defect, not a display bug.
   hotel"). Not reproduced: permissions check out for all three roles and
   `checkHotelAccess` reads correctly. It needs the **HTTP status of the failing
   `/crm/hotels/:id` request** from the reporter's session. Recorded as a gap in
-  `08-known-gaps-and-next.md`, never as a pass.
+  `runs/2026-12-20-full-traversal/findings.md` (WSTAFF-16: 403 on `GET /crm/hotel-groups`), never as a pass.
 - **Mobile hotel detail and hotel-group detail**, whose client types still omit
   most of what the server sends — the same defect class as Step 7, not yet
   fixed at the time of writing.

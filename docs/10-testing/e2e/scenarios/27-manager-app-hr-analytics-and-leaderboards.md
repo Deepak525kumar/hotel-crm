@@ -117,6 +117,18 @@ outside their scope; `200` against their own.
 **Reference run:** own hotel `200` / other hotel `403` for manager and RM;
 `403` for the no-scope manager and the worker.
 
+**Checker, other group [SR-16, 2026-12-20 traversal].** A checker sees a hotel's leaderboard only
+when the hotel is in the checker's own employment group, or the checker is rostered there that
+day (D5/D22).
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $CHECKER_T" \
+  http://localhost:3001/api/v1/quality/leaderboard/by-hotel/$OTHER_GROUP_HOTEL   # expect 403
+```
+
+**PASS:** `403` for a hotel in another group where the checker is not rostered that day. `200`
+for a hotel in their own group.
+
 **Why both:** they are two different modules (`analytics` and `quality`
 aggregates) reached through the same `checkHotelAccess()` gate. Asserting only
 one leaves the other's gate unproven, and they have drifted apart before.
@@ -141,6 +153,9 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $WORKER_T" \
   which a worker **does** hold — `ADR-067` deliberately lets a worker see
   where they stand.
 
+**Worker, other group [SR-16, 2026-12-20 traversal].** The same by-hotel call, made as a worker
+for a hotel outside their group, returns `403`.
+
 ### Step 5a — ADR-067's two limits, asserted
 
 ```bash
@@ -155,6 +170,9 @@ admin's. Reference run: worker `2`, admin `13`.
 `email`, `phone`, `contact_email` or `contact_phone`. Reference run: the nested
 worker carries `id`, `first_name`, `last_name`, `employment_record` and nothing
 else.
+
+**Names inside the group are allowed [W-R24, ADR-067].** Colleagues' names in the worker's own group
+are expected. This is a confirmation, not a defect.
 
 **FAIL:** the worker's count equals the admin's → the group filter is gone, and
 every worker can see the standing of everyone in the company.

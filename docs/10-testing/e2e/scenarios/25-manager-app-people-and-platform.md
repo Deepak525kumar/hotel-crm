@@ -68,10 +68,22 @@ As Manager-A, attempt to approve a pending **manager** in the same group.
 **PASS:** refused. Try the same through `rehire` as well — scenario 02 records
 that both paths needed the check.
 
-## Step 5 — No employment-record field edit exists
+## Step 5 — No employment-record field edit is offered on screen
 
 **PASS:** the team member screen offers the named transitions only. There is
 no form for identity, legal, payroll, tax, compensation or employment terms.
+
+The `PATCH /employees/:id` route exists, so check its response too [SEC-2, fixed and deployed
+2026-12-20]. As the manager, and again as the RM, send the PATCH the app sends for a team member.
+The status must be `200` first, because an error body proves nothing:
+
+```bash
+curl -s -w '\n%{http_code}\n' -X PATCH -H "Authorization: Bearer $MANAGER_T" \
+  -H 'Content-Type: application/json' -d '<the body the app sends>' \
+  http://localhost:3001/api/v1/employees/$EMPLOYEE_ID | grep -E 'konfession|disability_status|personal_data'
+```
+
+**PASS:** the status is `200`, and the grep prints nothing. The same holds for the RM.
 
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' -X PUT \
@@ -118,7 +130,10 @@ including the back arrow. The choice survives a relaunch and syncs to
   missing key as the key itself
 
 **Record, do not fix here:** transport-layer error messages remain English in
-every locale (`SIR-GLOB-022`). Note whether the manager app inherited that.
+every locale (`SIR-GLOB-022`). Note whether the manager app inherited that. MA-3 is recorded as KNOWN under this same entry.
+
+The login screen is in the same six locales [MA-2, 2026-12-20 traversal]. Hard-coded English on
+the login screen fails this step. That is a failure of the existing pass criterion, not a new one.
 
 ## Step 8 — 375 points, measured
 
@@ -214,6 +229,7 @@ Export the team report and the own-data report from Settings.
 - [ ] Manager approval: `Hotel.manager_user_id` set, **read from the Hotel**
 - [ ] Peer manager refused via both `approve` and `rehire`
 - [ ] `role` in a `PUT /users/:id` body refused at the boundary
+- [ ] `PATCH /employees/:id` response has no `konfession`, `disability_status` or `personal_data` (SEC-2)
 - [ ] Manager sees no peers and no RM
 - [ ] Six locales render; `ar`/`ur` RTL; no raw keys anywhere
 - [ ] 375pt with the width **measured**

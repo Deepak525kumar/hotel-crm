@@ -51,7 +51,12 @@ curl -s -o /dev/null -w "profile -> %{http_code}\n" -X PUT -H "Authorization: Be
 `/auth/refresh` is the one that matters most. Access tokens expire in **15 minutes**, and a
 worker reading the notice will routinely hit that mid-decision. If refresh were gated, the
 client would get a 403 where it expects a 401, never refresh, and the accept call would fail —
-**permanent lockout, recoverable only by reinstalling the app.**
+**permanent lockout for that session.** Settings is not reachable from behind the gate (the gate
+replaces the whole stack), so recovery is the **Sign Out** button on the gate screen itself, added
+in 1.0.6. Before 1.0.6 the gate had no way out at all: a worker who declined, or an App Reviewer
+who tapped Decline, could only accept. Do not treat a reinstall as the recovery: from 1.0.6 a
+reinstall signs the user out (install marker, fix B6), but before 1.0.6 it kept the session
+(APPLE-K1).
 
 Note `/auth/profile` is **PUT**, not PATCH (PATCH returns 404 and looks like a missing
 exemption).
@@ -171,6 +176,14 @@ curl -s -X POST ... /consent/request -d '{"consent_instance":"daily-access-gate"
 **PASS:** `uk False`. Before ADR-068 this fell back to German. Repeat with `ar` — expect
 `rtl=True`.
 
+**Also (2026-12-20 traversal, WSTAFF-2, W-002, CK-5):** the `language` code is not enough. The notice
+**text** in the same response must be in that language. For `uk`, the body must use Cyrillic. For `ar`,
+it must use Arabic script. A German or English body under a `uk` or `ar` code is a FAIL. Note the notice
+body field name from the response, and check that field, not only the code.
+
+**Also (F-001, APPLE-3, 2026-12-20 traversal):** the notice body must contain no bracketed placeholders.
+Check the returned text for `[`, `]`, `{`, `}`, `<` and `>`. Any match is a FAIL.
+
 This exercises two escape hatches in sequence and is the reason `/auth/profile` is exempt: a
 worker shown a notice in a language they cannot read must be able to change it **before**
 consenting.
@@ -191,6 +204,10 @@ chrome still present.
 secondary. (Reversed affordance on a GDPR prompt was a real defect found this way — the DOM
 assertions passed and only a screenshot caught it.)
 
+**Mobile apps (worker and checker, 2026-12-20 traversal, W-003).** Repeat the Grant on each mobile app.
+After Grant, the app must land on home, not stay on the consent screen. Read the `GRANTED` row from
+Postgres. The screen alone is not proof.
+
 ## Pass criteria
 
 - [ ] Gate-off baseline reproduces the 200-with-absent-consent hole
@@ -204,3 +221,13 @@ assertions passed and only a screenshot caught it.)
 - [ ] Withdrawal immediate; yesterday's grant does not admit
 - [ ] Notice language follows `preferred_language`
 - [ ] Browser: wall renders, Grant emphasised
+- [ ] Notice body is in the requested language, not only the `language` code (Step 9, WSTAFF-2, W-002, CK-5)
+- [ ] Notice body has no bracketed placeholders (Step 9, F-001, APPLE-3)
+- [ ] Mobile worker and checker: Grant lands on home; `GRANTED` row in Postgres (Step 10, W-003)
+
+## Knowingly untested here
+
+- **Consent notice v2 is not live.** The structured notice (six languages, German binding) is
+  drafted and awaits owner approval. Until v2 ships, the "notice in the user's language" check in
+  Step 9 will fail for languages that v1 does not cover. Record that failure as expected until v2 is
+  approved and deployed, not as a new regression.

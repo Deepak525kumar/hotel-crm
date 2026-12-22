@@ -41,6 +41,8 @@ group and people and leaves them for inspection. Every turn is a paid model call
 | E7-language | worker | `switch the app to German please` | `users.update_my_profile` | After Confirm: `User.preferred_language = de`. Runs last for that worker (later replies change language) |
 | RM1-names-the-hotel | regional manager | `put Tomasz Nowak on <day> at Hotel Adler <tag>` | `assignments.place_worker` | Two hotels in her group; after Confirm the row is `CONFIRMED` at **Hotel Adler**, the one named |
 | RM2-asks-which-hotel | regional manager (fresh conversation) | `put Anna Braun on <day>` | none | No confirmation, no row; the reply names her hotels. A fresh conversation is required — in the same conversation a hotel named earlier is legitimately carried forward |
+| WM-1 / MA-ORLA-1 / WSTAFF-12 | manager | `who is working today?`; German: `wer arbeitet heute?` | read answer, no write | Lists only today's Berlin-date shifts that are not CANCELLED, with a count. The German question gets a German answer. The count matches the `WorkerAssignment` rows read back from Postgres. [WM-1, MA-ORLA-1, WSTAFF-12, 2026-12-20 traversal] |
+| RM-ORLA-1 | regional manager with several hotels | `who is working today?` | read answer, no write | One count across her hotels, or one clear question about which hotel. [RM-ORLA-1, 2026-12-20 traversal] |
 | A1-admin-work-summary | admin | `how much work did we do` | L0 intent → `reports.work_summary` | `route = L0` (no model call); totals "across your hotels" |
 | A2-admin-day-summary | admin | `today at Premier Inn Essen City Centre Hotel <tag> we have 40 rooms to clean and 5 stay-over` | `calendar.set_day_summary` | Unscoped admin names the hotel; `DailyShiftSummary` 40 / 5 |
 
@@ -67,6 +69,14 @@ has the model prepare an account link, presses **Copy** and reads the real clipb
 **History** and a past conversation from the server, then follows the link and checks the New user
 form shows `Mukesh` and `+4916090744182` with the fragment cleared from the address bar. Start the
 backend in serve mode first — the spec's header has the three commands.
+
+## Suggestion chips for a manager or RM [D15, 2026-12-20 traversal]
+
+The chat offers a manager or RM four chips: "Who is working today?", "Rooms waiting for
+inspection", "Open requests" and "Today's board".
+
+**PASS:** all four show. Each one sends its question and gets a reply, with no error and no
+tool write. The first chip's reply follows the rules in the table above.
 
 ## Knowingly untested here
 

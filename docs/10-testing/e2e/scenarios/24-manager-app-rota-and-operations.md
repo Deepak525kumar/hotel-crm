@@ -35,6 +35,13 @@ Berlin, so the naive version hands a night-shift manager yesterday's rota and
 places tomorrow's staff on the wrong date. Pinned by unit tests, but those
 pin the helper — this pins the screen.
 
+**Month grid with more than 100 placements [CAL-1, fixed, 2026-12-20 traversal]:** the grid pages
+through every calendar entry in the six-week window, so today's rows still appear. Count the
+rows the grid shows and compare with
+`SELECT count(*) FROM "CalendarEntry" WHERE day BETWEEN '<window start>' AND '<window end>';`.
+
+**PASS:** today's placements are listed, and the counts match the data-layer count.
+
 ## Step 2 — Long-press and drag moves a placement
 
 Long-press a placement row for ~400ms until it lifts (haptic), drag onto
@@ -165,6 +172,15 @@ hotel's timesheets.
 > unwritable but invisible. Assert both; a boundary that refuses the write
 > while serving the row still discloses another hotel's timesheet.
 
+## Step 10 — A start is refused before the shift has started [HK-1, WM-13, 2026-12-20 traversal]
+
+As the worker who holds the room, try to start it in two cases:
+- the shift is dated after today;
+- the shift is dated today, but has not checked in yet.
+
+**PASS:** both starts are refused, with a message that names the reason. This matches the refusal
+for finish. Read the room's day row back from Postgres: the start time is still null.
+
 ## Pass criteria summary
 
 - [ ] Agenda opens on the Berlin day from a device in another timezone
@@ -178,6 +194,8 @@ hotel's timesheets.
 - [ ] Verification writes status, is_verified, verified_by_id, verified_at
 - [ ] Cross-scope verification returns 403
 - [ ] `FEATURE_JOBDISPATCH_PHASE2` state recorded in the run log
+- [ ] Month grid shows today's rows with more than 100 placements in the window [CAL-1]
+- [ ] A start on a future-dated shift, or before check-in, is refused [HK-1, WM-13]
 
 ## Knowingly untested here
 

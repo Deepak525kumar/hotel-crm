@@ -266,6 +266,20 @@ curl -s -H "Authorization: Bearer $CT" \
 **PASS:** unchanged from Step 10. There is no actor parameter; the filter is the caller's own
 id from `req.auth`.
 
+## Step 12 — A score of 70 to 79 with NEEDS_REWORK never shows as Passed (CK-6, 2026-12-20 traversal)
+
+The fix is in the code (2026-12-21 to 23). It is **not yet deployed**, so on production this step is
+expected to fail until the release goes out.
+
+1. Find or create a verification with a score between 70 and 79. Create it with the real rating path
+   (Step 2, with `score=75` and a photo), not by a direct write. Read it from Postgres:
+   `SELECT score, status, rework_required FROM "QualityVerification" WHERE id='$VERIFICATION_ID';`
+   **Expect:** `score` 70–79 and `status = 'NEEDS_REWORK'`.
+2. Open that verification on the checker's screen.
+   **PASS:** the screen does not show "Passed" (or its translation in the user's language) for it.
+   The label matches the `NEEDS_REWORK` row.
+   **FAIL:** "Passed" appears for a score of 70–79 whose row is `NEEDS_REWORK`.
+
 ---
 
 ## Known gaps in this scenario

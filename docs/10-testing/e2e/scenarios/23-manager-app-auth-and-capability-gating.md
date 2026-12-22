@@ -38,6 +38,9 @@ The five tabs are Today, Rota, Team, Attendance, More.
   `themeHydrated`
 - Tabs render in the device language rather than the user's stored one
 
+**Reinstall [APPLE-K1, fix B6, 2026-12-20 traversal]:** delete the app, reinstall it and open it.
+**PASS:** it shows sign-in, not the previous session.
+
 ## Step 2 — A worker and a checker are refused, by name
 
 Sign out. Sign in as a worker. Repeat as a checker.
@@ -174,6 +177,23 @@ sign in fresh **and** replay a stale token.
 
 **PASS:** neither grants scope. `resolveScope()` filters `deleted_at: null`
 (scenario 20).
+
+## Step 9 — Sign Out finishes even when the network hangs [fix B6, 2026-12-20 traversal]
+
+With the network blocked (airplane mode, or the API host unreachable), tap Sign out.
+
+**PASS:** the sign-in screen appears within 5 seconds. The local session is cleared first, and the
+server revoke is bounded, so it does not hold the screen. When the network returns, an old token
+for that session is refused with `401 TOKEN_REVOKED`. If the network never returned, record the
+revoke as pending, not as a pass.
+
+## Step 10 — An empty sign-in shows a client message [MA-3, KNOWN]
+
+Submit the sign-in form with empty fields.
+
+**PASS:** the app shows its own message, in the user's language, not raw server text. MA-3 is
+recorded as KNOWN under `SIR-GLOB-022`. A server message in English is a known gap, not a new
+failure.
 
 ## Pass criteria summary
 
