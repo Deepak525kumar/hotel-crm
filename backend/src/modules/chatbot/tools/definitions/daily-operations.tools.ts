@@ -10,6 +10,7 @@ import { registerTool, type CompactResult, SHIFT_STAFF } from '../registry.js';
 import { asRefusal, refuse } from '../tool-errors.js';
 import { CALENDAR_TIMEZONE } from '../../../../lib/utils.js';
 import type { ActorContext } from '../actor.js';
+import { t } from '../../i18n/replies.js';
 
 /**
  * THE WORKER'S OWN SHIFT — clocking in and out, and logging the rooms they
@@ -157,15 +158,12 @@ export function refuseUnresolvedShift(result: ShiftResolution) {
 
 export function describeUnresolvedShift(result: ShiftResolution): string {
   if (result.status === 'NONE') {
-    return `You have no shift scheduled for ${result.day}.`;
+    return t('housekeeping.shift.none', { day: result.day });
   }
   if (result.status === 'AMBIGUOUS') {
-    return (
-      `You have ${result.count} shifts on ${result.day}, so I cannot tell which one you mean. ` +
-      'Please use the app for this one.'
-    );
+    return t('housekeeping.shift.ambiguous', { count: result.count, day: result.day });
   }
-  return 'Could not identify your shift.';
+  return t('housekeeping.shift.unknown');
 }
 
 /**
@@ -200,13 +198,10 @@ export function explainWriteFailure(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
 
   if (/location permission is required/i.test(message)) {
-    return (
-      'This hotel requires your location to check in, and I cannot read it. ' +
-      'Please check in from the app instead.'
-    );
+    return t('housekeeping.write.locationRequired');
   }
   if (/outside the hotel geofence/i.test(message)) {
-    return 'You appear to be outside the hotel, so check-in was declined.';
+    return t('housekeeping.write.outsideHotel');
   }
   return message;
 }
@@ -284,14 +279,14 @@ export const checkInToMyShift = registerTool<CheckInArgs>({
 
   compress: (raw: unknown): CompactResult => {
     const r = raw as { at?: string | null; status?: string } | null;
-    if (!r) return { summary: 'Nothing was recorded.', data: null };
+    if (!r) return { summary: t('housekeeping.nothingRecorded'), data: null };
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
 
-    const time = r.at ? new Date(r.at).toISOString().slice(11, 16) : 'now';
-    const late = r.status === 'LATE' ? ' You are marked late.' : '';
+    const time = r.at ? berlinTime(r.at) : t('housekeeping.now');
+    const late = r.status === 'LATE' ? ` ${t('housekeeping.checkIn.late')}` : '';
     return {
-      summary: `Checked in at ${time}.${late}`,
+      summary: `${t('housekeeping.checkIn.done', { time })}${late}`,
       data: { checked_in_at: r.at, status: r.status },
     };
   },
@@ -355,10 +350,10 @@ export const checkOutOfMyShift = registerTool<CheckOutArgs>({
     const row = (data as Array<{ id: string; check_out_at?: string | null }>)[0];
 
     if (!row) {
-      return refuse('NOT_FOUND', 'You have not checked in to this shift yet.');
+      return refuse('NOT_FOUND', t('housekeeping.checkOut.notIn'));
     }
     if (row.check_out_at) {
-      return refuse('ALREADY_DONE', 'You have already checked out of this shift.');
+      return refuse('ALREADY_DONE', t('housekeeping.checkOut.already'));
     }
 
     try {
@@ -377,11 +372,11 @@ export const checkOutOfMyShift = registerTool<CheckOutArgs>({
 
   compress: (raw: unknown): CompactResult => {
     const r = raw as { at?: string | null } | null;
-    if (!r) return { summary: 'Nothing was recorded.', data: null };
+    if (!r) return { summary: t('housekeeping.nothingRecorded'), data: null };
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
-    const time = r.at ? new Date(r.at).toISOString().slice(11, 16) : 'now';
-    return { summary: `Checked out at ${time}.`, data: { checked_out_at: r.at } };
+    const time = r.at ? berlinTime(r.at) : t('housekeeping.now');
+    return { summary: t('housekeeping.checkOut.done', { time }), data: { checked_out_at: r.at } };
   },
   maxResultTokens: 80,
 });
@@ -463,10 +458,10 @@ export const logRoomCleaned = registerTool<LogRoomArgs>({
 
   compress: (raw: unknown): CompactResult => {
     const r = raw as { room?: string } | null;
-    if (!r) return { summary: 'Nothing was recorded.', data: null };
+    if (!r) return { summary: t('housekeeping.nothingRecorded'), data: null };
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
-    return { summary: `Room ${r.room} logged.`, data: { room: r.room } };
+    return { summary: t('housekeeping.roomLogged', { room: r.room ?? '' }), data: { room: r.room } };
   },
   maxResultTokens: 60,
 });
@@ -519,20 +514,23 @@ export const listMyRoomsToday = registerTool<MyRoomsArgs>({
     const rework = r?.needs_rework ?? [];
 
     if (rooms.length === 0 && rework.length === 0) {
-      return { summary: 'You have not logged any rooms yet.', data: { count: 0 } };
+      return { summary: t('housekeeping.logged.none'), data: { count: 0 } };
     }
 
     const numbers = rooms.map((x) => x.room_number).filter(Boolean);
     const reworkNote =
       rework.length > 0
-        ? ` ${rework.length} sent back for rework: ${rework
-            .map((x) => x.room_number)
-            .filter(Boolean)
-            .join(', ')}.`
+        ? ` ${t('housekeeping.logged.rework', {
+            count: rework.length,
+            rooms: rework
+              .map((x) => x.room_number)
+              .filter(Boolean)
+              .join(', '),
+          })}`
         : '';
 
     return {
-      summary: `${rooms.length} room${rooms.length === 1 ? '' : 's'} logged: ${numbers.join(', ')}.${reworkNote}`,
+      summary: `${t(rooms.length === 1 ? 'housekeeping.logged.one' : 'housekeeping.logged.other', { count: rooms.length, rooms: numbers.join(', ') })}${reworkNote}`,
       // Room numbers only -- no log ids, no assignment id, no worker id.
       data: { count: rooms.length, rooms: numbers, needs_rework: rework.length },
     };
@@ -642,28 +640,32 @@ export const myHours = registerTool<MyHoursArgs>({
     const result = raw as
       | { from?: string; to?: string; minutes?: number; shifts?: number; open?: number; earned?: number; earned_breaks?: number; rooms_finished?: number }
       | null;
-    if (!result) return { summary: 'Nothing was found.', data: null };
+    if (!result) return { summary: t('housekeeping.nothingFound'), data: null };
     const refusal = asRefusal(result);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
 
     const minutes = result.minutes ?? 0;
     const period =
-      result.from === result.to ? `on ${result.from}` : `between ${result.from} and ${result.to}`;
+      result.from === result.to
+        ? t('housekeeping.onDay', { day: result.from ?? '' })
+        : t('housekeeping.hours.between', { from: result.from ?? '', to: result.to ?? '' });
 
+    const roomsFinished = result.rooms_finished ?? 0;
+    const withBreak = (result.earned_breaks ?? 0) > 0;
+    const earnedKey = withBreak
+      ? roomsFinished === 1 ? 'housekeeping.hours.earnedBreakOne' : 'housekeeping.hours.earnedBreakOther'
+      : roomsFinished === 1 ? 'housekeeping.hours.earnedOne' : 'housekeeping.hours.earnedOther';
     const earnedLine =
-      (result.rooms_finished ?? 0) > 0
-        ? ` Earned for rooms: ${formatEarned(result.earned ?? 0)} for ${result.rooms_finished} room${result.rooms_finished === 1 ? '' : 's'}` +
-          `${(result.earned_breaks ?? 0) > 0 ? ' (includes the 30-min break)' : ''}.`
-        : '';
+      roomsFinished > 0 ? ` ${t(earnedKey, { earned: formatEarned(result.earned ?? 0), count: roomsFinished })}` : '';
     if ((result.shifts ?? 0) === 0) {
       if (earnedLine) {
         return {
-          summary: `No shift is clocked out ${period} yet.${earnedLine}`,
+          summary: `${t('housekeeping.hours.noneClockedOut', { period })}${earnedLine}`,
           data: { from: result.from, to: result.to, hours: 0, shifts: 0, earned_minutes: result.earned ?? 0, rooms_finished: result.rooms_finished ?? 0 },
         };
       }
       return {
-        summary: `No finished shifts ${period}, so no hours are recorded yet.`,
+        summary: t('housekeeping.hours.noneFinished', { period }),
         data: { from: result.from, to: result.to, hours: 0, shifts: 0 },
       };
     }
@@ -671,20 +673,28 @@ export const myHours = registerTool<MyHoursArgs>({
     // One decimal: "7.5 hours" is how people say it. Minutes kept in the data
     // for anything that needs to be exact.
     const hours = Math.round((minutes / 60) * 10) / 10;
-    const stillOpen =
-      (result.open ?? 0) > 0
-        ? ` ${result.open} shift${result.open === 1 ? ' is' : 's are'} not clocked out yet and ${result.open === 1 ? 'is' : 'are'} not counted.`
-        : '';
+    const open = result.open ?? 0;
+    const stillOpen = open > 0 ? ` ${t(open === 1 ? 'housekeeping.hours.openOne' : 'housekeeping.hours.openOther', { count: open })}` : '';
 
     return {
       summary:
-        `${hours} hours across ${result.shifts} shift${result.shifts === 1 ? '' : 's'} ` +
-        `${period}.${earnedLine}${stillOpen}`,
+        t(result.shifts === 1 ? 'housekeeping.hours.totalOne' : 'housekeeping.hours.totalOther', { hours, count: result.shifts ?? 0, period }) +
+        `${earnedLine}${stillOpen}`,
       data: { from: result.from, to: result.to, hours, minutes, shifts: result.shifts, earned_minutes: result.earned ?? 0, rooms_finished: result.rooms_finished ?? 0 },
     };
   },
   maxResultTokens: 180,
 });
+
+/**
+ * HH:MM in Europe/Berlin. Check-in and check-out answered in UTC
+ * (`toISOString().slice(11, 16)`), an hour early in winter: a worker who
+ * checked in at 07:02 was told "06:02" (found converting these replies, D24/
+ * D14, 2026-12-23).
+ */
+function berlinTime(iso: string): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: CALENDAR_TIMEZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+}
 
 /** 150 -> "2h 30m". */
 function formatEarned(total: number): string {

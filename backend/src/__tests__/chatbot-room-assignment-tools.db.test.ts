@@ -17,6 +17,7 @@ import { actorFromRequest, type ActorContext } from '../modules/chatbot/tools/ac
 import { assignRoomsTool, setRoomMinutesTool } from '../modules/chatbot/tools/definitions/housekeeping-assignment.tools.js';
 import { boardSummaryTool } from '../modules/chatbot/tools/definitions/housekeeping.tools.js';
 import { myRoomsTodayTool } from '../modules/chatbot/tools/definitions/housekeeping-worker.tools.js';
+import { withReplyLanguage } from '../modules/chatbot/i18n/replies.js';
 
 jest.setTimeout(90_000);
 const p = getPrisma();
@@ -203,5 +204,19 @@ describe('reads: board_summary and my_rooms_today know assignments, minutes and 
     // Review 2026-12-15: the line above also passes if every open room is
     // dropped. Open rooms nobody holds must still be offered.
     expect(s).toMatch(/\b101\b/);
+  });
+});
+
+/** D24 (2026-12-23): a German turn gets German; outside a turn, English. */
+describe('room assignment replies in the turn language', () => {
+  it('set_room_minutes result reads German', () => {
+    const summary = withReplyLanguage('de', () => setRoomMinutesTool.compress({ hotel: hotelName, minutes: 30, rooms: 3, as_default: false }).summary);
+    expect(summary).toMatch(new RegExp(`^3 Zimmer im ${hotelName} dauern jetzt `));
+  });
+
+  it('a German refusal: a room time outside 1 min .. 10 h', async () => {
+    const prep = await withReplyLanguage('de', () => prepared(setRoomMinutesTool, { duration: '11 hours', all_rooms: true }));
+    expect(prep.args).toBeUndefined();
+    expect(prep.refused?.message).toBe('Eine Zimmerzeit muss zwischen 1 Minute und 10 Stunden liegen.');
   });
 });

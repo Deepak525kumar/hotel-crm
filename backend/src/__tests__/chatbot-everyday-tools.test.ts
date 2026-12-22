@@ -43,6 +43,7 @@ import {
   withdrawWorkerAbsence,
 } from '../modules/chatbot/tools/definitions/everyday.tools.js';
 import { actorHasPermission } from '../modules/chatbot/tools/executor.js';
+import { withReplyLanguage } from '../modules/chatbot/i18n/replies.js';
 import { ROLE_PERMISSIONS } from '../config/constants.js';
 import type { ActorContext } from '../modules/chatbot/tools/actor.js';
 
@@ -164,8 +165,12 @@ describe('job requests -- list and cancel', () => {
   });
 
   it('lists live requests from today on, soonest first, without ids', async () => {
-    mockListRequests.mockResolvedValue({ data: [req('j2', 'waiter', '2026-09-20'), req('j1', 'cleaner'), req('old', 'cleaner', '2026-09-01')], total: 3 });
+    // Past-date filtering moved server-side (`live: 'true'`), so the mock
+    // returns what the service would: today onward only. The tool must ask
+    // for that, since it no longer drops past rows itself.
+    mockListRequests.mockResolvedValue({ data: [req('j2', 'waiter', '2026-09-20'), req('j1', 'cleaner')], total: 2 });
     const out = await listTeamRequests.invoke({}, actorOf('manager'));
+    expect(mockListRequests.mock.calls[0]![0]).toMatchObject({ live: 'true' });
     const summary = summaryOf(listTeamRequests, out);
     expect(summary).toBe('2 open job requests:\n• 2026-09-19 07:00-15:00: 3 x cleaner (open)\n• 2026-09-20 07:00-15:00: 3 x waiter (open)');
     expect(summary).not.toMatch(/j1|j2/);
@@ -197,5 +202,30 @@ describe('job requests -- list and cancel', () => {
       expect(actorHasPermission(actorOf('manager'), tool.permission!)).toBe(true);
     }
     expect(cancelTeamRequest.confirm).toBe(true);
+  });
+});
+
+/** D24 (2026-12-23): a German turn gets German; outside a turn, English. */
+describe('replies in the turn language', () => {
+  const req = (id: string, position: string, day = '2026-09-19') => ({
+    id, position, workers_needed: 3, shift_date: day, shift_start_time: '07:00', shift_end_time: '15:00', status: 'OPEN',
+  });
+
+  it('a German manager hears the open requests in German; times and positions stay values', async () => {
+    mockListRequests.mockResolvedValue({ data: [req('j1', 'cleaner'), req('j2', 'waiter', '2026-09-20')], total: 2 });
+    const out = await withReplyLanguage('de', () => listTeamRequests.invoke({}, actorOf('manager')));
+    const summary = withReplyLanguage('de', () => summaryOf(listTeamRequests, out));
+    expect(summary).toMatch(/^2 offene Anfragen:\n/);
+    expect(summary).toContain('2026-09-19 07:00-15:00');
+    expect(summary).toContain('cleaner');
+    expect(summary).toContain('offen');
+    expect(summary).not.toMatch(/open job requests/);
+  });
+
+  it('a German refusal: no open request for that position on the day', async () => {
+    mockListRequests.mockResolvedValue({ data: [req('j1', 'cleaner')], total: 1 });
+    const refusal = await withReplyLanguage('de', () => cancelTeamRequest.precheck!({ shift_date: '2026-09-19', position: 'waiter' }, actorOf('manager')));
+    expect(refusal).toMatchObject({ refused: { code: 'NOT_FOUND', message: 'Am 2026-09-19 gibt es keine offene Anfrage für waiter.' } });
+    expect(mockUpdateRequest).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,19 @@
 import type { CompactResult } from '../tools/registry.js';
+import { REPLY_CATALOGUES, ambientReplyLanguage, t, type ReplyKey } from '../i18n/replies.js';
+
+/**
+ * A catalogue sentence when the key exists, else undefined -- for the label
+ * tables below, whose keys are argument and tool names and may meet one the
+ * catalogue does not know yet (that one falls back to its English form).
+ */
+function tIfKnown(key: string): string | undefined {
+  return Object.prototype.hasOwnProperty.call(REPLY_CATALOGUES.en, key) ? t(key as ReplyKey) : undefined;
+}
+
+/** English lowercases a label used mid-sentence; other languages keep their own capitals (German nouns). */
+function midSentence(label: string): string {
+  return (ambientReplyLanguage() ?? 'en') === 'en' ? label.toLowerCase() : label;
+}
 
 /**
  * Deterministic response rendering.
@@ -26,7 +41,6 @@ export function renderToolResult(result: CompactResult): string {
  * nothing -- the person looks for it, does not find it, and concludes the app
  * is broken.
  */
-const USE_THE_BUTTONS = 'You can still use the buttons below.';
 
 /**
  * When a chat cannot go on. Rewritten 2026-12-09.
@@ -45,20 +59,20 @@ export function renderBudgetFallback(reason: string): string {
   switch (reason) {
     case 'conversation-cap-exhausted':
     case 'turn-limit':
-      return 'This chat is full. Tap "Start new chat" and I will carry on where we left off.';
+      return t('shared.budget.full');
     case 'daily-user-cap-exhausted':
-      return 'You have used all of today\'s assistant time. It comes back tomorrow. Everything else in the app works as normal.';
+      return t('shared.budget.daily');
     case 'monthly-cap-exhausted':
-      return 'The assistant has reached its limit for this month. Everything else in the app works as normal.';
+      return t('shared.budget.monthly');
     case 'provider-unavailable':
-      return 'I cannot answer right now. Tap "Start new chat" to try again in a minute; I will carry on where we left off.';
+      return t('shared.budget.provider');
     default:
-      return 'I am not available right now. Everything else in the app works as normal.';
+      return t('shared.budget.default');
   }
 }
 
 export function renderProviderUnavailable(): string {
-  return `I cannot answer typed questions right now. ${USE_THE_BUTTONS}`;
+  return t('shared.providerUnavailable');
 }
 
 /**
@@ -72,13 +86,13 @@ export function renderProviderUnavailable(): string {
  * saw.
  */
 export function renderConversationClosed(): string {
-  return 'This chat has finished. Tap "Start new chat" and I will carry on where we left off.';
+  return t('shared.closed');
 }
 
 export function renderDenied(): string {
   // One message for every denial reason: which specific gate refused is not
   // something the caller should be able to probe for.
-  return 'You do not have access to that.';
+  return t('shared.denied');
 }
 
 /**
@@ -87,11 +101,7 @@ export function renderDenied(): string {
  * what WOULD work, so it invites the same message again, reworded.
  */
 export function renderUnrecognized(): string {
-  return (
-    'Sorry, I did not catch that. Try telling me in a few plain words -- for ' +
-    'example "what are my shifts this week", "I am sick tomorrow", or "who is ' +
-    'working today". You can also tap one of the buttons below.'
-  );
+  return t('shared.unrecognized');
 }
 
 
@@ -224,7 +234,7 @@ function describeListEntry(entry: unknown): string {
     .filter((v) => v !== undefined && v !== null && v !== '')
     .map((v) => (typeof v === 'string' ? v : JSON.stringify(v)))
     // Enum values read as words: "sick", not "SICK".
-    .map((v) => (/^(SICK|VACATION)$/.test(v) ? v.toLowerCase() : v))
+    .map((v) => (/^(SICK|VACATION)$/.test(v) ? (tIfKnown(`shared.value.${v.toLowerCase()}`) ?? v.toLowerCase()) : v))
     .join(', ');
 }
 
@@ -237,22 +247,19 @@ function describeListEntry(entry: unknown): string {
  * Only the argument LABELS are named, never a value the model produced.
  */
 export function renderIncompleteRequest(toolName: string, argKeys: string[]): string {
-  const labels = [...new Set(argKeys.filter(Boolean))].map(
-    (key) => (ARG_LABELS[key] ?? key.replace(/_/g, ' ')).toLowerCase()
-  );
-  // Only a MAPPED action reads as a verb phrase. The fallback built from a
-  // tool name does not -- the live run of 2026-09-15 produced "you want to new
-  // account link" -- so an unmapped tool gets a sentence with no action in it.
-  const mapped = TOOL_ACTIONS[toolName] ?? READ_ACTIONS[toolName];
-  const understood = mapped ? `I understood that you want to ${mapped.toLowerCase()}, but` : 'To do that';
+  const labels = [...new Set(argKeys.filter(Boolean))].map((key) => midSentence(argLabel(key)));
+  const mapped =
+    tIfKnown(`shared.action.${toolName}`) ?? TOOL_ACTIONS[toolName] ??
+    tIfKnown(`shared.read.${toolName}`) ?? READ_ACTIONS[toolName];
+  const action = mapped ? midSentence(mapped) : undefined;
   if (labels.length === 0) {
-    return `${understood} something in the request did not fit. Could you say it again with the name and the date?`;
+    return action ? t('shared.incomplete.fitAction', { action }) : t('shared.incomplete.fit');
   }
-  // The date hint only when a DATE is what is missing. Replaying the owner's
-  // words (2026-09-15), "I still need: first name. Dates can be written like
-  // ..." answered a question about a new employee with advice about dates.
   const needsDate = argKeys.some((key) => /(^|_)(day|days|date|from|to|start|end)$/.test(key));
-  return `${understood} I still need: ${labels.join(', ')}.${needsDate ? ' Dates can be written like "16 September" or "tomorrow".' : ''}`;
+  const need = action
+    ? t('shared.incomplete.needAction', { action, labels: labels.join(', ') })
+    : t('shared.incomplete.need', { labels: labels.join(', ') });
+  return needsDate ? `${need} ${t('shared.incomplete.dateHint')}` : need;
 }
 
 /** Verb phrases for READ tools, used only by renderIncompleteRequest. */
@@ -313,15 +320,17 @@ export function isUnbackedActionClaim(text: string): boolean {
 }
 
 export function renderUnbackedClaim(): string {
-  return (
-    'I have not changed anything yet. Tell me what to do -- for example "put Anna on Monday" -- ' +
-    'and I will ask you to confirm before anything changes.'
-  );
+  return t('shared.unbacked');
 }
 
 /** "assignments.place_worker" -> "Place worker", as a last resort. */
+/** An argument's label in the turn's language (English for an unknown key). */
+function argLabel(key: string): string {
+  return tIfKnown(`shared.arg.${key}`) ?? ARG_LABELS[key] ?? key.replace(/_/g, ' ');
+}
+
 function describeToolAction(toolName: string): string {
-  const mapped = TOOL_ACTIONS[toolName];
+  const mapped = tIfKnown(`shared.action.${toolName}`) ?? TOOL_ACTIONS[toolName];
   if (mapped) return mapped;
   const tail = toolName.includes('.') ? toolName.slice(toolName.indexOf('.') + 1) : toolName;
   const words = tail.replace(/_/g, ' ').trim();
@@ -354,7 +363,7 @@ function describeToolAction(toolName: string): string {
 export function renderConfirmationRequest(
   toolName: string,
   args: unknown,
-  extra: { hotelInterpreted?: { typed: string; name: string }; footer?: string } = {}
+  extra: { hotelInterpreted?: { typed: string; name: string }; footer?: string | (() => string) } = {}
 ): string {
   const entries =
     args && typeof args === 'object' && !Array.isArray(args)
@@ -364,7 +373,7 @@ export function renderConfirmationRequest(
   const lines = entries
     .filter(([, value]) => value !== undefined)
     .map(([key, value]) => {
-      const label = ARG_LABELS[key] ?? key.replace(/_/g, ' ');
+      const label = argLabel(key);
       if (Array.isArray(value)) {
         return [`  ${label}:`, ...value.map((entry) => `    - ${describeListEntry(entry)}`)].join('\n');
       }
@@ -377,12 +386,12 @@ export function renderConfirmationRequest(
     // stated as an interpretation the person is confirming, not slipped into
     // the list as if they had typed it.
     ...(extra.hotelInterpreted
-      ? [`By "${extra.hotelInterpreted.typed}" I take it you mean ${extra.hotelInterpreted.name}.`, '']
+      ? [t('shared.confirm.hotelMeant', { typed: extra.hotelInterpreted.typed, name: extra.hotelInterpreted.name }), '']
       : []),
     `${describeToolAction(toolName)}:`,
-    ...(lines.length > 0 ? lines : ['  (nothing to change)']),
+    ...(lines.length > 0 ? lines : [`  ${t('shared.confirm.nothing')}`]),
     '',
-    extra.footer ?? 'Nothing has been changed yet. Tap Yes to do it, or No to stop.',
+    (typeof extra.footer === 'function' ? extra.footer() : extra.footer) ?? t('shared.confirm.footer'),
   ].join('\n');
 }
 
@@ -429,7 +438,7 @@ export function redactToolNames(text: string, toolNames: readonly string[]): str
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     // Optional surrounding backticks: the model formats them as code, and
     // leaving an empty `` pair behind looks like a rendering bug.
-    out = out.replace(new RegExp('`?' + escaped + '`?', 'g'), describeToolAction(name).toLowerCase());
+    out = out.replace(new RegExp('`?' + escaped + '`?', 'g'), midSentence(describeToolAction(name)));
   }
 
   return out.replace(/[ \t]{2,}/g, ' ').trim();

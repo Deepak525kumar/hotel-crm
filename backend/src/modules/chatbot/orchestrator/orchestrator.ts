@@ -19,7 +19,7 @@ import {
 } from './reference-precheck.js';
 import { classifyConfirmationReply } from './confirmation-language.js';
 import { resolveReplyLanguage } from '../i18n/reply-language.js';
-import { ambientReplyLanguage, withReplyLanguage } from '../i18n/replies.js';
+import { ambientReplyLanguage, t, withReplyLanguage } from '../i18n/replies.js';
 import { withPlainDates } from './plain-dates.js';
 import { renderUnsupportedDates, unsupportedDates } from './date-provenance.js';
 import { buildObservation } from './observation.js';
@@ -367,8 +367,8 @@ async function executeTurn(params: {
     const declinedTool = resolveTool(waiting.toolName);
     return {
       reply: declinedTool?.afterDecline
-        ? `Cancelled. Nothing has been changed. ${declinedTool.afterDecline}`
-        : 'Cancelled. Nothing has been changed.',
+        ? `${t('shared.cancelled')} ${typeof declinedTool.afterDecline === 'function' ? declinedTool.afterDecline() : declinedTool.afterDecline}`
+        : t('shared.cancelled'),
       status: conversation.status,
       route: 'none',
     };
@@ -389,7 +389,7 @@ async function executeTurn(params: {
     const pending = readPendingConfirmation(conversation.session_state);
     if (!pending) {
       return {
-        reply: 'There is nothing waiting to be confirmed.',
+        reply: t('shared.nothingWaiting'),
         status: conversation.status,
         route: 'none',
       };
@@ -422,8 +422,8 @@ async function executeTurn(params: {
       return {
         reply:
           code === 'EXPIRED'
-            ? 'That confirmation has expired. Please ask again.'
-            : 'That confirmation could not be verified, so nothing was done.',
+            ? t('shared.confirmExpired')
+            : t('shared.confirmUnverified'),
         status: conversation.status,
         route: 'none',
       };
@@ -455,7 +455,7 @@ async function executeTurn(params: {
         requestId: params.requestId,
       });
       return {
-        reply: 'That is already done.',
+        reply: t('shared.alreadyDone'),
         status: conversation.status,
         route: 'L1',
         toolInvoked: pending.toolName,
@@ -615,7 +615,7 @@ async function executeTurn(params: {
           conversationId: params.conversationId,
         });
         return {
-          reply: 'That is already done.',
+          reply: t('shared.alreadyDone'),
           status: ChatbotConversationStatus.IN_PROGRESS,
           route: 'L0',
           toolInvoked: command.tool,
@@ -1003,7 +1003,7 @@ async function executeTurn(params: {
           requestId: params.requestId,
           error: error instanceof Error ? error.message : String(error),
         });
-        refusal = { code: 'NOT_FOUND', message: 'I could not work that out just now, so nothing was changed. Please try again.', nextAction: 'ask_user' } as NonNullable<ReturnType<typeof asRefusal>>;
+        refusal = { code: 'NOT_FOUND', message: t('shared.prepareFailed'), nextAction: 'ask_user' } as NonNullable<ReturnType<typeof asRefusal>>;
       }
       if (refusal) {
         await prisma.chatbotConversation.update({
@@ -1120,7 +1120,8 @@ async function executeTurn(params: {
     }
     const confirmationText = renderConfirmationRequest(proposed.name, confirmedArgs, {
       hotelInterpreted,
-      footer: proposed.confirmFooter,
+      // A function when translated (D24): called here, inside the turn's language.
+      footer: typeof proposed.confirmFooter === 'function' ? proposed.confirmFooter() : proposed.confirmFooter,
     });
     return {
       reply: confirmationText,
@@ -1166,7 +1167,7 @@ async function executeTurn(params: {
         },
       });
       return {
-        reply: 'That is already done.',
+        reply: t('shared.alreadyDone'),
         status: ChatbotConversationStatus.IN_PROGRESS,
         route: 'L1',
         toolInvoked: completion.toolUse.name,

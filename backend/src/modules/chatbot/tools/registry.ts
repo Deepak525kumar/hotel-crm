@@ -240,16 +240,20 @@ export interface ToolRegistration<A extends SafeArgs = SafeArgs> {
    * on the client and never reaches the server, so anything that must be read
    * after a cancel belongs in the confirmation text itself; this is for the
    * typed path only.
+   *
+   * A function when it is one of Orla's translated sentences (D24): called at
+   * reply time, inside the turn's language, e.g. `() => t('x.afterDecline')`.
    */
-  afterDecline?: string;
+  afterDecline?: string | (() => string);
 
   /**
    * Optional: the last line of this tool's confirmation, in place of the
    * generic "Confirm to go ahead, or cancel." For a choice the person makes by
    * declining -- "or tap No and tell me the names" -- since a Cancel tap is
    * handled on the client and nothing the server says afterwards is seen.
+   * A function for a translated sentence (D24), as afterDecline.
    */
-  confirmFooter?: string;
+  confirmFooter?: string | (() => string);
 
   /**
    * Optional: what the person could do INSTEAD of this confirmation, as

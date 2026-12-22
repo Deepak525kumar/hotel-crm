@@ -47,6 +47,7 @@ import {
   todayIso,
 } from '../modules/chatbot/tools/definitions/daily-operations.tools.js';
 import { actorHasPermission } from '../modules/chatbot/tools/executor.js';
+import { withReplyLanguage } from '../modules/chatbot/i18n/replies.js';
 import { ROLE_PERMISSIONS } from '../config/constants.js';
 import type { ActorContext } from '../modules/chatbot/tools/actor.js';
 
@@ -60,6 +61,8 @@ const actorFor = (role: keyof typeof ROLE_PERMISSIONS): ActorContext =>
 
 const worker = () => actorFor('WORKER');
 const TODAY = todayIso();
+const berlinHHMM = (iso: string) =>
+  new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
 
 describe('the worker-shift tools', () => {
   beforeEach(() => {
@@ -107,7 +110,10 @@ describe('the worker-shift tools', () => {
     expect('latitude' in input).toBe(false);
     expect('longitude' in input).toBe(false);
 
-    expect(checkInToMyShift.compress?.(out).summary).toMatch(/checked in at 08:00/i);
+    // Berlin wall-clock, not UTC (2026-12-23): the summary used to slice the
+    // ISO string, so a 07:02 check-in read "06:02" in winter and "05:02" in
+    // summer. The expected time is derived so the test holds across DST.
+    expect(checkInToMyShift.compress?.(out).summary).toBe(`Checked in at ${berlinHHMM(`${TODAY}T08:00:00.000Z`)}.`);
   });
 
   /**
@@ -224,7 +230,7 @@ describe('the worker-shift tools', () => {
     // tool must not try to set a status.
     expect('status' in patch).toBe(false);
 
-    expect(checkOutOfMyShift.compress?.(out).summary).toMatch(/checked out at 16:30/i);
+    expect(checkOutOfMyShift.compress?.(out).summary).toMatch(new RegExp(`checked out at ${berlinHHMM(`${TODAY}T16:30:00.000Z`)}`, 'i'));
   });
 
   it('says so plainly when there is nothing to check out of', async () => {
@@ -378,5 +384,26 @@ describe('the tokens these tools introduced', () => {
         usable: true,
       });
     }
+  });
+});
+
+/**
+ * D24 (2026-12-23): a German turn gets German. The tool's sentences come from
+ * the housekeeping catalogue in the turn's language; outside a turn (every
+ * test above) they stay English.
+ */
+describe('replies in the turn language', () => {
+  it('a German check-in reads German, with the Berlin time as the value', async () => {
+    const out = await checkInToMyShift.invoke({} as never, worker());
+    const summary = withReplyLanguage('de', () => checkInToMyShift.compress?.(out).summary);
+    expect(summary).toBe(`Eingestempelt um ${berlinHHMM(`${TODAY}T08:00:00.000Z`)}.`);
+  });
+
+  it('a German refusal: nothing to check out of', async () => {
+    mockListAttendance.mockResolvedValue({ data: [], total: 0 });
+    // The refusal sentence is built in invoke, so invoke runs inside the turn.
+    const out = await withReplyLanguage('de', () => checkOutOfMyShift.invoke({} as never, worker()));
+    expect(checkOutOfMyShift.compress?.(out).summary).toBe('Du hast dich für diesen Dienst noch nicht eingestempelt.');
+    expect(mockUpdateAttendance).not.toHaveBeenCalled();
   });
 });

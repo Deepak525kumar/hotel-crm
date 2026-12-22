@@ -10,6 +10,7 @@ import {
   APPROVED_2026_09_15_PROFILE,
   APPROVED_2026_12_11_VERBATIM_FIXES,
 } from '../approvals.js';
+import { REPLY_CATALOGUES, t, type ReplyKey } from '../../i18n/replies.js';
 
 /**
  * A NEW EMPLOYEE'S ACCOUNT, prepared from a sentence.
@@ -88,7 +89,13 @@ type NewAccountArgs = z.infer<typeof NewAccountArgs>;
 /** "a, b and c" -- how a person reads a short list. */
 function humanList(items: string[]): string {
   if (items.length <= 1) return items[0] ?? '';
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+  return t('shared.list.and', { items: items.slice(0, -1).join(', '), last: items[items.length - 1]! });
+}
+
+/** A role word in the turn's language (D24); the table above is its English. */
+function roleWord(role: string): string {
+  const key = `shared.role.${role}`;
+  return Object.prototype.hasOwnProperty.call(REPLY_CATALOGUES.en, key) ? t(key as ReplyKey) : (ROLE_WORDS[role] ?? role);
 }
 
 interface PreparedAccount {
@@ -134,7 +141,7 @@ export const newAccountLink = registerTool<NewAccountArgs>({
     if (placeholder.test(args.first_name) || (args.last_name && placeholder.test(args.last_name))) {
       return refuse(
         'NEEDS_INPUT',
-        "What is the new employee's name? Tell me their first and last name -- and their email and phone if you have them -- and I will fill in the form."
+        t('people.account.needName')
       );
     }
 
@@ -145,8 +152,8 @@ export const newAccountLink = registerTool<NewAccountArgs>({
       return refuse(
         'OUT_OF_SCOPE',
         allowed.length === 0
-          ? 'Your role cannot create accounts.'
-          : `You can create ${humanList(allowed.map((r) => ROLE_WORDS[r] ?? r))} accounts, not a ${ROLE_WORDS[role]} account.`
+          ? t('people.account.cannotCreate')
+          : t('people.account.canCreateOnly', { allowed: humanList(allowed.map((r) => roleWord(r))), role: roleWord(role) })
       );
     }
 
@@ -174,14 +181,14 @@ export const newAccountLink = registerTool<NewAccountArgs>({
     if (role === 'worker' && args.skills?.length) fragment.set('skills', args.skills.join(','));
 
     const missing: string[] = [];
-    if (!args.last_name) missing.push('the last name');
-    if (!args.email) missing.push('an email address');
-    if (!args.phone) missing.push('a phone number');
+    if (!args.last_name) missing.push(t('people.account.missingLastName'));
+    if (!args.email) missing.push(t('people.account.missingEmail'));
+    if (!args.phone) missing.push(t('people.account.missingPhone'));
 
     const prepared: PreparedAccount = {
       link: `/users/new#${fragment.toString()}`,
       name: [args.first_name, args.last_name].filter(Boolean).join(' '),
-      role: ROLE_WORDS[role] ?? role,
+      role: roleWord(role),
       hotel: hotel?.name ?? null,
       missing,
     };
@@ -193,15 +200,17 @@ export const newAccountLink = registerTool<NewAccountArgs>({
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
 
     const r = raw as PreparedAccount | null;
-    if (!r) return { summary: 'Nothing was prepared.', data: null };
+    if (!r) return { summary: t('people.account.nothing'), data: null };
 
-    const stillNeeded = [...r.missing, 'a temporary password', 'a profile photo'];
+    const stillNeeded = [...r.missing, t('people.account.tempPassword'), t('people.account.photo')];
     return {
-      summary:
-        'I cannot create the account from the chat, because every new account needs a profile photo. ' +
-        `The New user form is filled in for ${r.name} (${r.role}${r.hotel ? `, ${r.hotel}` : ''}):\n` +
-        `${r.link}\n` +
-        `Open it, add ${humanList(stillNeeded)}, then press Create.`,
+      summary: t('people.account.formFilled', {
+        name: r.name,
+        role: r.role,
+        hotel: r.hotel ? `, ${r.hotel}` : '',
+        link: r.link,
+        needed: humanList(stillNeeded),
+      }),
       data: { still_needed: stillNeeded },
     };
   },
@@ -231,6 +240,12 @@ export const newAccountLink = registerTool<NewAccountArgs>({
 const LANGUAGE_WORDS: Record<string, string> = {
   de: 'German', en: 'English', ur: 'Urdu', ar: 'Arabic', fr: 'French', uk: 'Ukrainian',
 };
+
+/** The language's name in the turn's language ("Deutsch" to a German speaker). */
+function languageWord(code: string): string {
+  const key = `people.lang.${code}`;
+  return Object.prototype.hasOwnProperty.call(REPLY_CATALOGUES.en, key) ? t(key as ReplyKey) : (LANGUAGE_WORDS[code] ?? code);
+}
 
 const MyProfileArgs = z
   .object({
@@ -280,7 +295,7 @@ export const updateMyProfile = registerTool<MyProfileArgs>({
       // by a colleague, and by whom.
       const code = (error as { code?: string })?.code;
       if (code === 'P2002' || /unique/i.test(String((error as Error)?.message))) {
-        return refuse('NEEDS_INPUT', 'That phone number is already used by another account. Check the number and try again.');
+        return refuse('NEEDS_INPUT', t('people.profile.phoneTaken'));
       }
       throw error;
     }
@@ -291,12 +306,10 @@ export const updateMyProfile = registerTool<MyProfileArgs>({
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     const r = raw as { phone: string | null; language: string | null };
-    const parts = [
-      ...(r.phone ? [`your phone number is now ${r.phone}`] : []),
-      ...(r.language ? [`the app will speak ${LANGUAGE_WORDS[r.language]} to you (next time it loads)`] : []),
-    ];
-    const sentence = parts.join(', and ');
-    return { summary: `Done: ${sentence}.`, data: { phone_changed: Boolean(r.phone), language: r.language } };
+    const phone = r.phone ? t('people.profile.phone', { phone: r.phone }) : null;
+    const language = r.language ? t('people.profile.language', { language: languageWord(r.language) }) : null;
+    const sentence = phone && language ? t('people.profile.both', { phone, language }) : (phone ?? language ?? '');
+    return { summary: t('people.profile.done', { what: sentence }), data: { phone_changed: Boolean(r.phone), language: r.language } };
   },
   maxResultTokens: 80,
 });

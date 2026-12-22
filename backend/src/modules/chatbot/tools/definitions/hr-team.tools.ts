@@ -10,6 +10,7 @@ import {
   resolveWorkerReference,
 } from '../worker-reference.js';
 import { APPROVED_2026_12_14_TOOL_AUDIT } from '../approvals.js';
+import { t } from '../../i18n/replies.js';
 
 /**
  * "ANNA'S PAYSLIP IS SENT" -- the manager's side of a payslip request.
@@ -58,7 +59,7 @@ async function openRequests(actor: Parameters<typeof toServiceActor>[0], workerI
   return (data ?? []) as Pending[];
 }
 
-const period = (p: Pending) => `${p.period_start.slice(0, 10)} to ${p.period_end.slice(0, 10)}`;
+const period = (p: Pending) => t('people.payslip.period', { from: p.period_start.slice(0, 10), to: p.period_end.slice(0, 10) });
 
 export const markPayslipSent = registerTool<Args>({
   name: 'hr.mark_payslip_sent',
@@ -81,13 +82,13 @@ export const markPayslipSent = registerTool<Args>({
   permission: 'hr:write',
   scopeCheck: 'none',
 
-  confirmFooter: 'Nothing has been changed yet. Tap Yes to mark it sent, or No to leave it.',
-  afterDecline: 'Nothing was changed.',
+  confirmFooter: () => t('people.payslip.confirmFooter'),
+  afterDecline: () => t('people.payslip.afterDecline'),
 
   prepare: async (args, actor) => {
     if (!args.worker_name) {
       const waiting = await openRequests(actor);
-      if (waiting.length === 0) return refuse('NOT_FOUND', 'Nobody on your team is waiting for a payslip.');
+      if (waiting.length === 0) return refuse('NOT_FOUND', t('people.payslip.noneWaiting'));
       const names = new Map<string, number>();
       // Names through the roster read, never ids: listPayroll returns ids.
       const { getPrisma } = await import('../../../../lib/db.js');
@@ -97,17 +98,16 @@ export const markPayslipSent = registerTool<Args>({
       });
       const nameOf = new Map(people.map((u) => [u.id, `${u.first_name} ${u.last_name}`.trim()]));
       for (const w of waiting) {
-        const n = nameOf.get(w.worker_id) ?? 'Someone';
+        const n = nameOf.get(w.worker_id) ?? t('people.payslip.someone');
         names.set(n, (names.get(n) ?? 0) + 1);
       }
       const list = [...names.entries()].slice(0, MAX_LISTED);
       return {
         ...refuse(
           'NEEDS_INPUT',
-          `Waiting for a payslip: ${list.map(([n, c]) => (c > 1 ? `${n} (${c})` : n)).join(', ')}. ` +
-            'Tell me whose you have sent.'
+          t('people.payslip.waiting', { list: list.map(([n, c]) => (c > 1 ? `${n} (${c})` : n)).join(', ') })
         ),
-        options: list.slice(0, 4).map(([n]) => `I sent ${n} the payslip`.slice(0, 60)),
+        options: list.slice(0, 4).map(([n]) => t('people.payslip.option', { name: n }).slice(0, 60)),
       };
     }
 
@@ -117,13 +117,13 @@ export const markPayslipSent = registerTool<Args>({
     if (worker.status !== 'RESOLVED') return refuseUnresolved(worker);
     const pending = await openRequests(actor, worker.workerId);
     if (pending.length === 0) {
-      return refuse('ALREADY_DONE', `${worker.fullName} has no payslip request waiting.`);
+      return refuse('ALREADY_DONE', t('people.payslip.noneFor', { name: worker.fullName }));
     }
     return { args: { worker_name: worker.fullName, periods: pending.map(period) } };
   },
 
   invoke: async (args, actor) => {
-    if (!args.worker_name) return refuse('NEEDS_INPUT', 'Tell me whose payslip you have sent.');
+    if (!args.worker_name) return refuse('NEEDS_INPUT', t('people.payslip.tellWhose'));
     // Found again at Yes: the request may have been marked from the dashboard
     // while the confirmation was on screen.
     const hotel = await resolveHotelReference(args.hotel_name, actor);
@@ -131,7 +131,7 @@ export const markPayslipSent = registerTool<Args>({
     const worker = await resolveWorkerReference(args.worker_name, actor, hotel.hotelId);
     if (worker.status !== 'RESOLVED') return refuseUnresolved(worker);
     const pending = await openRequests(actor, worker.workerId);
-    if (pending.length === 0) return refuse('ALREADY_DONE', `${worker.fullName} has no payslip request waiting.`);
+    if (pending.length === 0) return refuse('ALREADY_DONE', t('people.payslip.noneFor', { name: worker.fullName }));
 
     const serviceActor = toServiceActor(actor);
     let sent = 0;
@@ -144,7 +144,7 @@ export const markPayslipSent = registerTool<Args>({
         // Fulfilled meanwhile, or outside scope: the service said no. Its
         // reason is passed on, never swallowed -- a silent "0 of 1" is how
         // the first version of this tool hid a real refusal (2026-12-14).
-        reasons.push(error instanceof Error ? error.message : 'could not be marked');
+        reasons.push(error instanceof Error ? error.message : t('people.payslip.couldNotMark'));
       }
     }
     return { worker: worker.fullName, sent, of: pending.length, reasons };
@@ -154,13 +154,16 @@ export const markPayslipSent = registerTool<Args>({
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     const r = raw as { worker: string; sent: number; of: number; reasons?: string[] };
-    const what = r.sent === 1 ? 'payslip' : `${r.sent} payslips`;
+    const notMarked = r.reasons?.length
+      ? ` ${t('people.payslip.notMarked', { reasons: [...new Set(r.reasons)].map((m) => m.replace(/\.+$/, '')).join('; ') })}`
+      : '';
     return {
       summary:
         r.sent === r.of
-          ? `Marked ${r.worker}'s ${what} as sent. They have been told.`
-          : `Marked ${r.sent} of ${r.of} of ${r.worker}'s payslip requests as sent.` +
-            (r.reasons?.length ? ` Not marked: ${[...new Set(r.reasons)].map((m) => m.replace(/\.+$/, '')).join('; ')}.` : ''),
+          ? r.sent === 1
+            ? t('people.payslip.sentOne', { worker: r.worker })
+            : t('people.payslip.sentMany', { worker: r.worker, count: r.sent })
+          : t('people.payslip.partial', { sent: r.sent, of: r.of, worker: r.worker }) + notMarked,
       data: { worker: r.worker, sent: r.sent },
     };
   },

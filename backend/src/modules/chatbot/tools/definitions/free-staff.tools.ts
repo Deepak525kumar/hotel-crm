@@ -10,6 +10,7 @@ import { unresolvedOptions } from '../name-match.js';
 import { placeManyOnCalendar } from './self-service.tools.js';
 import { registerTool } from '../registry.js';
 import { refuse } from '../tool-errors.js';
+import { t, type ReplyKey } from '../../i18n/replies.js';
 import { APPROVED_2026_12_11_FILL_WITH_FREE_STAFF } from '../approvals.js';
 
 /**
@@ -73,11 +74,9 @@ const FillArgs = z
 type FillArgs = z.infer<typeof FillArgs>;
 
 function kindWord(args: Pick<FillArgs, 'staff_type' | 'skill'>, plural: boolean, skillApplied: boolean): string {
-  if (skillApplied && args.skill) {
-    const word = args.skill.replace(/_/g, ' ');
-    return plural ? `${word}s` : word;
-  }
-  return args.staff_type === 'checker' ? (plural ? 'checkers' : 'checker') : plural ? 'workers' : 'worker';
+  // In the turn's language (D24): planning.staff.<kind>One / <kind>Other.
+  const kind = skillApplied && args.skill ? args.skill : args.staff_type === 'checker' ? 'checker' : 'worker';
+  return t(`planning.staff.${kind}${plural ? 'Other' : 'One'}` as ReplyKey);
 }
 
 /**
@@ -92,8 +91,8 @@ function kindWord(args: Pick<FillArgs, 'staff_type' | 'skill'>, plural: boolean,
  */
 export function jobRequestChoice(args: Pick<FillArgs, 'hotel_name' | 'day' | 'count' | 'staff_type' | 'skill'>): string {
   const what = `${args.count} ${kindWord(args, args.count !== 1, args.skill !== undefined)}`;
-  const full = `Open a job request for ${what} at ${args.hotel_name ?? 'this hotel'} on ${args.day}`;
-  return full.length <= 60 ? full : `Open a job request for ${what} on ${args.day}`;
+  const full = t('planning.fill.jobRequestAt', { what, hotel: args.hotel_name ?? t('planning.fill.thisHotel'), day: args.day });
+  return full.length <= 60 ? full : t('planning.fill.jobRequest', { what, day: args.day });
 }
 
 export const fillWithFreeStaff = registerTool<FillArgs>({
@@ -122,15 +121,13 @@ export const fillWithFreeStaff = registerTool<FillArgs>({
   permission: 'staffing:write',
   scopeCheck: 'none',
 
-  confirmFooter:
-    'Nothing has been changed yet. Yes puts them on. If you would rather choose, tap No and tell me the ' +
-    'names -- or open a job request instead.',
-  afterDecline: 'Who should I put on instead? Tell me the names, or ask me to open a job request.',
+  confirmFooter: () => t('planning.fill.confirmFooter'),
+  afterDecline: () => t('planning.fill.afterDecline'),
   confirmAlternatives: (args) => [jobRequestChoice(args)],
 
   prepare: async (args, actor) => {
     if (args.day < todayInCalendarTimezone()) {
-      return refuse('NOT_FOUND', `${args.day} is in the past, so nobody can be put on that day.`);
+      return refuse('NOT_FOUND', t('planning.common.dayInPast', { day: args.day }));
     }
 
     // Scope-checked: a manager can only name a hotel they cover.
@@ -149,15 +146,14 @@ export const fillWithFreeStaff = registerTool<FillArgs>({
       role,
       skill: args.skill ? SKILL_TAG[args.skill] : undefined,
     });
-    const where = groupName ? `in ${groupName}` : `for ${hotel.name}`;
+    const where = groupName ? t('planning.fill.inGroup', { group: groupName }) : t('planning.fill.forHotel', { hotel: hotel.name });
 
     const jobRequest = jobRequestChoice({ ...args, hotel_name: hotel.name });
     if (free.length === 0) {
       return {
         ...refuse(
           'NOT_FOUND',
-          `No ${kindWord(args, true, skillApplied)} ${where} are free on ${args.day} -- everyone is already ` +
-            'on a shift or away that day. I can open a job request instead, or tell me names if you want someone moved.'
+          t('planning.fill.noneFree', { kind: kindWord(args, true, skillApplied), where, day: args.day })
         ),
         options: [jobRequest],
       };
@@ -169,9 +165,14 @@ export const fillWithFreeStaff = registerTool<FillArgs>({
       return {
         ...refuse(
           'NOT_FOUND',
-          `Only ${free.length} ${word} ${where} ${free.length === 1 ? 'is' : 'are'} free on ${args.day}, not ` +
-            `${args.count}: ${free.join(', ')}. Ask for ${free.length} instead, tell me who else to use, or ` +
-            'open a job request for the rest.'
+          t(free.length === 1 ? 'planning.fill.onlySomeFreeOne' : 'planning.fill.onlySomeFreeOther', {
+            free: free.length,
+            kind: word,
+            where,
+            day: args.day,
+            count: args.count,
+            names: free.join(', '),
+          })
         ),
         options: [jobRequest],
       };
@@ -192,7 +193,7 @@ export const fillWithFreeStaff = registerTool<FillArgs>({
   invoke: async (args, actor) => {
     if (!args.picked || args.picked.length === 0) {
       // Unreachable through the orchestrator, which always prepares first.
-      return { ...refuse('NOT_FOUND', 'Nobody was picked, so nothing was changed.'), placed: [] };
+      return { ...refuse('NOT_FOUND', t('planning.fill.nobodyPicked')), placed: [] };
     }
     return placeManyOnCalendar.invoke(
       { hotel_name: args.hotel_name, placements: args.picked.map((worker_name) => ({ worker_name, day: args.day })) },

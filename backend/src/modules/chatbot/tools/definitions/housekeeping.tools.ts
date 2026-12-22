@@ -7,7 +7,7 @@ import { describeUnresolvedHotel, resolveHotelReference } from '../worker-refere
 import { unresolvedOptions } from '../name-match.js';
 import { toServiceActor, type ActorContext } from '../actor.js';
 import { registerTool, type ChatRole, type CompactResult, type CompressContext } from '../registry.js';
-import { reply } from '../../i18n/replies.js';
+import { reply, t, type ReplyKey } from '../../i18n/replies.js';
 import { asRefusal, refuse } from '../tool-errors.js';
 import { compactRooms, resolveRoomSpec, type SpecRoom } from '../room-spec.js';
 import { APPROVED_2026_12_13_ROOM_BOARD_MANAGER, APPROVED_2026_12_15_ROOM_ASSIGNMENT } from '../approvals.js';
@@ -51,24 +51,15 @@ const OCCUPANCY: Record<OccupancyWord, RoomOccupancy> = {
   occupied: RoomOccupancy.OCCUPIED,
   vacant: RoomOccupancy.VACANT,
 };
-const OCCUPANCY_LABEL: Record<RoomOccupancy, string> = {
-  DEPARTURE: 'departure',
-  STAYOVER: 'stayover',
-  ARRIVAL: 'arrival',
-  DEPARTURE_ARRIVAL: 'departure + arrival',
-  OCCUPIED: 'occupied',
-  VACANT: 'vacant',
-};
-const STATUS_LABEL: Record<RoomCleaningStatus, string> = {
-  UNCLEAN: 'needs cleaning',
-  IN_PROGRESS: 'being cleaned',
-  INSPECTION: 'waiting for check',
-  CLEAN: 'clean',
-  DND: 'do not disturb',
-  OUT_OF_ORDER: 'out of order',
-  OUT_OF_SERVICE: 'out of service',
-  NO_SERVICE: 'no service',
-};
+// In the turn's language (D24): these words are read back to the manager.
+const occupancyLabel = (o: RoomOccupancy): string => t(`housekeeping.occupancy.${o}` as ReplyKey);
+const statusLabel = (s: RoomCleaningStatus): string => t(`housekeeping.status.${s}` as ReplyKey);
+/** "today", else "on 2026-12-21" / "for 2026-12-21". */
+const onDay = (day: string): string => (day === todayInCalendarTimezone() ? t('housekeeping.today') : t('housekeeping.onDay', { day }));
+const forDay = (day: string): string => (day === todayInCalendarTimezone() ? t('housekeeping.today') : t('housekeeping.forDay', { day }));
+/** At most `max` items, then "and N more". */
+const capped = (items: string[], max: number): string =>
+  items.length > max ? t('housekeeping.andMore', { list: items.slice(0, max).join(', '), count: items.length - max }) : items.join(', ');
 
 const HOTEL_NAME = z.string().trim().min(2).max(120).optional();
 const ROOM_WORDS = z.string().trim().min(1).max(2000);
@@ -97,10 +88,7 @@ async function hotelWithRooms(hotelName: string | undefined, actor: ActorContext
     f.rooms.filter((r) => r.active).map((r) => ({ id: r.id, number: r.number, floor: f.name }))
   );
   if (rooms.length === 0) {
-    return refuse(
-      'NOT_FOUND',
-      `${hotel.name} has no room list yet, so there are no rooms to set. Add the rooms under Room board → Room setup first.`
-    );
+    return refuse('NOT_FOUND', t('housekeeping.setup.noRoomsToSet', { hotel: hotel.name }));
   }
   return { hotelId: hotel.hotelId, name: hotel.name, rooms };
 }
@@ -135,7 +123,7 @@ async function applyChanges(
   const hotel = await hotelWithRooms(args.hotel_name, actor);
   if (!isResolved(hotel)) return hotel;
   const { chosen, unknown } = resolveChanges(args.changes, hotel);
-  if (chosen.size === 0) return refuse('NOT_FOUND', 'None of those rooms are on the room list, so nothing was changed.');
+  if (chosen.size === 0) return refuse('NOT_FOUND', t('housekeeping.setup.noneOnList'));
   const result = await housekeepingService.setOccupancy(
     toServiceActor(actor),
     {
@@ -152,10 +140,12 @@ function compressApplied(raw: unknown): CompactResult {
   const refusal = asRefusal(raw);
   if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
   const r = raw as { hotel: string; day: string; updated: number; marked_unclean: number; unknown: string[] };
-  const when = r.day === todayInCalendarTimezone() ? 'today' : `for ${r.day}`;
-  let summary = `Saved occupancy ${when} at ${r.hotel} for ${r.updated} room${r.updated === 1 ? '' : 's'}`;
-  summary += r.marked_unclean ? `; ${r.marked_unclean} newly marked to clean.` : '.';
-  if (r.unknown.length) summary += ` Not on the room list, so not saved: ${r.unknown.join(', ')}.`;
+  const vars = { when: forDay(r.day), hotel: r.hotel, count: r.updated, marked: r.marked_unclean };
+  const one = r.updated === 1;
+  let summary = r.marked_unclean
+    ? t(one ? 'housekeeping.occ.savedMarkedOne' : 'housekeeping.occ.savedMarkedOther', vars)
+    : t(one ? 'housekeeping.occ.savedOne' : 'housekeeping.occ.savedOther', vars);
+  if (r.unknown.length) summary += ` ${t('housekeeping.occ.notSaved', { rooms: r.unknown.join(', ') })}`;
   return { summary, data: { day: r.day, updated: r.updated, marked_unclean: r.marked_unclean, unknown: r.unknown } };
 }
 
@@ -186,7 +176,7 @@ async function copyPreviousDay(
     if (args.except?.length) {
       const { chosen: overrides, unknown } = resolveChanges(args.except, hotel);
       if (unknown.length) {
-        return refuse('NOT_FOUND', `Not on ${hotel.name}'s room list: ${unknown.join(', ')}. Nothing has been changed.`);
+        return refuse('NOT_FOUND', t('housekeeping.notOnList', { hotel: hotel.name, rooms: unknown.join(', ') }));
       }
       overrides.forEach((v, k) => chosen.set(k, v));
     }
@@ -194,9 +184,11 @@ async function copyPreviousDay(
       const anything = before.floors.some((f) => f.rooms.some((r) => r.occupancy));
       return refuse(
         anything ? 'ALREADY_DONE' : 'NOT_FOUND',
-        anything
-          ? `${args.day} at ${hotel.name} already matches ${dayBefore(args.day)}, so there is nothing to copy.`
-          : `No occupancy was saved for ${dayBefore(args.day)} at ${hotel.name}, so there is nothing to copy.`
+        t(anything ? 'housekeeping.occ.alreadyMatches' : 'housekeeping.occ.nothingSaved', {
+          day: args.day,
+          before: dayBefore(args.day),
+          hotel: hotel.name,
+        })
       );
     }
     return { args: { hotel_name: hotel.name, day: args.day, changes: groupChanges(chosen, hotel) } };
@@ -251,16 +243,13 @@ export const setOccupancyTool = registerTool<SetOccupancyArgs>({
   prepare: async (args, actor) => {
     if (args.copy_previous_day) return copyPreviousDay(args, actor);
     if (!args.changes?.length) {
-      return refuse('NEEDS_INPUT', 'Which rooms are departures, stayovers or arrivals? Or say "same as yesterday".');
+      return refuse('NEEDS_INPUT', t('housekeeping.occ.whichRooms'));
     }
     const hotel = await hotelWithRooms(args.hotel_name, actor);
     if (!isResolved(hotel)) return hotel as { refused: unknown; options?: string[] };
     const { chosen, unknown } = resolveChanges(args.changes, hotel);
     if (unknown.length) {
-      return refuse(
-        'NOT_FOUND',
-        `Not on ${hotel.name}'s room list: ${unknown.join(', ')}. Nothing has been changed -- tell me the rooms again without those, or add them under Room setup first.`
-      );
+      return refuse('NOT_FOUND', t('housekeeping.occ.notOnListRetry', { hotel: hotel.name, rooms: unknown.join(', ') }));
     }
     return { args: { hotel_name: hotel.name, day: args.day, changes: groupChanges(chosen, hotel) } };
   },
@@ -271,7 +260,7 @@ export const setOccupancyTool = registerTool<SetOccupancyArgs>({
       // Reached only by a direct call that skipped `prepare`: the copied rooms
       // are always worked out, and shown, before the confirmation.
       const prepared = await (args.copy_previous_day ? copyPreviousDay(args, actor) : Promise.resolve(null));
-      if (!prepared) return refuse('NOT_FOUND', 'Nothing was given to save, so nothing was changed.');
+      if (!prepared) return refuse('NOT_FOUND', t('housekeeping.occ.nothingGiven'));
       if ('refused' in prepared) return prepared;
       changes = prepared.args.changes;
     }
@@ -337,7 +326,7 @@ export const copyOccupancyTool = registerTool<CopyArgs>({
   invoke: (args, actor) => {
     if (!args.changes?.length) {
       // Unreachable through the orchestrator, which always prepares first.
-      return Promise.resolve(refuse('NOT_FOUND', 'Nothing was worked out to copy, so nothing was changed.'));
+      return Promise.resolve(refuse('NOT_FOUND', t('housekeeping.occ.nothingToCopy')));
     }
     return applyChanges({ hotel_name: args.hotel_name, day: args.day, changes: args.changes }, actor);
   },
@@ -389,11 +378,11 @@ export const setRoomStatusTool = registerTool<StatusArgs>({
     if (!isResolved(hotel)) return hotel as { refused: unknown; options?: string[] };
     const { rooms, unknown } = resolveRoomSpec(args.rooms, hotel.rooms);
     if (unknown.length) {
-      return refuse('NOT_FOUND', `Not on ${hotel.name}'s room list: ${unknown.join(', ')}. Nothing has been changed.`);
+      return refuse('NOT_FOUND', t('housekeeping.notOnList', { hotel: hotel.name, rooms: unknown.join(', ') }));
     }
-    if (rooms.length === 0) return refuse('NEEDS_INPUT', 'Which rooms? Tell me the room numbers.');
+    if (rooms.length === 0) return refuse('NEEDS_INPUT', t('housekeeping.roomStatus.whichRooms'));
     if (rooms.length > MAX_STATUS_ROOMS) {
-      return refuse('NEEDS_INPUT', `That is ${rooms.length} rooms; I can set at most ${MAX_STATUS_ROOMS} at once. Use the room board for more.`);
+      return refuse('NEEDS_INPUT', t('housekeeping.roomStatus.tooMany', { count: rooms.length, max: MAX_STATUS_ROOMS }));
     }
     return { args: { hotel_name: hotel.name, day: args.day, rooms: compactRooms(rooms, hotel.rooms), status: args.status } };
   },
@@ -423,11 +412,12 @@ export const setRoomStatusTool = registerTool<StatusArgs>({
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     const r = raw as { hotel: string; day: string; status: StatusWord; done: string[]; failed: Array<{ room: string; reason: string }> };
-    const label = STATUS_LABEL[r.status.toUpperCase() as RoomCleaningStatus];
+    const label = statusLabel(r.status.toUpperCase() as RoomCleaningStatus);
     const parts: string[] = [];
-    if (r.done.length) parts.push(`Set to ${label} at ${r.hotel} for ${r.day}: ${r.done.join(', ')}.`);
-    if (r.failed.length) parts.push(`Not changed: ${r.failed.map((f) => `${f.room} (${f.reason})`).join('; ')}.`);
-    return { summary: parts.join(' ') || 'Nothing was changed.', data: { done: r.done, failed: r.failed.map((f) => f.room) } };
+    if (r.done.length) parts.push(t('housekeeping.roomStatus.done', { label, hotel: r.hotel, day: r.day, rooms: r.done.join(', ') }));
+    // The reason is the service's own wording (housekeeping/service.ts).
+    if (r.failed.length) parts.push(t('housekeeping.notChanged', { list: r.failed.map((f) => `${f.room} (${f.reason})`).join('; ') }));
+    return { summary: parts.join(' ') || t('housekeeping.nothingChanged'), data: { done: r.done, failed: r.failed.map((f) => f.room) } };
   },
   maxResultTokens: 600,
 });
@@ -513,21 +503,22 @@ export const boardSummaryTool = registerTool<SummaryArgs>({
           assignee_on_shift?: boolean;
           ideal_minutes?: number;
           actual_minutes?: number | null;
+          too_fast?: boolean;
           room_log_id?: string | null;
         }>;
       }>;
     };
-    const when = r.day === todayInCalendarTimezone() ? 'today' : `on ${r.day}`;
+    const when = onDay(r.day);
     if (r.floors.length === 0) {
-      return { summary: `${r.hotel} has no room list yet, so there is no room board.`, data: { day: r.day } };
+      return { summary: t('housekeeping.board.noRoomList', { hotel: r.hotel }), data: { day: r.day } };
     }
 
     if (r.room) {
       const key = r.room.trim().toUpperCase();
       const found = r.floors.flatMap((f) => f.rooms.map((room) => ({ ...room, floor: f.name }))).find((x) => x.number.toUpperCase() === key);
-      if (!found) return { summary: `Room ${r.room} is not on ${r.hotel}'s room list.`, data: { day: r.day } };
-      const status = found.cleaning_status ? STATUS_LABEL[found.cleaning_status] : 'not set';
-      const occupancy = found.occupancy ? OCCUPANCY_LABEL[found.occupancy] : 'no occupancy set';
+      if (!found) return { summary: t('housekeeping.board.roomNotOnList', { room: r.room, hotel: r.hotel }), data: { day: r.day } };
+      const status = found.cleaning_status ? statusLabel(found.cleaning_status) : t('housekeeping.status.notSet');
+      const occupancy = found.occupancy ? occupancyLabel(found.occupancy) : t('housekeeping.occupancy.notSet');
       // Berlin wall-clock, as everywhere else people read a time (CALENDAR_TIMEZONE);
       // this said "UTC", an hour off for a manager in Germany (review 2026-12-14).
       const berlin = (iso: string) =>
@@ -537,22 +528,29 @@ export const boardSummaryTool = registerTool<SummaryArgs>({
           ? Math.max(1, Math.round((Date.parse(found.cleaning_finished_at) - Date.parse(found.cleaning_started_at)) / 60000))
           : null;
       const who = found.cleaned_by
-        ? ` ${found.cleaning_status === 'IN_PROGRESS' ? 'Being cleaned by' : 'Cleaned by'} ${found.cleaned_by.name}` +
+        ? ` ${t(found.cleaning_status === 'IN_PROGRESS' ? 'housekeeping.board.beingCleanedBy' : 'housekeeping.board.cleanedBy', { name: found.cleaned_by.name })}` +
           (found.cleaning_finished_at
-            ? ` (finished ${berlin(found.cleaning_finished_at)}${took !== null ? `, took ${took} min` : ''}).`
+            ? ` ${
+                took !== null
+                  ? t('housekeeping.board.finishedAtTook', { time: berlin(found.cleaning_finished_at), minutes: took })
+                  : t('housekeeping.board.finishedAt', { time: berlin(found.cleaning_finished_at) })
+              }.`
             : '.')
         : '';
       const assigned = found.assigned_to
-        ? ` Assigned to ${found.assigned_to.name}${found.assignee_on_shift === false ? ' (not on shift, so open to anyone)' : ''}.`
-        : found.cleaned_by ? '' : ' Not assigned to anyone.';
+        ? ` ${t(found.assignee_on_shift === false ? 'housekeeping.board.assignedToOffShift' : 'housekeeping.board.assignedTo', { name: found.assigned_to.name })}`
+        : found.cleaned_by ? '' : ` ${t('housekeeping.board.notAssigned')}`;
       const timing =
         found.ideal_minutes !== undefined
           ? found.actual_minutes != null
-            ? ` Took ${formatMinutes(found.actual_minutes)} against an ideal of ${formatMinutes(found.ideal_minutes)}.`
-            : ` Ideal time ${formatMinutes(found.ideal_minutes)}.`
+            ? ` ${t('housekeeping.board.tookAgainst', { actual: formatMinutes(found.actual_minutes), ideal: formatMinutes(found.ideal_minutes) })}`
+            : ` ${t('housekeeping.board.idealTime', { ideal: formatMinutes(found.ideal_minutes) })}`
           : '';
+      // Owner D10/D23 (2026-12-20): accepted and paid, but flagged -- the
+      // same flag the manager board shows.
+      const fast = found.too_fast ? ` ${t('housekeeping.board.tooFast')}` : '';
       return {
-        summary: `Room ${found.number} (${found.floor}) ${when} at ${r.hotel}: ${occupancy}, ${status}.${who}${assigned}${timing}`,
+        summary: `${t('housekeeping.board.room', { room: found.number, floor: found.floor, when, hotel: r.hotel, occupancy, status })}${who}${assigned}${timing}${fast}`,
         data: { day: r.day, room: found.number },
       };
     }
@@ -573,15 +571,19 @@ export const boardSummaryTool = registerTool<SummaryArgs>({
         data: { day: r.day, inspection: waiting.length },
       };
     }
-    const list = (s: RoomCleaningStatus) => {
-      const rooms = all.filter((x) => x.cleaning_status === s).map((x) => x.number);
-      return rooms.length > MAX_LISTED ? `${rooms.slice(0, MAX_LISTED).join(', ')} and ${rooms.length - MAX_LISTED} more` : rooms.join(', ');
-    };
+    const list = (s: RoomCleaningStatus) => capped(all.filter((x) => x.cleaning_status === s).map((x) => x.number), MAX_LISTED);
     const lines = [
-      `Room board ${when} at ${r.hotel}: ${sum('departures')} departures, ${sum('stayovers')} stayovers, ${sum('arrivals')} arrivals.`,
-      `To clean: ${sum('unclean')}${sum('unclean') ? ` (${list('UNCLEAN')})` : ''}. Being cleaned: ${all.filter((x) => x.cleaning_status === 'IN_PROGRESS').length}. Waiting for check: ${sum('inspection')}${sum('inspection') ? ` (${list('INSPECTION')})` : ''}. Clean: ${all.filter((x) => x.cleaning_status === 'CLEAN').length}.`,
+      t('housekeeping.board.head', { when, hotel: r.hotel, departures: sum('departures'), stayovers: sum('stayovers'), arrivals: sum('arrivals') }),
+      t('housekeeping.board.counts', {
+        unclean: sum('unclean'),
+        uncleanList: sum('unclean') ? ` (${list('UNCLEAN')})` : '',
+        inProgress: all.filter((x) => x.cleaning_status === 'IN_PROGRESS').length,
+        inspection: sum('inspection'),
+        inspectionList: sum('inspection') ? ` (${list('INSPECTION')})` : '',
+        clean: all.filter((x) => x.cleaning_status === 'CLEAN').length,
+      }),
     ];
-    if (sum('not_set')) lines.push(`${sum('not_set')} rooms have no occupancy set ${when}.`);
+    if (sum('not_set')) lines.push(t('housekeeping.board.noOccupancyCount', { count: sum('not_set'), when }));
     // Who has what (owner, 2026-12-15): each cleaner's assigned load in rooms
     // and ideal minutes, what they finished, and the time that earned them
     // (finished rooms' ideal minutes, +30 min break over 4 h). Rooms finished
@@ -608,19 +610,25 @@ export const boardSummaryTool = registerTool<SummaryArgs>({
     for (const x of people.values()) {
       const earned = applyBreak(x.earned);
       const bits: string[] = [];
-      if (x.assigned) bits.push(`${x.assigned} room${x.assigned === 1 ? '' : 's'} assigned (${formatMinutes(x.planned)} planned)`);
-      bits.push(`${x.finished} finished`);
-      if (x.earned) bits.push(`${formatMinutes(earned.total)} earned${earned.break_minutes ? ' incl. 30 min break' : ''}`);
-      lines.push(`${x.name}: ${bits.join(', ')}${x.offShift ? ' -- not on shift, so their rooms are open to anyone' : ''}.`);
+      if (x.assigned) {
+        bits.push(t(x.assigned === 1 ? 'housekeeping.board.personAssignedOne' : 'housekeeping.board.personAssignedOther', { count: x.assigned, planned: formatMinutes(x.planned) }));
+      }
+      bits.push(t('housekeeping.board.personFinished', { count: x.finished }));
+      if (x.earned) {
+        bits.push(t(earned.break_minutes ? 'housekeeping.board.personEarnedBreak' : 'housekeeping.board.personEarned', { earned: formatMinutes(earned.total) }));
+      }
+      lines.push(t(x.offShift ? 'housekeeping.board.personOffShift' : 'housekeeping.board.person', { name: x.name, bits: bits.join(', ') }));
     }
     if (people.size) {
       const unassigned = all.filter((x) => !x.assigned_to && x.cleaning_status === 'UNCLEAN' && !x.cleaned_by).map((x) => x.number);
       if (unassigned.length) {
-        lines.push(`Unassigned and still to clean: ${unassigned.length > MAX_LISTED ? `${unassigned.slice(0, MAX_LISTED).join(', ')} and ${unassigned.length - MAX_LISTED} more` : unassigned.join(', ')}.`);
+        lines.push(t('housekeeping.board.unassigned', { rooms: capped(unassigned, MAX_LISTED) }));
       }
     }
+    const tooFast = all.filter((x) => x.too_fast).map((x) => x.number);
+    if (tooFast.length) lines.push(t('housekeeping.board.tooFastList', { rooms: capped(tooFast, MAX_LISTED) }));
     if (r.floors.length > 1) {
-      lines.push(...r.floors.map((f) => `${f.name}: ${f.counts.unclean} to clean, ${f.counts.inspection} to check.`));
+      lines.push(...r.floors.map((f) => t('housekeeping.board.floor', { floor: f.name, unclean: f.counts.unclean, inspection: f.counts.inspection })));
     }
     return { summary: lines.join('\n'), data: { day: r.day, unclean: sum('unclean'), inspection: sum('inspection') } };
   },

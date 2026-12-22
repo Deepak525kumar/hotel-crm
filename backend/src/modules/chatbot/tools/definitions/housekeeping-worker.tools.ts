@@ -8,6 +8,7 @@ import { asRefusal, refuse } from '../tool-errors.js';
 import { resolveRoomSpec } from '../room-spec.js';
 import { APPROVED_2026_12_13_ROOM_BOARD_CHECKER, APPROVED_2026_12_13_ROOM_BOARD_WORKER, APPROVED_2026_12_15_ROOM_ASSIGNMENT } from '../approvals.js';
 import { formatMinutes } from '../duration.js';
+import { t } from '../../i18n/replies.js';
 
 /**
  * ROOM BOARD -- THE CLEANER'S TOOLS (ADR-076, ROOM_BOARD_PLAN step 4).
@@ -40,11 +41,11 @@ async function myBoard(actor: ActorContext): Promise<MyBoard | ReturnType<typeof
   try {
     board = await housekeepingService.board(toServiceActor(actor), {});
   } catch (error) {
-    return refuse('OUT_OF_SCOPE', error instanceof Error ? error.message : 'You are not on a shift with a room board right now.');
+    return refuse('OUT_OF_SCOPE', error instanceof Error ? error.message : t('housekeeping.worker.noShift'));
   }
-  if (!board.hotel) return refuse('NOT_FOUND', 'You have no shift with a room board right now. Check in to your shift first.');
+  if (!board.hotel) return refuse('NOT_FOUND', t('housekeeping.worker.checkInFirst'));
   if (board.floors.length === 0) {
-    return refuse('NOT_FOUND', `${board.hotel.name} has no room list yet, so there is no room board. Log rooms as before.`);
+    return refuse('NOT_FOUND', t('housekeeping.worker.noRoomListLog', { hotel: board.hotel.name }));
   }
   return { hotel: board.hotel.name, rooms: board.floors.flatMap((f) => f.rooms.map((r) => ({ ...r, floor: f.name }))) };
 }
@@ -70,8 +71,8 @@ async function oneRoom(actor: ActorContext, said: string): Promise<Found> {
   const board = await myBoard(actor);
   if (!isBoard(board)) return { kind: 'no_board', refusal: board };
   const { rooms, unknown } = resolveRoomSpec(said, board.rooms.map((r) => ({ id: r.room_id, number: r.number, floor: r.floor })));
-  if (unknown.length || rooms.length === 0) return { kind: 'refused', refusal: refuse('NOT_FOUND', `There is no room ${said} at ${board.hotel}.`) };
-  if (rooms.length > 1) return { kind: 'refused', refusal: refuse('NEEDS_INPUT', 'One room at a time -- which room?') };
+  if (unknown.length || rooms.length === 0) return { kind: 'refused', refusal: refuse('NOT_FOUND', t('housekeeping.worker.noSuchRoom', { room: said, hotel: board.hotel })) };
+  if (rooms.length > 1) return { kind: 'refused', refusal: refuse('NEEDS_INPUT', t('housekeeping.worker.oneRoom')) };
   return { kind: 'room', hotel: board.hotel, room: board.rooms.find((r) => r.room_id === rooms[0]!.id)! };
 }
 
@@ -95,16 +96,13 @@ export async function boardFinishPointer(actor: ActorContext, said: string): Pro
   if (actor.role !== 'worker') return null;
   const found = await oneRoom(actor, said);
   if (found.kind !== 'room' || !startedByMe(found.room)) return null;
-  return refuse(
-    'NEEDS_INPUT',
-    `Room ${found.room.number} was started on the room board. Say "finish room ${found.room.number}" and confirm, and it goes to the checker.`
-  );
+  return refuse('NEEDS_INPUT', t('housekeeping.worker.finishPointer', { room: found.room.number }));
 }
 
 function failure(error: unknown) {
   // The service's own wording ("Room 214 is being cleaned by Ada Beispiel",
   // "Check in to your shift ...") is what the worker needs to hear.
-  return refuse('UNAVAILABLE', error instanceof Error ? error.message : 'That did not work.');
+  return refuse('UNAVAILABLE', error instanceof Error ? error.message : t('housekeeping.didNotWork'));
 }
 
 /* ------------------------------------------------------------------ *
@@ -198,26 +196,27 @@ export const myRoomsTodayTool = registerTool<MyRoomsArgs>({
     if (r.assigned?.length) {
       const total = r.assigned.reduce((n, a) => n + a.minutes, 0);
       parts.push(
-        `Your rooms to clean: ${r.assigned.map((a) => `${a.number} (${formatMinutes(a.minutes)})`).join(', ')} -- ${formatMinutes(total)} in all.`
+        t('housekeeping.myRooms.assigned', {
+          rooms: r.assigned.map((a) => t('housekeeping.myRooms.roomMinutes', { room: a.number, minutes: formatMinutes(a.minutes) })).join(', '),
+          total: formatMinutes(total),
+        })
       );
     }
-    if (r.rework?.length) {
-      parts.push(`Sent back for rework: ${r.rework.join(', ')}. Open the room in the Rooms tab, fix it, add a photo and tap Done.`);
-    }
-    if (r.cleaning.length) parts.push(`You are cleaning ${r.cleaning.join(', ')}.`);
+    if (r.rework?.length) parts.push(t('housekeeping.myRooms.rework', { rooms: r.rework.join(', ') }));
+    if (r.cleaning.length) parts.push(t('housekeeping.myRooms.cleaning', { rooms: r.cleaning.join(', ') }));
     if (r.finished.length) {
-      const t = new Map((r.timing ?? []).map((x) => [x.number, x]));
-      parts.push(
-        `Finished today: ${r.finished
-          .map((n) => (t.get(n) ? `${n} (${formatMinutes(t.get(n)!.actual)} of ${formatMinutes(t.get(n)!.ideal)})` : n))
-          .join(', ')}.`
-      );
+      const timing = new Map((r.timing ?? []).map((x) => [x.number, x]));
+      const rooms = r.finished.map((n) => {
+        const x = timing.get(n);
+        return x ? t('housekeeping.myRooms.finishedTiming', { room: n, actual: formatMinutes(x.actual), ideal: formatMinutes(x.ideal) }) : n;
+      });
+      parts.push(t('housekeeping.myRooms.finished', { rooms: rooms.join(', ') }));
     }
-    if (r.open_count === 0) parts.push(`No rooms are waiting to be cleaned at ${r.hotel}.`);
+    if (r.open_count === 0) parts.push(t('housekeeping.myRooms.noneOpen', { hotel: r.hotel }));
     else {
-      const list = r.next.map((n) => (n.stayover ? `${n.number} (stayover)` : n.number)).join(', ');
-      const more = r.open_count > r.next.length ? ` and ${r.open_count - r.next.length} more` : '';
-      parts.push(`${r.assigned?.length ? 'Open rooms anyone can take' : 'Still to clean'} at ${r.hotel}: ${list}${more}.`);
+      const shown = r.next.map((n) => (n.stayover ? t('housekeeping.myRooms.stayover', { room: n.number }) : n.number)).join(', ');
+      const rooms = r.open_count > r.next.length ? t('housekeeping.andMore', { list: shown, count: r.open_count - r.next.length }) : shown;
+      parts.push(t(r.assigned?.length ? 'housekeeping.myRooms.openAnyone' : 'housekeeping.myRooms.stillToClean', { hotel: r.hotel, rooms }));
     }
     return {
       summary: parts.join(' '),
@@ -295,8 +294,8 @@ export const startRoomTool = registerTool<StartArgs>({
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     const r = raw as { started?: string; stopped?: string };
-    if (r.stopped) return { summary: `Room ${r.stopped} is free again.`, data: { room: r.stopped, stopped: true } };
-    return { summary: `Room ${r.started} is yours -- started.`, data: { room: r.started } };
+    if (r.stopped) return { summary: t('housekeeping.start.free', { room: r.stopped }), data: { room: r.stopped, stopped: true } };
+    return { summary: t('housekeeping.start.started', { room: r.started ?? '' }), data: { room: r.started } };
   },
   maxResultTokens: 60,
 });
@@ -333,9 +332,9 @@ export const finishRoomTool = registerTool<RoomArgs>({
     const r = found.room;
     if (!startedByMe(r)) {
       if (r.cleaning_status === RoomCleaningStatus.IN_PROGRESS && r.cleaned_by) {
-        return refuse('UNAVAILABLE', `Room ${r.number} is being cleaned by ${r.cleaned_by.name}.`);
+        return refuse('UNAVAILABLE', t('housekeeping.finish.otherCleaning', { room: r.number, name: r.cleaned_by.name }));
       }
-      return refuse('NEEDS_INPUT', `Start room ${r.number} on the room board before finishing it.`);
+      return refuse('NEEDS_INPUT', t('housekeeping.finish.startFirst', { room: r.number }));
     }
     try {
       await housekeepingService.finishRoom(toServiceActor(actor), r.room_id, undefined, RoomStatusSource.ORLA);
@@ -350,9 +349,9 @@ export const finishRoomTool = registerTool<RoomArgs>({
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     const r = raw as { finished?: string; typed?: boolean } | null;
-    if (!r?.finished) return { summary: 'Nothing was recorded.', data: null };
-    if (r.typed) return { summary: `Room ${r.finished} logged.`, data: { room: r.finished } };
-    return { summary: `Room ${r.finished} finished -- it now waits for a check.`, data: { room: r.finished } };
+    if (!r?.finished) return { summary: t('housekeeping.nothingRecorded'), data: null };
+    if (r.typed) return { summary: t('housekeeping.roomLogged', { room: r.finished }), data: { room: r.finished } };
+    return { summary: t('housekeeping.finish.done', { room: r.finished }), data: { room: r.finished } };
   },
   maxResultTokens: 60,
 });
@@ -393,10 +392,10 @@ export const roomsToCheckTool = registerTool<ToCheckArgs>({
     try {
       board = await housekeepingService.board(toServiceActor(actor), { status: RoomCleaningStatus.INSPECTION });
     } catch (error) {
-      return refuse('OUT_OF_SCOPE', error instanceof Error ? error.message : 'You are not on a shift with a room board right now.');
+      return refuse('OUT_OF_SCOPE', error instanceof Error ? error.message : t('housekeeping.worker.noShift'));
     }
-    if (!board.hotel) return refuse('NOT_FOUND', 'You have no shift with a room board right now. Check in to your shift first.');
-    if (board.floors.length === 0) return refuse('NOT_FOUND', `${board.hotel.name} has no room list yet, so there is no room board.`);
+    if (!board.hotel) return refuse('NOT_FOUND', t('housekeeping.worker.checkInFirst'));
+    if (board.floors.length === 0) return refuse('NOT_FOUND', t('housekeeping.board.noRoomList', { hotel: board.hotel.name }));
     // The status filter is applied again here rather than trusted: the
     // answer must only ever name rooms that are actually waiting.
     const waiting = board.floors
@@ -411,14 +410,14 @@ export const roomsToCheckTool = registerTool<ToCheckArgs>({
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     const r = raw as { hotel: string; count: number; rooms: Array<{ number: string; by: string | null; at: string | null }> };
-    if (r.count === 0) return { summary: `No rooms are waiting for a check at ${r.hotel}.`, data: { count: 0 } };
+    if (r.count === 0) return { summary: t('housekeeping.check.none', { hotel: r.hotel }), data: { count: 0 } };
     const time = (iso: string | null) =>
       iso ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : null;
     const list = r.rooms
-      .map((x) => [x.number, x.by && `by ${x.by}`, time(x.at) && `at ${time(x.at)}`].filter(Boolean).join(' '))
+      .map((x) => [x.number, x.by && t('housekeeping.check.by', { name: x.by }), x.at && t('housekeeping.check.at', { time: time(x.at)! })].filter(Boolean).join(' '))
       .join('; ');
-    const more = r.count > r.rooms.length ? ` and ${r.count - r.rooms.length} more` : '';
-    return { summary: `Waiting for a check at ${r.hotel} (${r.count}): ${list}${more}.`, data: { count: r.count } };
+    const rooms = r.count > r.rooms.length ? t('housekeeping.andMore', { list, count: r.count - r.rooms.length }) : list;
+    return { summary: t('housekeeping.check.list', { hotel: r.hotel, count: r.count, rooms }), data: { count: r.count } };
   },
   maxResultTokens: 400,
 });

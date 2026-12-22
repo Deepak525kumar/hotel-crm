@@ -16,6 +16,11 @@ import { asRefusal, refuse } from '../tool-errors.js';
 import { compactRooms, resolveRoomSpec, type SpecRoom } from '../room-spec.js';
 import { formatMinutes, parseDurationMinutes } from '../duration.js';
 import { APPROVED_2026_12_15_ROOM_ASSIGNMENT } from '../approvals.js';
+import { ambientReplyLanguage, t } from '../../i18n/replies.js';
+import type { ReplyLanguage } from '../../i18n/reply-language.js';
+
+/** Intl locale per reply language, for a weekday and date said in a sentence. */
+const DATE_LOCALE: Record<ReplyLanguage, string> = { en: 'en-GB', de: 'de-DE', fr: 'fr-FR', uk: 'uk-UA', ar: 'ar-u-nu-latn', ur: 'ur-PK' };
 
 /**
  * ROOM ASSIGNMENT AND IDEAL MINUTES -- THE MANAGER'S TOOLS (owner, 2026-12-15).
@@ -65,7 +70,7 @@ async function hotelRooms(hotelName: string | undefined, actor: ActorContext): P
   const setup = await housekeepingService.getSetup(toServiceActor(actor), hotel.hotelId);
   const active = setup.floors.flatMap((f) => f.rooms.filter((r) => r.active).map((r) => ({ ...r, floor: f.name })));
   if (active.length === 0) {
-    return refuse('NOT_FOUND', `${hotel.name} has no room list yet. Add the rooms under Room board → Room setup first.`);
+    return refuse('NOT_FOUND', t('housekeeping.assign.noRoomList', { hotel: hotel.name }));
   }
   return {
     hotelId: hotel.hotelId,
@@ -79,11 +84,12 @@ const ok = (r: HotelRooms | { refused: unknown; options?: string[] }): r is Hote
 
 function whenLabel(day: string): string {
   const today = todayInCalendarTimezone();
-  if (day === today) return 'today';
-  const t = new Date(`${today}T12:00:00Z`);
-  t.setUTCDate(t.getUTCDate() + 1);
-  if (day === t.toISOString().slice(0, 10)) return 'tomorrow';
-  return new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Berlin' }).format(new Date(`${day}T12:00:00Z`));
+  if (day === today) return t('housekeeping.today');
+  const next = new Date(`${today}T12:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  if (day === next.toISOString().slice(0, 10)) return t('housekeeping.tomorrow');
+  // In the turn's language (D24): "Mon 22 Dec" / "Mo., 22. Dez.".
+  return new Intl.DateTimeFormat(DATE_LOCALE[ambientReplyLanguage() ?? 'en'], { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Berlin' }).format(new Date(`${day}T12:00:00Z`));
 }
 
 function dayBefore(day: string): string {
@@ -148,9 +154,9 @@ async function planAssign(args: AssignArgs, actor: ActorContext): Promise<{ plan
   }
 
   const action = args.action ?? 'assign';
-  if (!args.rooms) return refuse('NEEDS_INPUT', 'Which rooms? Say the numbers, a range like 101-105, or a floor.');
+  if (!args.rooms) return refuse('NEEDS_INPUT', t('housekeeping.assign.whichRooms'));
   const whoName = action === 'assign' ? args.worker_name : undefined;
-  if (action === 'assign' && !whoName) return refuse('NEEDS_INPUT', 'Who should clean these rooms?');
+  if (action === 'assign' && !whoName) return refuse('NEEDS_INPUT', t('housekeeping.assign.who'));
 
   // Today's board, to know who holds what and which rooms are open.
   const board = await housekeepingService.board(toServiceActor(actor), { hotel_id: hotel.hotelId, day: args.day });
@@ -162,16 +168,16 @@ async function planAssign(args: AssignArgs, actor: ActorContext): Promise<{ plan
       boardRooms.filter((r) => !r.assigned_to && !r.cleaned_by && (r.cleaning_status === RoomCleaningStatus.UNCLEAN || r.cleaning_status === null)).map((r) => r.room_id)
     );
     rooms = hotel.rooms.filter((r) => openIds.has(r.id));
-    if (rooms.length === 0) return refuse('ALREADY_DONE', `No open rooms are left to assign at ${hotel.name} ${whenLabel(args.day)}.`);
+    if (rooms.length === 0) return refuse('ALREADY_DONE', t('housekeeping.assign.noneOpen', { hotel: hotel.name, when: whenLabel(args.day) }));
   } else {
     const spec = resolveRoomSpec(args.rooms, hotel.rooms);
     if (spec.unknown.length) {
-      return refuse('NOT_FOUND', `Not on ${hotel.name}'s room list: ${spec.unknown.join(', ')}. Nothing has been changed.`);
+      return refuse('NOT_FOUND', t('housekeeping.notOnList', { hotel: hotel.name, rooms: spec.unknown.join(', ') }));
     }
     rooms = spec.rooms;
   }
-  if (rooms.length === 0) return refuse('NEEDS_INPUT', 'Which rooms? Say the numbers.');
-  if (rooms.length > MAX_ROOMS) return refuse('NEEDS_INPUT', `That is ${rooms.length} rooms; assign at most ${MAX_ROOMS} at once.`);
+  if (rooms.length === 0) return refuse('NEEDS_INPUT', t('housekeeping.assign.whichRoomsShort'));
+  if (rooms.length > MAX_ROOMS) return refuse('NEEDS_INPUT', t('housekeeping.assign.tooMany', { count: rooms.length, max: MAX_ROOMS }));
 
   let worker: { id: string; name: string } | undefined;
   if (whoName) {
@@ -187,7 +193,7 @@ async function planAssign(args: AssignArgs, actor: ActorContext): Promise<{ plan
       const held = new Set(boardRooms.filter((r) => r.assigned_to?.id === from.id).map((r) => r.room_id));
       const notHeld = rooms.filter((r) => !held.has(r.id)).map((r) => r.number);
       if (notHeld.length) {
-        return refuse('NOT_FOUND', `${from.name} does not have ${notHeld.join(', ')} ${whenLabel(args.day)}. Nothing has been changed.`);
+        return refuse('NOT_FOUND', t('housekeeping.assign.notHeld', { name: from.name, rooms: notHeld.join(', '), when: whenLabel(args.day) }));
       }
       worker = from;
     }
@@ -235,17 +241,17 @@ export const assignRoomsTool = registerTool<AssignArgs>({
     const p = planned.plan;
     const when = whenLabel(p.day);
     let preview: string;
-    if (p.action === 'copy') preview = `Copy ${whenLabel(dayBefore(p.day))}'s room assignments at ${p.hotel_name} onto ${when}. Only cleaners on shift ${when} get rooms.`;
+    if (p.action === 'copy') preview = t('housekeeping.assign.previewCopy', { before: whenLabel(dayBefore(p.day)), hotel: p.hotel_name, when });
     else {
       const rooms = compactRooms(
         planned.hotel.rooms.filter((r) => p.rooms.includes(r.number)),
         planned.hotel.rooms
       );
-      const size = `${p.rooms.length} room${p.rooms.length === 1 ? '' : 's'} · ${formatMinutes(p.minutes)}`;
+      const size = t(p.rooms.length === 1 ? 'housekeeping.assign.sizeOne' : 'housekeeping.assign.sizeOther', { count: p.rooms.length, minutes: formatMinutes(p.minutes) });
       preview =
         p.action === 'unassign'
-          ? `Take ${rooms} (${size}) off ${p.worker?.name ?? 'whoever has them'} ${when} at ${p.hotel_name}. They become open to any cleaner.`
-          : `Give ${rooms} (${size}) to ${p.worker!.name} ${when} at ${p.hotel_name}. Rooms not yet started move to them from anyone else.`;
+          ? t('housekeeping.assign.previewUnassign', { rooms, size, name: p.worker?.name ?? t('housekeeping.assign.whoever'), when, hotel: p.hotel_name })
+          : t('housekeeping.assign.previewAssign', { rooms, size, name: p.worker!.name, when, hotel: p.hotel_name });
     }
     return {
       args: {
@@ -269,7 +275,7 @@ export const assignRoomsTool = registerTool<AssignArgs>({
       if (p.action === 'copy') {
         const r = await housekeepingService.copyAssignments(serviceActor, { hotel_id: planned.hotel.hotelId, from_day: dayBefore(p.day), to_day: p.day }, RoomStatusSource.ORLA);
         const names = await Promise.all(
-          r.assigned.map(async (a) => ({ rooms: a.rooms, name: (planned.hotel && (await nameOf(a.worker_id))) || 'a cleaner' }))
+          r.assigned.map(async (a) => ({ rooms: a.rooms, name: (planned.hotel && (await nameOf(a.worker_id))) || t('housekeeping.assign.aCleaner') }))
         );
         return { kind: 'copy', hotel: p.hotel_name, day: p.day, assigned: names, skipped: r.skipped };
       }
@@ -286,7 +292,7 @@ export const assignRoomsTool = registerTool<AssignArgs>({
       );
       return { kind: p.action, hotel: p.hotel_name, day: p.day, worker: p.worker?.name ?? null, done: r.assigned, skipped: r.skipped, minutes: p.minutes };
     } catch (error) {
-      return refuse('UNAVAILABLE', error instanceof Error ? error.message : 'That did not work.');
+      return refuse('UNAVAILABLE', error instanceof Error ? error.message : t('housekeeping.didNotWork'));
     }
   },
 
@@ -299,13 +305,18 @@ export const assignRoomsTool = registerTool<AssignArgs>({
     const when = whenLabel(r.day);
     const parts: string[] = [];
     const skippedLine = (s: Array<{ room: string; reason: string }>) =>
-      s.length ? `Not changed: ${s.map((x) => `${x.room} (${x.reason})`).join('; ')}.` : '';
+      // The reason is the service's own wording (housekeeping/service.ts).
+      s.length ? t('housekeeping.notChanged', { list: s.map((x) => `${x.room} (${x.reason})`).join('; ') }) : '';
     if (r.kind === 'copy') {
       const given = r.assigned.filter((a) => a.rooms.length);
       parts.push(
         given.length
-          ? `Copied ${when}'s room assignments at ${r.hotel}: ${given.map((a) => `${a.name} ${a.rooms.join(', ')}`).join('; ')}.`
-          : `Nothing was copied to ${when} at ${r.hotel}.`
+          ? t('housekeeping.assign.copied', {
+              when,
+              hotel: r.hotel,
+              list: given.map((a) => t('housekeeping.assign.copiedRow', { name: a.name, rooms: a.rooms.join(', ') })).join('; '),
+            })
+          : t('housekeeping.assign.nothingCopied', { when, hotel: r.hotel })
       );
       parts.push(skippedLine(r.skipped));
       return { summary: parts.filter(Boolean).join(' '), data: { day: r.day, assigned: given.reduce((n, a) => n + a.rooms.length, 0), skipped: r.skipped.length } };
@@ -313,11 +324,13 @@ export const assignRoomsTool = registerTool<AssignArgs>({
     if (r.done.length) {
       parts.push(
         r.kind === 'unassign'
-          ? `Taken off ${r.worker ?? 'the cleaner'} ${when} at ${r.hotel}: ${r.done.join(', ')}. Any cleaner on shift can take them now.`
-          : `${r.worker} has ${r.done.join(', ')} ${when} at ${r.hotel}.`
+          ? t('housekeeping.assign.takenOff', { name: r.worker ?? t('housekeeping.assign.theCleaner'), when, hotel: r.hotel, rooms: r.done.join(', ') })
+          : t('housekeeping.assign.has', { name: r.worker ?? '', rooms: r.done.join(', '), when, hotel: r.hotel })
       );
     } else if (!r.skipped.length) {
-      parts.push(r.kind === 'unassign' ? 'Those rooms were not assigned to anyone, so nothing changed.' : `${r.worker} already had those rooms ${when}.`);
+      parts.push(
+        r.kind === 'unassign' ? t('housekeeping.assign.notAssignedAnyone') : t('housekeeping.assign.alreadyHad', { name: r.worker ?? '', when })
+      );
     }
     parts.push(skippedLine(r.skipped));
     return { summary: parts.filter(Boolean).join(' '), data: { day: r.day, done: r.done, skipped: r.skipped.map((s) => s.room) } };
@@ -352,17 +365,17 @@ type MinutesArgs = z.infer<typeof MinutesArgs>;
 
 async function planMinutes(args: MinutesArgs, actor: ActorContext) {
   const minutes = parseDurationMinutes(args.duration);
-  if (minutes === null) return refuse('NEEDS_INPUT', `How many minutes is "${args.duration}"? Say it like "30 minutes" or "1 hour".`);
-  if (minutes < 1 || minutes > 600) return refuse('NEEDS_INPUT', 'A room time must be between 1 minute and 10 hours.');
+  if (minutes === null) return refuse('NEEDS_INPUT', t('housekeeping.minutes.howMany', { duration: args.duration }));
+  if (minutes < 1 || minutes > 600) return refuse('NEEDS_INPUT', t('housekeeping.minutes.range'));
   if (!args.rooms && !args.all_rooms && !args.as_default) {
-    return refuse('NEEDS_INPUT', 'For which rooms? Name rooms or a floor, say "all rooms", or "as the default".');
+    return refuse('NEEDS_INPUT', t('housekeeping.minutes.forWhich'));
   }
   const hotel = await hotelRooms(args.hotel_name, actor);
   if (!ok(hotel)) return hotel;
   let rooms: SpecRoom[] = [];
   if (args.rooms) {
     const spec = resolveRoomSpec(args.rooms, hotel.rooms);
-    if (spec.unknown.length) return refuse('NOT_FOUND', `Not on ${hotel.name}'s room list: ${spec.unknown.join(', ')}. Nothing has been changed.`);
+    if (spec.unknown.length) return refuse('NOT_FOUND', t('housekeeping.notOnList', { hotel: hotel.name, rooms: spec.unknown.join(', ') }));
     rooms = spec.rooms;
   } else if (args.all_rooms) {
     rooms = hotel.rooms;
@@ -401,19 +414,30 @@ export const setRoomMinutesTool = registerTool<MinutesArgs>({
   prepare: async (args, actor) => {
     const p = await planMinutes(args, actor);
     if ('refused' in p) return p;
+    // Whole sentences, one per change, so each language can order its own words.
     const parts: string[] = [];
     if (p.rooms.length) {
-      const list = compactRooms(p.rooms, p.hotel.rooms);
-      const differ = p.changing.length < p.rooms.length ? ` (${p.rooms.length - p.changing.length} already at ${formatMinutes(p.minutes)})` : '';
-      parts.push(`Set ${formatMinutes(p.minutes)} for ${p.rooms.length === p.hotel.rooms.length ? `all ${p.rooms.length} rooms` : list}${differ}`);
+      const rooms = p.rooms.length === p.hotel.rooms.length ? t('housekeeping.minutes.allRooms', { count: p.rooms.length }) : compactRooms(p.rooms, p.hotel.rooms);
+      const already = p.rooms.length - p.changing.length;
+      parts.push(
+        t(already > 0 ? 'housekeeping.minutes.previewRoomsSome' : 'housekeeping.minutes.previewRooms', {
+          minutes: formatMinutes(p.minutes),
+          rooms,
+          hotel: p.hotel.name,
+          already,
+        })
+      );
     }
-    if (args.as_default) parts.push(`${p.rooms.length ? 'and make' : 'Make'} ${formatMinutes(p.minutes)} the default at ${p.hotel.name} (was ${formatMinutes(p.hotel.defaultMinutes)})`);
+    if (args.as_default) {
+      parts.push(t('housekeeping.minutes.previewDefault', { minutes: formatMinutes(p.minutes), hotel: p.hotel.name, was: formatMinutes(p.hotel.defaultMinutes) }));
+    }
+    parts.push(t('housekeeping.minutes.previewKeep'));
     return {
       args: {
         ...args,
         hotel_name: p.hotel.name,
         rooms: args.rooms ? p.rooms.map((r) => r.number).join(', ') : undefined,
-        summary: `${parts.join(' ')} at ${p.hotel.name}. Rooms already finished keep the time they had.`,
+        summary: parts.join(' '),
       },
     };
   },
@@ -431,7 +455,7 @@ export const setRoomMinutesTool = registerTool<MinutesArgs>({
       });
       return { hotel: p.hotel.name, minutes: p.minutes, rooms: r.rooms_updated, as_default: r.default_updated };
     } catch (error) {
-      return refuse('UNAVAILABLE', error instanceof Error ? error.message : 'That did not work.');
+      return refuse('UNAVAILABLE', error instanceof Error ? error.message : t('housekeeping.didNotWork'));
     }
   },
 
@@ -440,9 +464,9 @@ export const setRoomMinutesTool = registerTool<MinutesArgs>({
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     const r = raw as { hotel: string; minutes: number; rooms: number; as_default: boolean };
     const parts: string[] = [];
-    if (r.rooms) parts.push(`${r.rooms} room${r.rooms === 1 ? '' : 's'} at ${r.hotel} now take ${formatMinutes(r.minutes)}.`);
-    if (r.as_default) parts.push(`The default at ${r.hotel} is now ${formatMinutes(r.minutes)}.`);
-    return { summary: parts.join(' ') || 'Nothing was changed.', data: { minutes: r.minutes, rooms: r.rooms, as_default: r.as_default } };
+    if (r.rooms) parts.push(t(r.rooms === 1 ? 'housekeeping.minutes.doneOne' : 'housekeeping.minutes.doneOther', { count: r.rooms, hotel: r.hotel, minutes: formatMinutes(r.minutes) }));
+    if (r.as_default) parts.push(t('housekeeping.minutes.default', { hotel: r.hotel, minutes: formatMinutes(r.minutes) }));
+    return { summary: parts.join(' ') || t('housekeeping.nothingChanged'), data: { minutes: r.minutes, rooms: r.rooms, as_default: r.as_default } };
   },
   maxResultTokens: 200,
 });

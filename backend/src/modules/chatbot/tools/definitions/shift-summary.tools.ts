@@ -5,6 +5,7 @@ import { resolveHotelAccess } from '../../../../middleware/permissions.js';
 import { refuseUnresolvedHotel, resolveHotelReference } from '../worker-reference.js';
 import { registerTool } from '../registry.js';
 import { asRefusal, refuse } from '../tool-errors.js';
+import { t } from '../../i18n/replies.js';
 import { APPROVED_2026_09_12_SHIFT_SUMMARY } from '../approvals.js';
 import { todayIso } from './daily-operations.tools.js';
 import type { ActorContext } from '../actor.js';
@@ -156,14 +157,14 @@ async function resolveHotel(
     // must not be presented as a way through a scope boundary.
     return refuse(
       'OUT_OF_SCOPE',
-      `${hotel.name} is not one of the hotels you cover, so its daily summary is not yours to read or change.`
+      t('planning.summary.outOfScope', { hotel: hotel.name })
     ) as { refused: unknown };
   }
   return { hotelId: hotel.hotelId, name: hotel.name };
 }
 
 /** Present tense for today, so the summary reads like the day it describes. */
-const dayPhrase = (day: string): string => (day === todayIso() ? 'today' : `on ${day}`);
+const dayPhrase = (day: string): string => (day === todayIso() ? t('planning.summary.today') : t('planning.summary.onDay', { day }));
 
 /**
  * The counts, rendered once, in the order the panel shows them. Shared so a
@@ -173,16 +174,16 @@ const dayPhrase = (day: string): string => (day === todayIso() ? 'today' : `on $
  */
 function describeCounts(row: SummaryRow): string {
   const parts = [
-    `${row.total_rooms} rooms`,
-    `${row.stay_over_rooms} stay-over`,
-    `${row.checkout_rooms} checkout`,
-    `${row.total_people_working} working`,
+    t('planning.summary.rooms', { count: row.total_rooms }),
+    t('planning.summary.stayOver', { count: row.stay_over_rooms }),
+    t('planning.summary.checkout', { count: row.checkout_rooms }),
+    t('planning.summary.working', { count: row.total_people_working }),
   ];
   // Where the numbers came from, because they are no longer all typed: a
   // manager reading "38 rooms" must know whether the board or a person said so.
-  const from = row.rooms_source === 'room_board' ? ' (rooms from the room board, people from the shifts)'
-    : row.rooms_source === 'none' ? ' (no rooms recorded; people from the shifts)'
-    : ' (people from the shifts)';
+  const from = row.rooms_source === 'room_board' ? t('planning.summary.fromBoard')
+    : row.rooms_source === 'none' ? t('planning.summary.fromNone')
+    : t('planning.summary.fromShifts');
   return parts.join(', ') + from;
 }
 
@@ -206,7 +207,7 @@ function mismatchNote(row: SummaryRow): string {
   ) {
     return '';
   }
-  return ` (stay-over and checkout come to ${split}, not ${row.total_rooms} -- worth a check.)`;
+  return t('planning.summary.mismatch', { split, total: row.total_rooms });
 }
 
 export const daySummary = registerTool<DaySummaryArgs>({
@@ -242,14 +243,14 @@ export const daySummary = registerTool<DaySummaryArgs>({
 
   compress: (raw: unknown) => {
     const result = raw as { hotel?: string; day?: string; summary?: SummaryRow | null } | null;
-    if (!result) return { summary: 'Nothing was found.', data: null };
+    if (!result) return { summary: t('planning.summary.nothingFound'), data: null };
     const refusal = asRefusal(result);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
 
     const day = result.day ?? '';
     if (!result.summary || (result.summary.rooms_source === 'none' && !result.summary.notes && result.summary.total_people_working === 0)) {
       return {
-        summary: `No daily summary has been recorded for ${result.hotel} ${dayPhrase(day)} yet.`,
+        summary: t('planning.summary.none', { hotel: result.hotel ?? '', when: dayPhrase(day) }),
         data: { hotel: result.hotel, day, recorded: false },
       };
     }
@@ -257,9 +258,9 @@ export const daySummary = registerTool<DaySummaryArgs>({
     const row = result.summary;
     return {
       summary:
-        `${result.hotel} ${dayPhrase(day)}: ${describeCounts(row)}.` +
+        t('planning.summary.read', { hotel: result.hotel ?? '', when: dayPhrase(day), counts: describeCounts(row) }) +
         mismatchNote(row) +
-        (row.notes ? ` Notes: ${row.notes}` : ''),
+        (row.notes ? t('planning.summary.notes', { notes: row.notes }) : ''),
       data: {
         hotel: result.hotel,
         day,
@@ -340,10 +341,10 @@ export const setDaySummary = registerTool<SetDaySummaryArgs>({
     const gaveRooms = args.total_rooms !== undefined || args.stay_over_rooms !== undefined || args.checkout_rooms !== undefined;
     const overridden = [
       ...(gaveRooms && saved.rooms_source === 'room_board'
-        ? ['the room counts come from the room board -- change them there or with housekeeping.set_occupancy']
+        ? [t('planning.summary.overriddenRooms')]
         : []),
       ...(args.people_working !== undefined && args.people_working !== saved.total_people_working
-        ? ['people working is counted from who is on a shift that day']
+        ? [t('planning.summary.overriddenPeople')]
         : []),
     ];
     return { hotel: hotel.name, day, summary: saved, created: !existing?.id, overridden };
@@ -353,12 +354,12 @@ export const setDaySummary = registerTool<SetDaySummaryArgs>({
     const result = raw as
       | { hotel?: string; day?: string; summary?: SummaryRow; created?: boolean; overridden?: string[] }
       | null;
-    if (!result) return { summary: 'Nothing was recorded.', data: null };
+    if (!result) return { summary: t('planning.summary.nothingRecorded'), data: null };
     const refusal = asRefusal(result);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
 
     const row = result.summary;
-    if (!row) return { summary: 'Nothing was recorded.', data: null };
+    if (!row) return { summary: t('planning.summary.nothingRecorded'), data: null };
     const day = result.day ?? '';
 
     return {
@@ -366,10 +367,10 @@ export const setDaySummary = registerTool<SetDaySummaryArgs>({
       // to see that the numbers they did not mention are still the ones they
       // set earlier, which is the exact thing the merge exists to protect.
       summary:
-        `${result.hotel} ${dayPhrase(day)} now reads ${describeCounts(row)}.` +
+        t('planning.summary.saved', { hotel: result.hotel ?? '', when: dayPhrase(day), counts: describeCounts(row) }) +
         mismatchNote(row) +
-        (row.notes ? ` Notes: ${row.notes}` : '') +
-        (result.overridden?.length ? ` Note: ${result.overridden.join('; ')}.` : ''),
+        (row.notes ? t('planning.summary.notes', { notes: row.notes }) : '') +
+        (result.overridden?.length ? t('planning.summary.note', { note: result.overridden.join('; ') }) : ''),
       data: {
         hotel: result.hotel,
         day,

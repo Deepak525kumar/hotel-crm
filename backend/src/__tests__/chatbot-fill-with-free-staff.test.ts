@@ -235,7 +235,7 @@ describe('the confirmation a manager reads', () => {
     const text = renderConfirmationRequest(
       'assignments.fill_with_free_staff',
       { hotel_name: 'Hollyday IN East', day: DAY, count: 2, picked: ['Anna Free', 'Ben Free'] },
-      { hotelInterpreted: { typed: 'east', name: 'Hollyday IN East' }, footer: fillWithFreeStaff.confirmFooter }
+      { hotelInterpreted: { typed: 'east', name: 'Hollyday IN East' }, footer: (fillWithFreeStaff.confirmFooter as () => string)() }
     );
     expect(text.split('\n')[0]).toBe('By "east" I take it you mean Hollyday IN East.');
     expect(text).toMatch(/Pick free staff and put them on the schedule:/);

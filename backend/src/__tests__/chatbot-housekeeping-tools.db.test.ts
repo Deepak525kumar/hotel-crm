@@ -20,6 +20,7 @@ import { todayInCalendarTimezone } from '../lib/utils.js';
 import { ROLE_PERMISSIONS } from '../config/constants.js';
 import { actorFromRequest, type ActorContext } from '../modules/chatbot/tools/actor.js';
 import { isRetired } from '../modules/chatbot/tools/registry.js';
+import { withReplyLanguage } from '../modules/chatbot/i18n/replies.js';
 import {
   boardSummaryTool,
   copyOccupancyTool,
@@ -162,5 +163,27 @@ describe('housekeeping.* Orla tools (real database)', () => {
     const one = boardSummaryTool.compress(await boardSummaryTool.invoke({ room: '202' }, mgr));
     expect(one.summary).toContain('Room 202 (2. OG)');
     expect(one.summary).toContain('out of order');
+  });
+});
+
+/**
+ * D24 (2026-12-23): a German turn gets German. The sentences come from the
+ * housekeeping catalogue in the turn's language; the tests above run outside
+ * a turn and stay English.
+ */
+describe('housekeeping.* replies in the turn language', () => {
+  it('set_room_status: the result and the status word read German; room and date stay values', () => {
+    const raw = { hotel: hotelName, day: TODAY, status: 'out_of_order', done: ['202'], failed: [] };
+    const out = withReplyLanguage('de', () => setRoomStatusTool.compress(raw));
+    expect(out.summary).toBe(`Im ${hotelName} für ${TODAY} auf „außer Betrieb“ gesetzt: 202.`);
+    // Outside a turn, the same result is English.
+    expect(setRoomStatusTool.compress(raw).summary).toContain('out of order');
+  });
+
+  it('a German refusal before confirming: a room not on the list', async () => {
+    const prep = await withReplyLanguage('de', () =>
+      prepared(setOccupancyTool, { day: TODAY, changes: [{ occupancy: 'departure', rooms: '104, 115' }] }));
+    expect(prep.args).toBeUndefined();
+    expect(prep.refused?.message).toMatch(/^Nicht auf der Zimmerliste von .*: 115\. Es wurde nichts geändert/);
   });
 });

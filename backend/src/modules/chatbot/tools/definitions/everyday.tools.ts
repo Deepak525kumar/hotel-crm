@@ -15,6 +15,7 @@ import { registerTool, type CompactResult, SHIFT_STAFF } from '../registry.js';
 import { asRefusal, refuse } from '../tool-errors.js';
 import { APPROVED_2026_09_15_EVERYDAY } from '../approvals.js';
 import { todayIso } from './daily-operations.tools.js';
+import { t, type ReplyKey } from '../../i18n/replies.js';
 
 /**
  * EVERYDAY GAPS, found by mapping every platform route against the registry
@@ -64,10 +65,10 @@ async function findMyRoom(args: FixRoomArgs, actor: ActorContext) {
   const match = (rooms as Array<{ id: string; day: string; room_number: string; editable: boolean }>).find(
     (r) => String(r.day).slice(0, 10) === day && sameRoom(r.room_number, args.room_number)
   );
-  if (!match) return refuse('NOT_FOUND', `You have not logged room ${args.room_number} on ${day}.`);
+  if (!match) return refuse('NOT_FOUND', t('housekeeping.fix.notLogged', { room: args.room_number, day }));
   // The service refuses too; saying so before a confirmation saves a wasted "yes".
   if (!match.editable) {
-    return refuse('ALREADY_DONE', `Room ${match.room_number} has already been checked, so it can no longer be changed.`);
+    return refuse('ALREADY_DONE', t('housekeeping.fix.checked', { room: match.room_number }));
   }
   return { id: match.id, room: match.room_number, day };
 }
@@ -132,10 +133,10 @@ export const fixMyRoom = registerTool<FixRoomArgs>({
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     const r = raw as { day?: string; from?: string; to?: string; removed?: string } | null;
-    if (!r) return { summary: 'Nothing was changed.', data: null };
+    if (!r) return { summary: t('housekeeping.nothingChanged'), data: null };
     return r.removed
-      ? { summary: `Removed room ${r.removed} from your log for ${r.day}.`, data: { removed: r.removed, day: r.day } }
-      : { summary: `Room ${r.from} is now room ${r.to} in your log for ${r.day}.`, data: { from: r.from, to: r.to, day: r.day } };
+      ? { summary: t('housekeeping.fix.removed', { room: r.removed, day: r.day ?? '' }), data: { removed: r.removed, day: r.day } }
+      : { summary: t('housekeeping.fix.renamed', { from: r.from ?? '', to: r.to ?? '', day: r.day ?? '' }), data: { from: r.from, to: r.to, day: r.day } };
   },
   maxResultTokens: 80,
 });
@@ -198,7 +199,7 @@ export const teamRoomsToday = registerTool<TeamRoomsArgs>({
     const counts = new Map<string, number>();
     for (const room of rooms as Array<{ day: string; worker_name: string | null }>) {
       if (String(room.day).slice(0, 10) !== day) continue;
-      const name = room.worker_name ?? 'Unknown worker';
+      const name = room.worker_name ?? t('housekeeping.teamRooms.unknownWorker');
       counts.set(name, (counts.get(name) ?? 0) + 1);
     }
     const workers = [...counts.entries()]
@@ -212,15 +213,17 @@ export const teamRoomsToday = registerTool<TeamRoomsArgs>({
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     const r = raw as { day: string; hotel: string | null; workers: Array<{ worker: string; rooms: number }> };
-    const when = r.day === todayIso() ? 'today' : `on ${r.day}`;
-    const where = r.hotel ? ` at ${r.hotel}` : '';
+    const when = r.day === todayIso() ? t('housekeeping.today') : t('housekeeping.onDay', { day: r.day });
     if (r.workers.length === 0) {
-      return { summary: `No rooms have been logged ${when}${where} yet.`, data: { day: r.day, total: 0 } };
+      return {
+        summary: r.hotel ? t('housekeeping.teamRooms.noneAt', { when, hotel: r.hotel }) : t('housekeeping.teamRooms.none', { when }),
+        data: { day: r.day, total: 0 },
+      };
     }
     const total = r.workers.reduce((sum, w) => sum + w.rooms, 0);
-    const shown = r.workers.slice(0, 25).map((w) => `${w.worker} ${w.rooms}`);
+    const list = r.workers.slice(0, 25).map((w) => `${w.worker} ${w.rooms}`).join(', ');
     return {
-      summary: `Rooms logged ${when}${where}: ${shown.join(', ')} (${total} in total).`,
+      summary: r.hotel ? t('housekeeping.teamRooms.listAt', { when, hotel: r.hotel, list, total }) : t('housekeeping.teamRooms.list', { when, list, total }),
       data: { day: r.day, total, workers: r.workers.slice(0, 25) },
     };
   },
@@ -250,7 +253,7 @@ async function findWorkerAbsence(args: WithdrawWorkerAbsenceArgs, actor: ActorCo
   if (args.day < todayIso()) {
     // The service refuses a past absence too: the day happened, and deleting
     // the record would rewrite history rather than change a plan.
-    return refuse('ALREADY_DONE', `${args.day} has already passed, so ${worker.fullName}'s absence that day stays on record.`);
+    return refuse('ALREADY_DONE', t('housekeeping.absence.past', { day: args.day, name: worker.fullName }));
   }
 
   const raw = await calendarService.listAbsences(
@@ -264,7 +267,7 @@ async function findWorkerAbsence(args: WithdrawWorkerAbsenceArgs, actor: ActorCo
     kind: string;
   }>;
   const match = rows.find((a) => a.worker_id === worker.workerId && String(a.day).slice(0, 10) === args.day);
-  if (!match) return refuse('NOT_FOUND', `${worker.fullName} has no sick or holiday day recorded on ${args.day}.`);
+  if (!match) return refuse('NOT_FOUND', t('housekeeping.absence.none', { name: worker.fullName, day: args.day }));
   return { id: match.id, kind: match.kind, worker: worker.fullName, day: args.day };
 }
 
@@ -311,13 +314,12 @@ export const withdrawWorkerAbsence = registerTool<WithdrawWorkerAbsenceArgs>({
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     const r = raw as { worker?: string; day?: string; kind?: string } | null;
-    if (!r) return { summary: 'Nothing was changed.', data: null };
-    const what = r.kind === 'VACATION' ? 'holiday' : 'sick day';
+    if (!r) return { summary: t('housekeeping.nothingChanged'), data: null };
     return {
       // Said explicitly: a sick day auto-cancelled their shift, and withdrawing
       // it does not bring the shift back. A manager assuming it did would find
       // out the morning nobody came.
-      summary: `${r.worker}'s ${what} on ${r.day} is withdrawn. Any shift it cancelled is not restored -- put them back on the schedule if they should work.`,
+      summary: t(r.kind === 'VACATION' ? 'housekeeping.absence.withdrawnHoliday' : 'housekeeping.absence.withdrawnSick', { name: r.worker ?? '', day: r.day ?? '' }),
       data: { worker: r.worker, day: r.day },
     };
   },
@@ -344,7 +346,11 @@ interface RequestRow {
 const describeRequest = (r: RequestRow, fallbackHotel?: string | null) => {
   const hotel = r.hotel?.name ?? r.hotel_name ?? fallbackHotel ?? null;
   const times = r.shift_start_time && r.shift_end_time ? ` ${r.shift_start_time}-${r.shift_end_time}` : '';
-  return `${r.shift_date}${times}${hotel ? ` at ${hotel}` : ''}: ${r.workers_needed} x ${r.position} (${String(r.status).toLowerCase().replace('_', ' ')})`;
+  // The status word in the turn's language; an unknown status as it comes.
+  const key = `housekeeping.requests.status.${String(r.status)}` as ReplyKey;
+  const status = /^(DRAFT|OPEN|PARTIALLY_FILLED|FILLED|CANCELLED|EXPIRED)$/.test(String(r.status)) ? t(key) : String(r.status).toLowerCase().replace('_', ' ');
+  const vars = { day: r.shift_date, times, count: r.workers_needed, position: r.position, status };
+  return hotel ? t('housekeeping.requests.lineAt', { ...vars, hotel }) : t('housekeeping.requests.line', vars);
 };
 
 async function listLiveRequests(
@@ -423,11 +429,12 @@ export const listTeamRequests = registerTool<ListRequestsArgs>({
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     const r = raw as { rows: RequestRow[]; hotel: string | null };
     if (r.rows.length === 0) {
-      return { summary: `There are no open job requests${r.hotel ? ` at ${r.hotel}` : ''}.`, data: { count: 0 } };
+      return { summary: r.hotel ? t('housekeeping.requests.noneAt', { hotel: r.hotel }) : t('housekeeping.requests.none'), data: { count: 0 } };
     }
     const lines = r.rows.slice(0, 15).map((row) => describeRequest(row, r.hotel));
+    const head = t(r.rows.length === 1 ? 'housekeeping.requests.listOne' : 'housekeeping.requests.listOther', { count: r.rows.length });
     return {
-      summary: `${r.rows.length} open job request${r.rows.length === 1 ? '' : 's'}:\n${lines.map((l) => `• ${l}`).join('\n')}`,
+      summary: `${head}\n${lines.map((l) => `• ${l}`).join('\n')}`,
       // No request ids: cancel_request finds a request by day and position.
       data: { count: r.rows.length, requests: lines },
     };
@@ -454,7 +461,9 @@ async function findRequestToCancel(args: CancelRequestArgs, actor: ActorContext)
   if (matches.length === 0) {
     return refuse(
       'NOT_FOUND',
-      `There is no open job request${args.position ? ` for ${args.position}` : ''} on ${args.shift_date}.`
+      args.position
+        ? t('housekeeping.cancel.noneFor', { position: args.position, day: args.shift_date })
+        : t('housekeeping.cancel.none', { day: args.shift_date })
     );
   }
   if (matches.length > 1) {
@@ -462,7 +471,11 @@ async function findRequestToCancel(args: CancelRequestArgs, actor: ActorContext)
     // un-books whoever already took it.
     return refuse(
       'AMBIGUOUS',
-      `There are ${matches.length} open requests on ${args.shift_date}: ${matches.map((m) => describeRequest(m, listed.hotel)).join('; ')}. Say which position.`
+      t('housekeeping.cancel.ambiguous', {
+        count: matches.length,
+        day: args.shift_date,
+        list: matches.map((m) => describeRequest(m, listed.hotel)).join('; '),
+      })
     );
   }
   return { row: matches[0]!, hotel: listed.hotel };
@@ -512,9 +525,9 @@ export const cancelTeamRequest = registerTool<CancelRequestArgs>({
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     const r = raw as { request?: string } | null;
-    if (!r) return { summary: 'Nothing was cancelled.', data: null };
+    if (!r) return { summary: t('housekeeping.nothingCancelled'), data: null };
     return {
-      summary: `Cancelled the job request ${r.request}. Anyone who had taken it is no longer booked.`,
+      summary: t('housekeeping.cancel.done', { request: r.request ?? '' }),
       data: { request: r.request },
     };
   },

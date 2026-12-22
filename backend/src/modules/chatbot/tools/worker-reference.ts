@@ -1,4 +1,5 @@
 import { refuse } from './tool-errors.js';
+import { REPLY_CATALOGUES, t, type ReplyKey } from '../i18n/replies.js';
 import { getPrisma } from '../../../lib/db.js';
 import { listEligibleWorkerIds } from '../../../lib/roster-scope.js';
 import type { ActorContext } from './actor.js';
@@ -163,7 +164,7 @@ export async function resolveWorkerReference(
           // The suffix is dropped rather than rendered when the role is
           // absent: "Anna Schmidt (undefined)" is worse than "Anna Schmidt",
           // and this string is read by a person.
-          return m.role ? `${name} (${String(m.role).toLowerCase()})` : name;
+          return m.role ? `${name} (${roleWord(String(m.role).toLowerCase())})` : name;
         })
         .sort(),
     };
@@ -247,31 +248,32 @@ export async function employeeIdForResolvedWorker(workerId: string): Promise<str
 }
 
 /** The sentence a person sees when resolution did not produce exactly one worker. */
+/** A role in the turn's language ("worker", "Reinigungskraft"); an unknown role as given. */
+function roleWord(role: string): string {
+  const key = `shared.role.${role}`;
+  return Object.prototype.hasOwnProperty.call(REPLY_CATALOGUES.en, key) ? t(key as ReplyKey) : role;
+}
+
+// In the turn's language (D24): what every tool that takes a name says when it
+// cannot resolve one. "staff member", not "worker" (2026-12-09): the search
+// covers checkers too, and "no worker matching X" read as "X is the wrong kind
+// of person" to an admin who knew X was a checker.
 export function describeUnresolved(result: WorkerReferenceResult): string {
   switch (result.status) {
     case 'NO_SCOPE':
-      return 'This can only be done by a manager assigned to a specific hotel.';
-    case 'NOT_STAFFABLE': {
-      const what = result.role === 'regional_manager' ? 'a regional manager' : 'a manager';
-      return (
-        `${result.fullName} is ${what}, not a worker or checker, so they cannot be ` +
-        'put on the cleaning schedule. Only workers and checkers can be scheduled.'
-      );
-    }
-    // "staff member", not "worker" (2026-12-09): the search covers checkers
-    // too, and "no worker matching X" read as "X is the wrong kind of person"
-    // to an admin who knew X was a checker.
+      return t('shared.worker.noScope');
+    case 'NOT_STAFFABLE':
+      return result.role === 'regional_manager'
+        ? t('shared.worker.notStaffableRm', { name: result.fullName })
+        : t('shared.worker.notStaffableManager', { name: result.fullName });
     case 'NOT_FOUND':
       return result.suggestions && result.suggestions.length > 0
-        ? `I couldn't find "${result.query}" on the team. Did you mean ${result.suggestions.join(', ')}?`
-        : `I couldn't find anyone called "${result.query}" on the team at that hotel.`;
+        ? t('shared.worker.notFoundSuggest', { query: result.query, suggestions: result.suggestions.join(', ') })
+        : t('shared.worker.notFound', { query: result.query });
     case 'AMBIGUOUS':
-      return (
-        `More than one person matches "${result.query}": ` +
-        `${result.candidates.join(', ')}. Which one did you mean?`
-      );
+      return t('shared.worker.ambiguous', { query: result.query, candidates: result.candidates.join(', ') });
     default:
-      return 'I could not work out which staff member you meant.';
+      return t('shared.worker.unknown');
   }
 }
 
@@ -412,7 +414,7 @@ export async function resolveHotelReference(
 /** "a, b or c" -- how a person reads a short list of choices. */
 function humanList(items: string[]): string {
   if (items.length === 1) return items[0]!;
-  return `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`;
+  return t('shared.list.or', { items: items.slice(0, -1).join(', '), last: items[items.length - 1]! });
 }
 
 /** The sentence a person sees when a hotel could not be identified. */
@@ -420,19 +422,16 @@ export function describeUnresolvedHotel(result: HotelReferenceResult): string {
   switch (result.status) {
     case 'NEEDS_NAME':
       return result.choices.length > 0
-        ? `Which hotel do you mean -- ${humanList(result.choices)}?`
-        : 'Which hotel? Please name it, since you cover more than one.';
+        ? t('shared.hotel.which', { choices: humanList(result.choices) })
+        : t('shared.hotel.whichNoList');
     case 'NOT_FOUND':
       return result.suggestions && result.suggestions.length > 0
-        ? `No hotel called "${result.query}" is in your scope. Did you mean ${humanList(result.suggestions)}?`
-        : `No hotel matching "${result.query}" is in your scope.`;
+        ? t('shared.hotel.notFoundSuggest', { query: result.query, suggestions: humanList(result.suggestions) })
+        : t('shared.hotel.notFound', { query: result.query });
     case 'AMBIGUOUS':
-      return (
-        `More than one hotel matches "${result.query}": ` +
-        `${result.candidates.join(', ')}. Please be more specific.`
-      );
+      return t('shared.hotel.ambiguous', { query: result.query, candidates: result.candidates.join(', ') });
     default:
-      return 'Could not identify that hotel.';
+      return t('shared.hotel.unknown');
   }
 }
 

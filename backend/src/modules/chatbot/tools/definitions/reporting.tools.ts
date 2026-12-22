@@ -4,6 +4,7 @@ import { reportService } from '../../../reports/service.js';
 import { toServiceActor } from '../actor.js';
 import { APPROVED_2026_09_09 } from '../approvals.js';
 import { registerTool, type CompactResult } from '../registry.js';
+import { t } from '../../i18n/replies.js';
 
 /**
  * Asking about data over a date range, and taking it away as a file.
@@ -92,12 +93,14 @@ export const queryTeamData = registerTool<QueryArgs>({
     const r = raw as
       | { dataset?: string; from?: string; to?: string; rows?: unknown[]; truncated?: boolean }
       | null;
-    if (!r) return { summary: 'No data.', data: null };
+    if (!r) return { summary: t('people.report.noData'), data: null };
 
     const count = r.rows?.length ?? 0;
-    const trunc = r.truncated ? ' (truncated — narrow the range for all of it)' : '';
+    const trunc = r.truncated ? t('people.report.truncatedRows') : '';
     return {
-      summary: `${count} ${r.dataset} row${count === 1 ? '' : 's'} from ${r.from} to ${r.to}${trunc}.`,
+      summary: t(count === 1 ? 'people.report.rowsOne' : 'people.report.rowsOther', {
+        count, dataset: String(r.dataset), from: String(r.from), to: String(r.to), trunc,
+      }),
       // A SAMPLE, not the whole set. A year of assignments would blow the
       // turn's token budget and tell the model nothing the summary does not;
       // the file export exists for the full data.
@@ -218,20 +221,18 @@ function compressReport(raw: unknown): CompactResult {
   const r = raw as
     | { filename?: string; url?: string | null; rowCount?: number; truncated?: boolean }
     | null;
-  if (!r) return { summary: 'No report was produced.', data: null };
+  if (!r) return { summary: t('people.report.noReport'), data: null };
 
   if (!r.url) {
     return {
-      summary:
-        'The report was generated but file storage is not configured, so there is no ' +
-        'download link. Please tell an administrator.',
+      summary: t('people.report.noStorage'),
       data: { rows: r.rowCount ?? 0 },
     };
   }
 
-  const trunc = r.truncated ? ' It was truncated — narrow the dates for the full set.' : '';
+  const trunc = r.truncated ? t('people.report.truncatedFile') : '';
   return {
-    summary: `Your report is ready: ${r.filename} (${r.rowCount ?? 0} rows). The link expires shortly.${trunc}`,
+    summary: t('people.report.ready', { file: String(r.filename), rows: r.rowCount ?? 0, trunc }),
     data: { filename: r.filename, url: r.url, rows: r.rowCount ?? 0 },
   };
 }

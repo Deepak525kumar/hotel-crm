@@ -27,7 +27,7 @@ import { notificationService } from '../../../notifications/service.js';
 import type { AssignmentDto } from '../../../assignments/types.js';
 import { toServiceActor, type ActorContext } from '../actor.js';
 import { registerTool, type CompactResult, type CompressContext, SHIFT_STAFF } from '../registry.js';
-import { reply } from '../../i18n/replies.js';
+import { reply, t, type ReplyKey } from '../../i18n/replies.js';
 import { asRefusal, refuse } from '../tool-errors.js';
 import { APPROVED_2026_12_09_ORLA_TOOL_FIXES, APPROVED_2026_12_11_VERBATIM_FIXES } from '../approvals.js';
 
@@ -151,18 +151,25 @@ function compressAssignments(raw: unknown): CompactResult {
   return {
     summary:
       data.length === 0
-        ? 'No shifts found for that period.'
+        ? t('selfService.listMine.none')
         : data
             .slice(0, 10)
             .map((d) => {
               // Times are null for a calendar-placed shift -- they live on a
               // JobRequest and there is no request. Say so rather than
               // inventing an hour.
-              const when = d.from && d.to ? `${d.from}-${d.to}` : 'time not set';
-              if (d.rework) return `${d.day ?? 'day unknown'} rework task${d.hotel ? ` at ${d.hotel}` : ''} (do it from the room in the Rooms tab)`;
-              return `${d.day ?? 'day unknown'} ${when}${d.hotel ? ` at ${d.hotel}` : ''}`;
+              const time = d.from && d.to ? `${d.from}-${d.to}` : t('selfService.listMine.timeNotSet');
+              const day = d.day ?? t('selfService.listMine.dayUnknown');
+              if (d.rework) {
+                return d.hotel
+                  ? t('selfService.listMine.reworkAt', { day, hotel: d.hotel })
+                  : t('selfService.listMine.rework', { day });
+              }
+              return d.hotel
+                ? t('selfService.listMine.rowAt', { day, time, hotel: d.hotel })
+                : t('selfService.listMine.row', { day, time });
             })
-            .join('; ') + (data.length > 10 ? ` (+${data.length - 10} more)` : ''),
+            .join('; ') + (data.length > 10 ? ` ${t('list.more', { count: data.length - 10 })}` : ''),
     data,
   };
 }
@@ -304,8 +311,10 @@ function compressNotifications(raw: unknown): CompactResult {
   return {
     summary:
       data.length === 0
-        ? 'No notifications.'
-        : `${data.length} notification${data.length === 1 ? '' : 's'}, ${unread} unread.`,
+        ? t('selfService.notifications.none')
+        : data.length === 1
+          ? t('selfService.notifications.countOne', { unread })
+          : t('selfService.notifications.countOther', { count: data.length, unread }),
     data,
   };
 }
@@ -422,19 +431,26 @@ interface ContractLike {
  * `template_id` or `scanned_document_id` -- internal references that would
  * cost tokens on every turn and give the model strings it might repeat back.
  */
+const CONTRACT_STATUS_KEYS = {
+  PENDING: 'selfService.contract.status.PENDING',
+  ACTIVE: 'selfService.contract.status.ACTIVE',
+  EXTENDED: 'selfService.contract.status.EXTENDED',
+  PERMANENT: 'selfService.contract.status.PERMANENT',
+} as const satisfies Record<string, ReplyKey>;
+
 function compressContract(raw: unknown): CompactResult {
   const refusal = asRefusal(raw);
   if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
   // A team member's contract carries whose it is (2026-12-14 extension).
   const of = (raw as { of?: string } | null)?.of;
-  if (of && (raw as { none?: boolean }).none) return { summary: `${of} has no contract on file yet.`, data: null };
+  if (of && (raw as { none?: boolean }).none) return { summary: t('selfService.contract.noneOf', { name: of }), data: null };
   const contract = raw as ContractLike | null;
 
   if (!contract) {
     // A genuine, common state: an applicant partway through onboarding has
     // no contract yet. Saying so plainly beats an empty object the model
     // would have to interpret.
-    return { summary: 'No contract on file yet.', data: null };
+    return { summary: t('selfService.contract.none'), data: null };
   }
 
   const data = {
@@ -446,9 +462,15 @@ function compressContract(raw: unknown): CompactResult {
     signed_copy_received: contract.signed_scan_uploaded ?? false,
   };
 
-  const ends = contract.end_date ? `ends ${contract.end_date}` : 'no end date (permanent)';
+  const ends = contract.end_date
+    ? t('selfService.contract.ends', { date: contract.end_date })
+    : t('selfService.contract.noEnd');
+  const status = (CONTRACT_STATUS_KEYS as Record<string, ReplyKey>)[contract.status];
+  const statusWord = status ? t(status) : contract.status.toLowerCase();
   return {
-    summary: `${of ? `${of}'s contract` : 'Contract'} ${contract.status.toLowerCase()}, ${ends}.`,
+    summary: of
+      ? t('selfService.contract.ofSummary', { name: of, status: statusWord, ends })
+      : t('selfService.contract.ownSummary', { status: statusWord, ends }),
     data,
   };
 }
@@ -492,7 +514,7 @@ export const getMyContract = registerTool<MyContractArgs>({
       // only -- the roles that hold hr:read, the token the HTTP route checks
       // for anyone but the owner. Workers and checkers are refused outright.
       if (!actor.permissions.includes('hr:read')) {
-        return refuse('OUT_OF_SCOPE', 'You can only see your own contract.');
+        return refuse('OUT_OF_SCOPE', t('selfService.contract.notOwn'));
       }
       const hotel = await resolveHotelReference(args.hotel_name, actor);
       if (hotel.status !== 'RESOLVED') return refuseUnresolvedHotel(hotel);
@@ -503,7 +525,7 @@ export const getMyContract = registerTool<MyContractArgs>({
       // their reviewer scope. Resolution above already bounds the roster;
       // this repeats the route's own check rather than relying on it.
       if (actor.role !== 'admin' && !(await isWorkerInReviewerScope(actor.scope ?? null, worker.workerId))) {
-        return refuse('OUT_OF_SCOPE', `${worker.fullName} is not on your team.`);
+        return refuse('OUT_OF_SCOPE', t('selfService.contract.notOnTeam', { name: worker.fullName }));
       }
       const contract = await hrService.getContractStatus(worker.workerId, serviceActor.userId, serviceActor.role);
       return contract ? { ...contract, of: worker.fullName } : { none: true, of: worker.fullName };
@@ -581,8 +603,10 @@ function compressPayslips(raw: unknown): CompactResult {
   return {
     summary:
       data.length === 0
-        ? 'No payslip requests found.'
-        : `${data.length} payslip request${data.length === 1 ? '' : 's'}, ${pending} still awaiting fulfilment.`,
+        ? t('selfService.payslips.none')
+        : data.length === 1
+          ? t('selfService.payslips.countOne', { pending })
+          : t('selfService.payslips.countOther', { count: data.length, pending }),
     data,
   };
 }
@@ -697,8 +721,10 @@ export function compressInspections(raw: unknown): CompactResult {
   return {
     summary:
       data.length === 0
-        ? 'No inspections recorded.'
-        : `${data.length} inspection${data.length === 1 ? '' : 's'}, ${rework} sent for rework.`,
+        ? t('selfService.inspections.none')
+        : data.length === 1
+          ? t('selfService.inspections.countOne', { rework })
+          : t('selfService.inspections.countOther', { count: data.length, rework }),
     data,
   };
 }
@@ -848,8 +874,8 @@ export const assignReworkTool = registerTool<AssignReworkArgs>({
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     return {
       summary: result?.room_number
-        ? `Room ${result.room_number} sent back for rework.`
-        : 'Rework assigned.',
+        ? t('selfService.rework.room', { room: result.room_number })
+        : t('selfService.rework.done'),
       data: null,
     };
   },
@@ -926,7 +952,7 @@ export const markMyNotificationRead = registerTool<MarkNotificationReadArgs>({
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     // Names WHICH message, because "marked as read" on its own leaves a
     // person unsure whether the assistant picked the one they meant.
-    return { summary: `Marked as read: ${r?.marked ?? 'message'}.`, data: null };
+    return { summary: t('selfService.markRead.done', { label: r?.marked ?? t('selfService.markRead.message') }), data: null };
   },
   maxResultTokens: 40,
 });
@@ -1001,9 +1027,15 @@ export const markMyAbsence = registerTool<MarkMyAbsenceArgs>({
 
   compress: (raw: unknown) => {
     const absence = raw as { day?: string; kind?: string } | null;
-    if (!absence) return { summary: 'Absence recorded.', data: null };
+    if (!absence) return { summary: t('selfService.absence.recorded'), data: null };
+    const day = String(absence.day);
     return {
-      summary: `Recorded ${String(absence.kind ?? '').toLowerCase()} leave for ${absence.day}.`,
+      summary:
+        absence.kind === 'SICK'
+          ? t('selfService.absence.mineSick', { day })
+          : absence.kind === 'VACATION'
+            ? t('selfService.absence.mineVacation', { day })
+            : t('selfService.absence.mineOther', { kind: String(absence.kind ?? '').toLowerCase(), day }),
       data: { day: absence.day, kind: absence.kind },
     };
   },
@@ -1272,7 +1304,7 @@ export const placeWorkerOnCalendar = registerTool<PlaceWorkerArgs>({
         (row.status === 'CONFIRMED' || row.status === 'IN_PROGRESS' || row.status === 'COMPLETED')
     );
     return live
-      ? refuse('ALREADY_DONE', `${worker.fullName} is already on the schedule for ${args.day}. Nothing new to add.`)
+      ? refuse('ALREADY_DONE', t('selfService.place.already', { name: worker.fullName, day: args.day }))
       : null;
   },
 
@@ -1306,13 +1338,14 @@ export const placeWorkerOnCalendar = registerTool<PlaceWorkerArgs>({
     if (out?.placed) {
       // The hotel is named back because an admin or RM may cover several and
       // needs to see which one this landed on.
-      const where = out.placed.hotel ? ` at ${out.placed.hotel}` : '';
       return {
-        summary: `${out.placed.worker} is on the calendar for ${out.placed.day}${where}.`,
+        summary: out.placed.hotel
+          ? t('selfService.place.doneAt', { worker: out.placed.worker, day: out.placed.day, hotel: out.placed.hotel })
+          : t('selfService.place.done', { worker: out.placed.worker, day: out.placed.day }),
         data: { worker: out.placed.worker, day: out.placed.day, hotel: out.placed.hotel ?? null },
       };
     }
-    return { summary: 'Done.', data: null };
+    return { summary: t('selfService.place.doneGeneric'), data: null };
   },
   maxResultTokens: 120,
 });
@@ -1392,7 +1425,11 @@ interface PlacementOutcome {
   error?: string;
 }
 
-const KIND_WORDS = { worker: ['worker', 'workers'], checker: ['checker', 'checkers'], both: ['person', 'people'] } as const;
+const KIND_WORDS = {
+  worker: ['selfService.many.word.worker', 'selfService.many.word.workers'],
+  checker: ['selfService.many.word.checker', 'selfService.many.word.checkers'],
+  both: ['selfService.many.word.person', 'selfService.many.word.people'],
+} as const satisfies Record<string, readonly [ReplyKey, ReplyKey]>;
 
 /**
  * Decide the placements before the confirmation: named people as given, or
@@ -1408,10 +1445,10 @@ async function choosePlacements(
     return { args: { ...(args.hotel_name ? { hotel_name: args.hotel_name } : {}), placements: args.placements } };
   }
   if (!args.day || (!args.count && !args.all)) {
-    return refuse('NEEDS_INPUT', 'Tell me who to put on, or how many people, and the day.');
+    return refuse('NEEDS_INPUT', t('selfService.many.needInput'));
   }
   if (args.day < todayInCalendarTimezone()) {
-    return refuse('NOT_FOUND', `${args.day} is in the past, so nobody can be put on that day.`);
+    return refuse('NOT_FOUND', t('selfService.many.past', { day: args.day }));
   }
 
   const hotel = await resolveHotelReference(args.hotel_name, actor);
@@ -1431,26 +1468,31 @@ async function choosePlacements(
     groupName = groupName ?? found.groupName;
     free.push(...found.free);
   }
-  const [one, many] = KIND_WORDS[kind];
-  const where = groupName ? `in ${groupName}` : `for ${hotel.name}`;
-  const jobRequest = `Open a job request at ${hotel.name} on ${args.day}`.slice(0, 60);
+  const one = t(KIND_WORDS[kind][0]);
+  const many = t(KIND_WORDS[kind][1]);
+  const where = groupName
+    ? t('selfService.many.whereGroup', { group: groupName })
+    : t('selfService.many.whereHotel', { hotel: hotel.name });
+  const jobRequest = t('selfService.many.jobRequest', { hotel: hotel.name, day: args.day }).slice(0, 60);
 
   if (free.length === 0) {
     return {
-      ...refuse('NOT_FOUND', `No ${many} ${where} are free on ${args.day}. Everyone is already working or away that day.`),
+      ...refuse('NOT_FOUND', t('selfService.many.noneFree', { many, where, day: args.day })),
       options: [jobRequest],
     };
   }
   const want = args.all ? free.length : args.count!;
   if (want > MAX_PLACEMENTS) {
-    return refuse('NEEDS_INPUT', `${free.length} ${many} are free on ${args.day}; I put on at most ${MAX_PLACEMENTS} at once. Tell me how many.`);
+    return refuse('NEEDS_INPUT', t('selfService.many.tooMany', { count: free.length, many, day: args.day, max: MAX_PLACEMENTS }));
   }
   if (free.length < want) {
+    const names = free.join(', ');
     return {
       ...refuse(
         'NOT_FOUND',
-        `Only ${free.length} ${free.length === 1 ? one : many} ${where} ${free.length === 1 ? 'is' : 'are'} free on ` +
-          `${args.day}: ${free.join(', ')}. Ask for ${free.length}, or tell me who else to use.`
+        free.length === 1
+          ? t('selfService.many.onlyOne', { one, where, day: args.day, names })
+          : t('selfService.many.onlyOther', { count: free.length, many, where, day: args.day, names })
       ),
       options: [jobRequest],
     };
@@ -1496,8 +1538,9 @@ export const placeManyOnCalendar = registerTool<PlaceManyArgs>({
   permission: 'staffing:write',
   scopeCheck: 'none',
 
-  confirmFooter: 'Nothing has been changed yet. Tap Yes to put them on, or No to change it.',
-  afterDecline: 'Nothing was changed. Tell me who to put on instead, or how many.',
+  // Functions, read at reply time in the turn's language (D24).
+  confirmFooter: () => t('selfService.many.confirmFooter'),
+  afterDecline: () => t('selfService.many.afterDecline'),
 
   prepare: choosePlacements,
 
@@ -1533,9 +1576,9 @@ export const placeManyOnCalendar = registerTool<PlaceManyArgs>({
           (row.status === 'CONFIRMED' || row.status === 'IN_PROGRESS' || row.status === 'COMPLETED')
       );
       if (!live) return null;
-      existing.push(`${worker.fullName} on ${placement.day}`);
+      existing.push(t('selfService.many.alreadyItem', { worker: worker.fullName, day: placement.day }));
     }
-    return refuse('ALREADY_DONE', `Already on the schedule: ${existing.join(', ')}. Nothing new to add.`);
+    return refuse('ALREADY_DONE', t('selfService.many.already', { list: existing.join(', ') }));
   },
 
   invoke: async (args, actor) => {
@@ -1602,7 +1645,7 @@ export const placeManyOnCalendar = registerTool<PlaceManyArgs>({
           worker: resolved.fullName,
           day: placement.day,
           ok: false,
-          error: error instanceof Error ? error.message : 'could not be placed',
+          error: error instanceof Error ? error.message : t('selfService.many.couldNot'),
         });
       }
     }
@@ -1618,7 +1661,7 @@ export const placeManyOnCalendar = registerTool<PlaceManyArgs>({
     const refusal = asRefusal(raw);
     if (refusal) {
       return {
-        summary: `Nothing was scheduled. ${refusal.message}`,
+        summary: t('selfService.many.nothing', { reason: refusal.message }),
         data: { refusal_code: refusal.code },
       };
     }
@@ -1635,9 +1678,11 @@ export const placeManyOnCalendar = registerTool<PlaceManyArgs>({
     return {
       summary:
         failed.length === 0
-          ? `Put on the plan: ${list(ok)}.`
-          : `Put on the plan: ${ok.length ? list(ok) : 'nobody'}. Not put on: ` +
-            failed.map((p) => `${p.worker} (${p.day}): ${p.error ?? 'could not be placed'}`).join('; ') + '.',
+          ? t('selfService.many.placed', { list: list(ok) })
+          : t('selfService.many.placedSome', {
+              ok: ok.length ? list(ok) : t('selfService.many.nobody'),
+              failed: failed.map((p) => `${p.worker} (${p.day}): ${p.error ?? t('selfService.many.couldNot')}`).join('; '),
+            }),
       // Failures carry their reason; successes are just a confirmation that
       // the named person has that day. Names, never ids.
       data: {
@@ -1781,13 +1826,19 @@ export const markWorkerAbsence = registerTool<MarkWorkerAbsenceArgs>({
       | { worker?: string; hotel?: string; absence?: { day?: string; kind?: string } }
       | null;
 
-    if (!result) return { summary: 'Nothing was recorded.', data: null };
+    if (!result) return { summary: t('selfService.absence.nothing'), data: null };
     const refusal = asRefusal(result);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
 
-    const kind = String(result.absence?.kind ?? '').toLowerCase();
+    const vars = { worker: String(result.worker), day: String(result.absence?.day) };
+    const rawKind = result.absence?.kind;
     return {
-      summary: `Recorded ${kind} leave for ${result.worker} on ${result.absence?.day}.`,
+      summary:
+        rawKind === 'SICK'
+          ? t('selfService.absence.workerSick', vars)
+          : rawKind === 'VACATION'
+            ? t('selfService.absence.workerVacation', vars)
+            : t('selfService.absence.workerOther', { ...vars, kind: String(rawKind ?? '').toLowerCase() }),
       // Deliberately no worker id: the manager asked by name and reads the
       // answer by name, and an id here would only give the model a string it
       // might repeat back.
@@ -1840,15 +1891,15 @@ const MyDocumentsArgs = z.object({}).strict();
 type MyDocumentsArgs = z.infer<typeof MyDocumentsArgs>;
 
 /** Human-readable names. The model must never echo a raw enum at a person. */
-const DOCUMENT_LABELS: Record<string, string> = {
-  TAX_NUMBER: 'tax number',
-  SOCIAL_SECURITY_NUMBER: 'social security number',
-  HEALTH_INSURANCE: 'health insurance',
-  ID_CARD: 'ID card',
-  PASSPORT: 'passport',
-  ADDRESS: 'proof of address',
-  WORK_PERMIT: 'work permit',
-  CONTRACT_SCAN: 'signed contract',
+const DOCUMENT_LABELS: Record<string, ReplyKey> = {
+  TAX_NUMBER: 'selfService.docs.label.TAX_NUMBER',
+  SOCIAL_SECURITY_NUMBER: 'selfService.docs.label.SOCIAL_SECURITY_NUMBER',
+  HEALTH_INSURANCE: 'selfService.docs.label.HEALTH_INSURANCE',
+  ID_CARD: 'selfService.docs.label.ID_CARD',
+  PASSPORT: 'selfService.docs.label.PASSPORT',
+  ADDRESS: 'selfService.docs.label.ADDRESS',
+  WORK_PERMIT: 'selfService.docs.label.WORK_PERMIT',
+  CONTRACT_SCAN: 'selfService.docs.label.CONTRACT_SCAN',
 };
 
 /**
@@ -1867,9 +1918,9 @@ export function describeMissingDocuments(missing: string[]): string[] {
 
   const items = missing
     .filter((c) => !(bothIdFormsMissing && (c === 'ID_CARD' || c === 'PASSPORT')))
-    .map((c) => DOCUMENT_LABELS[c] ?? c.toLowerCase().replace(/_/g, ' '));
+    .map((c) => (DOCUMENT_LABELS[c] ? t(DOCUMENT_LABELS[c]) : c.toLowerCase().replace(/_/g, ' ')));
 
-  if (bothIdFormsMissing) items.unshift('ID card or passport');
+  if (bothIdFormsMissing) items.unshift(t('selfService.docs.label.ID_OR_PASSPORT'));
   return items;
 }
 
@@ -1944,12 +1995,12 @@ export const getMyDocumentStatus = registerTool<MyDocumentsArgs>({
       hasEmploymentRecord?: boolean;
     } | null;
 
-    if (!r) return { summary: 'Could not read your document status.', data: null };
+    if (!r) return { summary: t('selfService.docs.unreadable'), data: null };
 
     const missing = r.missing ?? [];
     const summary = r.complete
-      ? `All required documents are on file (${r.provided ?? 0} uploaded).`
-      : `Still needed: ${missing.join(', ')}.`;
+      ? t('selfService.docs.complete', { count: r.provided ?? 0 })
+      : t('selfService.docs.missing', { list: missing.join(', ') });
 
     return {
       summary,

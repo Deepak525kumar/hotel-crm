@@ -13,6 +13,7 @@ import {
   employeeIdForResolvedWorker,
 } from '../worker-reference.js';
 import type { ActorContext } from '../actor.js';
+import { t } from '../../i18n/replies.js';
 
 /**
  * TEAM MANAGEMENT — reads and writes over the people a manager already
@@ -66,7 +67,7 @@ type ApplicantResolution =
   | { status: 'AMBIGUOUS'; query: string; candidates: string[] };
 
 const fullName = (a: ApplicantLike) =>
-  [a.user?.first_name, a.user?.last_name].filter(Boolean).join(' ') || 'unnamed applicant';
+  [a.user?.first_name, a.user?.last_name].filter(Boolean).join(' ') || t('people.team.unnamedApplicant');
 
 /**
  * The two ways a German name gets typed, both produced for matching.
@@ -137,15 +138,12 @@ function refuseUnresolvedApplicant(result: ApplicantResolution) {
 
 function describeUnresolvedApplicant(result: ApplicantResolution): string {
   if (result.status === 'NOT_FOUND') {
-    return `No one matching "${result.query}" is waiting for your review.`;
+    return t('people.team.applicantNotFound', { query: result.query });
   }
   if (result.status === 'AMBIGUOUS') {
-    return (
-      `More than one applicant matches "${result.query}": ` +
-      `${result.candidates.join(', ')}. Please use a fuller name.`
-    );
+    return t('people.team.applicantAmbiguous', { query: result.query, candidates: result.candidates.join(', ') });
   }
-  return 'Could not identify that applicant.';
+  return t('people.team.applicantUnknown');
 }
 
 // ---------------------------------------------------------------------------
@@ -194,18 +192,18 @@ export const listReviewQueue = registerTool<NoArgs>({
   compress: (raw: unknown): CompactResult => {
     const rows = (raw as { queue?: ApplicantLike[] } | null)?.queue ?? [];
     if (rows.length === 0) {
-      return { summary: 'Nobody is waiting for your review.', data: { count: 0 } };
+      return { summary: t('people.team.reviewNone'), data: { count: 0 } };
     }
 
     const lines = rows.slice(0, 15).map((row) => {
       const since = row.submitted_for_review_at
         ? new Date(row.submitted_for_review_at).toISOString().slice(0, 10)
-        : 'unknown';
-      return `${fullName(row)}${row.job_title ? ` (${row.job_title})` : ''} — since ${since}`;
+        : t('people.team.sinceUnknown');
+      return t('people.team.reviewRow', { name: fullName(row), title: row.job_title ? ` (${row.job_title})` : '', since });
     });
 
     return {
-      summary: `${rows.length} waiting for review: ${lines.join('; ')}.`,
+      summary: t('people.team.reviewList', { count: rows.length, lines: lines.join('; ') }),
       // Names and dates only. Employee ids are resolved from this queue by
       // the write tools, so exposing one here would be a string the model
       // could repeat back and has no use for.
@@ -259,11 +257,11 @@ export const listMyHotels = registerTool<NoArgs>({
     const hotels = (raw as { hotels?: Array<{ name?: string; city?: string | null }> } | null)
       ?.hotels ?? [];
     if (hotels.length === 0) {
-      return { summary: 'You do not cover any hotels.', data: { count: 0 } };
+      return { summary: t('people.team.hotelsNone'), data: { count: 0 } };
     }
     const names = hotels.map((h) => `${h.name}${h.city ? ` (${h.city})` : ''}`);
     return {
-      summary: `${hotels.length} hotel${hotels.length === 1 ? '' : 's'}: ${names.join(', ')}.`,
+      summary: t(hotels.length === 1 ? 'people.team.hotelsOne' : 'people.team.hotelsOther', { count: hotels.length, names: names.join(', ') }),
       data: { count: hotels.length, hotels: names },
     };
   },
@@ -328,11 +326,11 @@ export const approveApplication = registerTool<ApplicantArgs>({
 
   compress: (raw: unknown): CompactResult => {
     const r = raw as { approved?: string } | null;
-    if (!r) return { summary: 'Nothing was approved.', data: null };
+    if (!r) return { summary: t('people.team.approveNothing'), data: null };
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     return {
-      summary: `${r.approved} is approved and their account is active.`,
+      summary: t('people.team.approved', { name: String(r.approved) }),
       data: { approved: r.approved },
     };
   },
@@ -386,11 +384,11 @@ export const rejectApplication = registerTool<RejectArgs>({
 
   compress: (raw: unknown): CompactResult => {
     const r = raw as { rejected?: string } | null;
-    if (!r) return { summary: 'Nothing was rejected.', data: null };
+    if (!r) return { summary: t('people.team.rejectNothing'), data: null };
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     return {
-      summary: `${r.rejected}'s application is rejected, and the reason is recorded.`,
+      summary: t('people.team.rejected', { name: String(r.rejected) }),
       data: { rejected: r.rejected },
     };
   },
@@ -449,7 +447,7 @@ export const assignApplicantToHotel = registerTool<AssignArgs>({
     }
     const employeeId = await employeeIdForResolvedWorker(resolved.workerId);
     if (!employeeId) {
-      return refuse('NOT_FOUND', `${resolved.fullName} has no employment record, so there is nothing to change.`);
+      return refuse('NOT_FOUND', t('people.team.noRecord', { name: resolved.fullName }));
     }
 
     await employeeManagementService.assign(toServiceActor(actor) as never, employeeId, {
@@ -460,11 +458,11 @@ export const assignApplicantToHotel = registerTool<AssignArgs>({
 
   compress: (raw: unknown): CompactResult => {
     const r = raw as { assigned?: string; hotel?: string } | null;
-    if (!r) return { summary: 'Nothing was assigned.', data: null };
+    if (!r) return { summary: t('people.team.assignNothing'), data: null };
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     return {
-      summary: `${r.assigned}'s main hotel is now ${r.hotel}.`,
+      summary: t('people.team.assigned', { name: String(r.assigned), hotel: String(r.hotel) }),
       data: { assigned: r.assigned, hotel: r.hotel },
     };
   },

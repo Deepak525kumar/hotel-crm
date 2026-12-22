@@ -10,6 +10,7 @@ import { asRefusal, refuse } from '../tool-errors.js';
 import { isoDate } from '../schema-primitives.js';
 import { resolveMyShift, describeUnresolvedShift, todayIso } from './daily-operations.tools.js';
 import type { ActorContext } from '../actor.js';
+import { REPLY_CATALOGUES, t, type ReplyKey } from '../../i18n/replies.js';
 
 /**
  * THINGS A PERSON DOES ABOUT THEIR OWN WORKING LIFE.
@@ -45,6 +46,13 @@ import type { ActorContext } from '../actor.js';
  */
 
 // ---------------------------------------------------------------------------
+
+/** "sick" / "krank": the absence kind in the turn's language; an unknown kind lowercased, as before. */
+function absenceKind(kind: string | null | undefined): string {
+  if (!kind) return t('people.self.absence');
+  const key = `shared.value.${kind.toLowerCase()}`;
+  return Object.prototype.hasOwnProperty.call(REPLY_CATALOGUES.en, key) ? t(key as ReplyKey) : kind.toLowerCase();
+}
 
 const NoArgs = z.object({}).strict();
 type NoArgs = z.infer<typeof NoArgs>;
@@ -112,7 +120,7 @@ export const completeMyShift = registerTool<NoArgs>({
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     const r = raw as { day?: string } | null;
-    return { summary: `Your shift on ${r?.day} is marked complete.`, data: { day: r?.day } };
+    return { summary: t('people.self.shiftComplete', { day: String(r?.day) }), data: { day: r?.day } };
   },
   maxResultTokens: 80,
 });
@@ -169,12 +177,12 @@ export const withdrawMyAbsence = registerTool<WithdrawArgs>({
     const onDay = mine.filter((a) => String(a.day ?? '').slice(0, 10) === args.day);
 
     if (onDay.length === 0) {
-      return refuse('NOT_FOUND', `You have no absence recorded on ${args.day}.`);
+      return refuse('NOT_FOUND', t('people.self.noAbsence', { day: args.day }));
     }
     if (onDay.length > 1) {
       // Should not occur -- one absence per worker per day is a unique
       // constraint -- but guessing between two would clear the wrong one.
-      return refuse('AMBIGUOUS', `You have more than one absence on ${args.day}.`);
+      return refuse('AMBIGUOUS', t('people.self.manyAbsences', { day: args.day }));
     }
 
     try {
@@ -194,7 +202,7 @@ export const withdrawMyAbsence = registerTool<WithdrawArgs>({
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     const r = raw as { withdrawn?: string; kind?: string | null } | null;
     return {
-      summary: `Your ${String(r?.kind ?? 'absence').toLowerCase()} on ${r?.withdrawn} is cancelled.`,
+      summary: t('people.self.absenceCancelled', { kind: absenceKind(r?.kind), day: String(r?.withdrawn) }),
       data: { day: r?.withdrawn },
     };
   },
@@ -253,7 +261,7 @@ export const requestMyPayslip = registerTool<PayslipArgs>({
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     return {
-      summary: 'Your payslip request has been raised. HR will action it.',
+      summary: t('people.self.payslipRaised'),
       data: null,
     };
   },
@@ -316,36 +324,43 @@ export const myStats = registerTool<NoArgs>({
     }>;
     const n = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
+    const one = s.completed_assignments === 1;
     const parts = [
       n(s.completed_assignments)
-        ? `${s.completed_assignments} shift${s.completed_assignments === 1 ? '' : 's'} completed` +
-          (n(s.total_assignments) ? ` of ${s.total_assignments} assigned` : '')
+        ? n(s.total_assignments)
+          ? t(one ? 'people.stats.shiftsOfOne' : 'people.stats.shiftsOfOther', { n: s.completed_assignments, total: s.total_assignments })
+          : t(one ? 'people.stats.shiftsOne' : 'people.stats.shiftsOther', { n: s.completed_assignments })
         : null,
-      n(s.rooms_completed) ? `${s.rooms_completed} rooms cleaned` : null,
-      n(s.attendance_rate) ? `on time or present ${Math.round(s.attendance_rate)}% of shifts` : null,
+      n(s.rooms_completed) ? t('people.stats.rooms', { n: s.rooms_completed }) : null,
+      n(s.attendance_rate) ? t('people.stats.attendance', { pct: Math.round(s.attendance_rate) }) : null,
       n(s.average_rating)
-        ? `average rating ${Math.round(s.average_rating)}/100` +
-          (s.rating_tier ? ` (${String(s.rating_tier).toLowerCase().replace(/_/g, ' ')})` : '')
-        : 'no ratings yet',
+        ? s.rating_tier
+          ? t('people.stats.ratingTier', { rating: Math.round(s.average_rating), tier: String(s.rating_tier).toLowerCase().replace(/_/g, ' ') })
+          : t('people.stats.rating', { rating: Math.round(s.average_rating) })
+        : t('people.stats.noRatings'),
     ].filter(Boolean);
 
     const month = s.current_month;
     const monthLine =
       month && n(month.assignments) && month.assignments > 0
-        ? ` This month: ${month.completed} of ${month.assignments} shifts done` +
-          (n(month.average_rating) ? `, rated ${Math.round(month.average_rating)}/100` : '') + '.'
+        ? ' ' +
+          (n(month.average_rating)
+            ? t('people.stats.monthRated', { done: month.completed, total: month.assignments, rating: Math.round(month.average_rating) })
+            : t('people.stats.month', { done: month.completed, total: month.assignments }))
         : '';
     const recent = (s.recent_ratings ?? [])
       .filter((r) => n(r.rating))
       .map((r) => ({ rating: r.rating, day: String(r.created_at ?? '').slice(0, 10) }));
     const recentLine =
-      recent.length > 0 ? ` Latest ratings: ${recent.map((r) => `${r.rating}/100 on ${r.day}`).join(', ')}.` : '';
+      recent.length > 0
+        ? ` ${t('people.stats.latest', { list: recent.map((r) => t('people.stats.latestItem', { rating: r.rating, day: r.day })).join(', ') })}`
+        : '';
 
     const hasAnything = n(s.total_assignments) && s.total_assignments > 0;
     return {
       summary: hasAnything
-        ? `Your figures: ${parts.join(', ')}.${monthLine}${recentLine}`
-        : 'No statistics yet -- you have not been assigned any shifts.',
+        ? `${t('people.stats.figures', { parts: parts.join(', ') })}${monthLine}${recentLine}`
+        : t('people.stats.none'),
       data: {
         completed_assignments: s.completed_assignments ?? 0,
         total_assignments: s.total_assignments ?? 0,

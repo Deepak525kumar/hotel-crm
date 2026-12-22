@@ -6,6 +6,7 @@ import { APPROVED_2026_09_09 } from '../approvals.js';
 import { registerTool, type CompactResult, SHIFT_STAFF } from '../registry.js';
 import { isoDate } from '../schema-primitives.js';
 import { asRefusal, refuse } from '../tool-errors.js';
+import { t } from '../../i18n/replies.js';
 import type { ActorContext } from '../actor.js';
 
 /**
@@ -53,7 +54,7 @@ type BroadcastResolution =
   | { status: 'NONE'; day: string }
   | { status: 'AMBIGUOUS'; day: string; candidates: string[] };
 
-const hotelName = (b: BroadcastLike) => b.hotel?.name ?? 'a hotel';
+const hotelName = (b: BroadcastLike) => b.hotel?.name ?? t('planning.open.aHotel');
 
 /**
  * Open broadcasts this caller could actually accept, for one day.
@@ -110,16 +111,13 @@ function refuseUnresolvedBroadcast(result: BroadcastResolution) {
 function describeUnresolvedBroadcast(result: BroadcastResolution): string {
   switch (result.status) {
     case 'DISABLED':
-      return 'Open shifts are not available on this platform yet.';
+      return t('planning.open.unavailable');
     case 'NONE':
-      return `There are no open shifts you can take on ${result.day}.`;
+      return t('planning.open.noneOnDay', { day: result.day });
     case 'AMBIGUOUS':
-      return (
-        `There is more than one open shift on ${result.day}: ` +
-        `${result.candidates.join(', ')}. Which hotel?`
-      );
+      return t('planning.open.ambiguous', { day: result.day, candidates: result.candidates.join(', ') });
     default:
-      return 'Could not identify that shift.';
+      return t('planning.open.notIdentified');
   }
 }
 
@@ -166,7 +164,7 @@ export const listOpenShifts = registerTool<ListOpenArgs>({
 
   invoke: async (args, actor) => {
     if (!isJobDispatchPhase2Enabled()) {
-      return refuse('UNAVAILABLE', 'Open shifts are not available on this platform yet.');
+      return refuse('UNAVAILABLE', t('planning.open.unavailable'));
     }
 
     const { data } = await jobRequestService.list(
@@ -184,21 +182,29 @@ export const listOpenShifts = registerTool<ListOpenArgs>({
 
   compress: (raw: unknown): CompactResult => {
     const r = raw as { shifts?: BroadcastLike[] } | null;
-    if (!r) return { summary: 'Could not read open shifts.', data: null };
+    if (!r) return { summary: t('planning.open.couldNotRead'), data: null };
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
 
     const shifts = r.shifts ?? [];
     if (shifts.length === 0) {
-      return { summary: 'There are no open shifts for you right now.', data: { count: 0 } };
+      return { summary: t('planning.open.none'), data: { count: 0 } };
     }
 
     const lines = shifts
       .slice(0, 10)
       .map((s) => `${s.shift_date} at ${hotelName(s)}${s.position ? ` (${s.position})` : ''}`);
+    // The data lines stay as they were (the model reads them); the person
+    // reads this sentence, in their language (D24).
+    const shown = shifts
+      .slice(0, 10)
+      .map((s) => t('planning.open.line', { day: s.shift_date ?? '', hotel: hotelName(s), position: s.position ? ` (${s.position})` : '' }));
 
     return {
-      summary: `${shifts.length} open shift${shifts.length === 1 ? '' : 's'}: ${lines.join('; ')}.`,
+      summary: t(shifts.length === 1 ? 'planning.open.listOne' : 'planning.open.listOther', {
+        count: shifts.length,
+        shifts: shown.join('; '),
+      }),
       // Days and hotel names only -- no job request ids. The accept tool
       // resolves by day, so an id here would be a string the model might
       // repeat back and could not use.
@@ -267,15 +273,14 @@ export const acceptOpenShift = registerTool<AcceptArgs>({
     );
 
     if (open.length === 0) {
-      return refuse('ALREADY_DONE', 'That shift has already been filled.');
+      return refuse('ALREADY_DONE', t('planning.accept.filled'));
     }
     if (open.length > 1) {
       // Refused rather than guessed: accepting as the wrong skill puts
       // somebody on a job they are not there to do.
       return refuse(
         'AMBIGUOUS',
-        'That shift has more than one role open and I cannot tell which you mean. ' +
-          'Please use the app for this one.'
+        t('planning.accept.severalRoles')
       );
     }
 
@@ -297,7 +302,7 @@ export const acceptOpenShift = registerTool<AcceptArgs>({
     const r = raw as
       | { day?: string; hotel?: string; result?: { status?: string } }
       | null;
-    if (!r) return { summary: 'Nothing was accepted.', data: null };
+    if (!r) return { summary: t('planning.accept.nothing'), data: null };
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
 
@@ -307,13 +312,13 @@ export const acceptOpenShift = registerTool<AcceptArgs>({
     // that something broke.
     if (r.result?.status === 'REQUIREMENT_FULFILLED') {
       return {
-        summary: 'Someone else took that shift just before you. It is no longer open.',
+        summary: t('planning.accept.lostRace'),
         data: null,
       };
     }
 
     return {
-      summary: `You are booked for ${r.day} at ${r.hotel}.`,
+      summary: t('planning.accept.booked', { day: r.day ?? '', hotel: r.hotel ?? '' }),
       data: { day: r.day, hotel: r.hotel },
     };
   },

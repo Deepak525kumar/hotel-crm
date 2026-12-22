@@ -14,6 +14,7 @@ import { toServiceActor } from '../actor.js';
 import type { ActorContext } from '../actor.js';
 import { registerTool, type CompactResult } from '../registry.js';
 import { asRefusal, refuse } from '../tool-errors.js';
+import { t } from '../../i18n/replies.js';
 import { APPROVED_2026_09_15_FIELD_REPORT, APPROVED_2026_09_15_ROTA } from '../approvals.js';
 import { todayIso } from './daily-operations.tools.js';
 
@@ -104,7 +105,7 @@ async function findShift(
     .filter((row) => !row.day || row.day.slice(0, 10) === ref.day);
 
   if (rows.length === 0) {
-    return refuse('NOT_FOUND', `${worker.fullName} has no shift at ${hotel.name} on ${ref.day}.`);
+    return refuse('NOT_FOUND', t('planning.shift.noShift', { worker: worker.fullName, hotel: hotel.name, day: ref.day }));
   }
 
   // A cancelled row and a live one can share a day (cancel, then re-place).
@@ -196,21 +197,20 @@ function whyNotCancellable(shift: FoundShift) {
     // and rewriting it as "cancelled" would erase the record of it.
     return refuse(
       'ALREADY_DONE',
-      `${shift.day} has already passed, so ${shift.worker}'s shift that day cannot be cancelled. ` +
-        'If they did not come, record them as absent instead.'
+      t('planning.cancel.pastOne', { day: shift.day, worker: shift.worker })
     );
   }
   if (shift.status === AssignmentStatus.COMPLETED) {
-    return refuse('ALREADY_DONE', `${shift.worker}'s shift on ${shift.day} is already finished.`);
+    return refuse('ALREADY_DONE', t('planning.cancel.finished', { worker: shift.worker, day: shift.day }));
   }
   if (shift.status === AssignmentStatus.CONFIRMED || shift.status === AssignmentStatus.IN_PROGRESS) {
     return null;
   }
-  return refuse('ALREADY_DONE', `${shift.worker}'s shift on ${shift.day} is already cancelled.`);
+  return refuse('ALREADY_DONE', t('planning.cancel.alreadyCancelled', { worker: shift.worker, day: shift.day }));
 }
 
 const refusalMessage = (value: unknown): string =>
-  asRefusal(value)?.message ?? 'it could not be cancelled.';
+  asRefusal(value)?.message ?? t('planning.cancel.couldNot');
 
 /** The names the person gave, or none when they meant everyone. */
 function namedPeople(args: CancelShiftArgs): string[] {
@@ -272,8 +272,7 @@ async function chooseShifts(
   if (args.day < todayIso()) {
     return refuse(
       'ALREADY_DONE',
-      `${args.day} has already passed, so shifts that day cannot be cancelled. ` +
-        'If someone did not come, record them as absent instead.'
+      t('planning.cancel.pastDay', { day: args.day })
     );
   }
 
@@ -301,7 +300,7 @@ async function chooseShifts(
     if (entries.length === 0 && names.length === 1) {
       const only = await findShift({ worker_name: names[0]!, day: args.day, hotel_name: args.hotel_name }, actor);
       if (isRefusal(only)) return only as { refused: unknown };
-      return whyNotCancellable(only) ?? refuse('NOT_FOUND', notes[0] ?? 'Nothing to cancel.');
+      return whyNotCancellable(only) ?? refuse('NOT_FOUND', notes[0] ?? t('planning.cancel.nothingToCancel'));
     }
   } else {
     const hotel = args.hotel_name ? await resolveHotelReference(args.hotel_name, actor) : null;
@@ -315,17 +314,19 @@ async function chooseShifts(
   }
 
   if (entries.length === 0) {
-    const who = args.staff_type ? `${args.staff_type}s'` : '';
+    const key = args.staff_type === 'checker' ? 'planning.cancel.noneCheckers' : args.staff_type === 'worker' ? 'planning.cancel.noneWorkers' : 'planning.cancel.none';
     return refuse(
       'NOT_FOUND',
-      [`There are no ${who} shifts to cancel on ${args.day}${args.hotel_name ? ` at ${args.hotel_name}` : ''}.`, ...notes].join(' ')
+      [
+        t(key, { day: args.day, at: args.hotel_name ? t('planning.cancel.atHotel', { hotel: args.hotel_name }) : '' }),
+        ...notes,
+      ].join(' ')
     );
   }
   if (entries.length > MAX_CANCEL) {
     return refuse(
       'NEEDS_INPUT',
-      `That is ${entries.length} shifts on ${args.day}; I cancel at most ${MAX_CANCEL} at once. ` +
-        'Name a hotel, or workers or checkers, to narrow it down.'
+      t('planning.cancel.tooMany', { count: entries.length, day: args.day, max: MAX_CANCEL })
     );
   }
 
@@ -376,8 +377,8 @@ export const cancelShift = registerTool<CancelShiftArgs>({
   permission: 'staffing:write',
   scopeCheck: 'none',
 
-  confirmFooter: 'Nothing has been changed yet. Tap Yes to cancel them, or No to keep them.',
-  afterDecline: 'Nothing was cancelled. Tell me which shifts to cancel instead, if any.',
+  confirmFooter: () => t('planning.cancel.confirmFooter'),
+  afterDecline: () => t('planning.cancel.afterDecline'),
 
   prepare: chooseShifts,
 
@@ -430,7 +431,7 @@ export const cancelShift = registerTool<CancelShiftArgs>({
     // One shift asked for and it could not be done: answer with the refusal
     // itself, so its code reaches the model as before the extension.
     if (targets.length === 1 && outcome.cancelled.length === 0) {
-      return refuse('ALREADY_DONE', outcome.skipped[0]?.why ?? 'Nothing was cancelled.');
+      return refuse('ALREADY_DONE', outcome.skipped[0]?.why ?? t('planning.cancel.nothingCancelled'));
     }
     return outcome;
   },
@@ -439,15 +440,15 @@ export const cancelShift = registerTool<CancelShiftArgs>({
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     const r = raw as CancelOutcome | null;
-    if (!r || !Array.isArray(r.cancelled)) return { summary: 'Nothing was cancelled.', data: null };
+    if (!r || !Array.isArray(r.cancelled)) return { summary: t('planning.cancel.nothingCancelled'), data: null };
 
     const skippedText = r.skipped.length
-      ? ` Not cancelled: ${r.skipped.map((s) => `${s.worker} (${s.why})`).join('; ')}`
+      ? t('planning.cancel.skipped', { items: r.skipped.map((s) => `${s.worker} (${s.why})`).join('; ') })
       : '';
     if (r.cancelled.length === 1 && r.skipped.length === 0) {
       const only = r.cancelled[0]!;
       return {
-        summary: `Cancelled ${only.worker}'s shift at ${only.hotel} on ${r.day}. They are no longer expected that day.`,
+        summary: t('planning.cancel.doneOne', { worker: only.worker, hotel: only.hotel, day: r.day }),
         data: { worker: only.worker, day: r.day, hotel: only.hotel },
       };
     }
@@ -455,8 +456,12 @@ export const cancelShift = registerTool<CancelShiftArgs>({
     return {
       summary:
         (r.cancelled.length
-          ? `Cancelled ${r.cancelled.length} shift${r.cancelled.length === 1 ? '' : 's'} on ${r.day}: ${names}.`
-          : `Nothing was cancelled on ${r.day}.`) + skippedText,
+          ? t(r.cancelled.length === 1 ? 'planning.cancel.doneManyOne' : 'planning.cancel.doneManyOther', {
+              count: r.cancelled.length,
+              day: r.day,
+              names,
+            })
+          : t('planning.cancel.nothingOnDay', { day: r.day })) + skippedText,
       data: { day: r.day, cancelled: r.cancelled.length, skipped: r.skipped.length },
     };
   },
@@ -512,26 +517,24 @@ async function loggedRoomCount(shift: FoundShift, actor: ActorContext): Promise<
  */
 async function whyNotRecordable(shift: FoundShift, rooms: number, actor: ActorContext) {
   if (shift.status === AssignmentStatus.CANCELLED || shift.status === AssignmentStatus.REASSIGNED) {
-    return refuse('NOT_FOUND', `${shift.worker}'s shift on ${shift.day} was cancelled, so there are no rooms to record.`);
+    return refuse('NOT_FOUND', t('planning.rooms.cancelled', { worker: shift.worker, day: shift.day }));
   }
 
   const logged = await loggedRoomCount(shift, actor);
   if (logged > 0) {
-    const plural = logged === 1 ? 'room' : 'rooms';
+    const one = logged === 1;
     return refuse(
       'ALREADY_DONE',
       logged === rooms
-        ? `${shift.worker} has already logged ${logged} ${plural} on their ${shift.day} shift in the app, and those count automatically -- nothing more needs recording.`
-        : `${shift.worker} has logged ${logged} ${plural} on their ${shift.day} shift in the app, not ${rooms}. ` +
-            'Logged rooms count automatically and can each be checked, so any missing ones should be added to their room log rather than recorded as a number here.'
+        ? t(one ? 'planning.rooms.alreadyLoggedOne' : 'planning.rooms.alreadyLoggedOther', { worker: shift.worker, count: logged, day: shift.day })
+        : t(one ? 'planning.rooms.loggedDiffersOne' : 'planning.rooms.loggedDiffersOther', { worker: shift.worker, count: logged, day: shift.day, rooms })
     );
   }
 
   if (shift.status === AssignmentStatus.COMPLETED) return null;
   return refuse(
     'UNAVAILABLE',
-    `${shift.worker}'s shift on ${shift.day} is not finished yet and has no rooms logged so far. ` +
-      'Rooms they log in the app count on their own; if they finish without logging any, tell me the number then.'
+    t('planning.rooms.notFinished', { worker: shift.worker, day: shift.day })
   );
 }
 
@@ -605,10 +608,15 @@ export const recordWorkerRooms = registerTool<RecordRoomsArgs>({
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     const r = raw as { worker?: string; day?: string; rooms?: number; previous?: number | null } | null;
-    if (!r) return { summary: 'Nothing was recorded.', data: null };
-    const was = typeof r.previous === 'number' && r.previous !== r.rooms ? ` (it was ${r.previous})` : '';
+    if (!r) return { summary: t('planning.summary.nothingRecorded'), data: null };
+    const was = typeof r.previous === 'number' && r.previous !== r.rooms ? t('planning.rooms.was', { previous: r.previous }) : '';
     return {
-      summary: `Recorded ${r.rooms} room${r.rooms === 1 ? '' : 's'} for ${r.worker} on ${r.day}${was}.`,
+      summary: t(r.rooms === 1 ? 'planning.rooms.recordedOne' : 'planning.rooms.recordedOther', {
+        count: r.rooms ?? 0,
+        worker: r.worker ?? '',
+        day: r.day ?? '',
+        was,
+      }),
       data: { worker: r.worker, day: r.day, rooms: r.rooms, previous: r.previous ?? null },
     };
   },
@@ -651,13 +659,13 @@ async function prepareSwap(args: SwapWorkerArgs, actor: ActorContext) {
   if (isRefusal(shift)) return shift;
 
   if (shift.status !== AssignmentStatus.CONFIRMED && shift.status !== AssignmentStatus.IN_PROGRESS) {
-    return refuse('ALREADY_DONE', `${shift.worker}'s shift on ${shift.day} is no longer live, so there is nothing to hand over.`);
+    return refuse('ALREADY_DONE', t('planning.swap.notLive', { worker: shift.worker, day: shift.day }));
   }
 
   const replacement = await resolveWorkerReference(args.new_worker_name, actor, (await hotelIdOf(args, actor))!);
   if (replacement.status !== 'RESOLVED') return refuseUnresolved(replacement);
   if (replacement.fullName === shift.worker) {
-    return refuse('ALREADY_DONE', `The shift on ${shift.day} is already ${shift.worker}'s.`);
+    return refuse('ALREADY_DONE', t('planning.swap.alreadyTheirs', { worker: shift.worker, day: shift.day }));
   }
   return { shift, replacement };
 }
@@ -718,9 +726,9 @@ export const swapWorker = registerTool<SwapWorkerArgs>({
     const refusal = asRefusal(raw);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
     const r = raw as { from?: string; to?: string; day?: string; hotel?: string } | null;
-    if (!r) return { summary: 'Nothing was changed.', data: null };
+    if (!r) return { summary: t('planning.common.nothingChangedPlain'), data: null };
     return {
-      summary: `${r.to} now has the shift at ${r.hotel} on ${r.day}, instead of ${r.from}.`,
+      summary: t('planning.swap.done', { to: r.to ?? '', hotel: r.hotel ?? '', day: r.day ?? '', from: r.from ?? '' }),
       data: { from: r.from, to: r.to, day: r.day },
     };
   },

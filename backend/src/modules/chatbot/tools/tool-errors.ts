@@ -5,6 +5,7 @@ import {
   UnauthorizedError,
   ValidationError,
 } from '../../../lib/errors.js';
+import { t } from '../i18n/replies.js';
 
 /**
  * STRUCTURED TOOL FAILURES.
@@ -146,10 +147,10 @@ export function classifyToolError(error: unknown): ToolError {
     name === 'TimeoutError' ||
     /^(ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|EPIPE)$/.test(code)
   ) {
-    return toolError('TEMPORARY', 'The service did not respond in time. Please try again.');
+    return toolError('TEMPORARY', t('shared.error.timeout'));
   }
 
-  return toolError('INTERNAL', 'Something went wrong on our side.');
+  return toolError('INTERNAL', t('shared.error.internal'));
 }
 
 /**
@@ -162,13 +163,13 @@ export function classifyToolError(error: unknown): ToolError {
 export function describeToolError(error: ToolError): string {
   switch (error.nextAction) {
     case 'retry':
-      return `${error.message} Please try again in a moment.`;
+      return t('shared.error.retry', { message: error.message });
     case 'ask_user':
       return error.message;
     case 'fix_input':
-      return `${error.message} Please rephrase with the correct details.`;
+      return t('shared.error.fixInput', { message: error.message });
     case 'escalate':
-      return `${error.message} Please tell an administrator if it keeps happening.`;
+      return t('shared.error.escalate', { message: error.message });
     case 'stop':
     default:
       return error.message;

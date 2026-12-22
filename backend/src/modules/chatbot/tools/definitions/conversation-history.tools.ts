@@ -3,6 +3,7 @@ import { listRecentConversations } from '../../memory/transcript.js';
 import { registerTool, type CompactResult } from '../registry.js';
 import { APPROVED_2026_09_15_FIELD_REPORT } from '../approvals.js';
 import { CALENDAR_TIMEZONE } from '../../../../lib/utils.js';
+import { ambientReplyLanguage, t } from '../../i18n/replies.js';
 
 /**
  * "I WANT PREVIOUS CHATS" -- answered, instead of denied.
@@ -27,8 +28,11 @@ type NoArgs = z.infer<typeof NoArgs>;
 
 const SHOWN = 10;
 
+// The date in the turn's language (D24): "Mon 14 Dec, 09:30" / "Mo., 14. Dez., 09:30".
+const DATE_LOCALES = { en: 'en-GB', de: 'de-DE', fr: 'fr-FR', uk: 'uk-UA', ar: 'ar', ur: 'ur-PK' } as const;
+
 const when = (iso: string): string =>
-  new Intl.DateTimeFormat('en-GB', {
+  new Intl.DateTimeFormat(DATE_LOCALES[ambientReplyLanguage() ?? 'en'], {
     timeZone: CALENDAR_TIMEZONE,
     weekday: 'short',
     day: 'numeric',
@@ -70,15 +74,14 @@ export const recentConversations = registerTool<NoArgs>({
       opening: string | null;
     }>;
     if (rows.length === 0) {
-      return { summary: 'There are no earlier conversations from the last 30 days.', data: { count: 0 } };
+      return { summary: t('people.history.none'), data: { count: 0 } };
     }
     const lines = rows.slice(0, SHOWN).map((r) => {
       const started = when(new Date(r.startedAt).toISOString());
       return r.opening ? `• ${started} — "${r.opening}"` : `• ${started}`;
     });
     return {
-      summary:
-        `Your recent conversations (tap History at the top of the chat to open one):\n${lines.join('\n')}`,
+      summary: t('people.history.list', { lines: lines.join('\n') }),
       data: { count: rows.length },
     };
   },

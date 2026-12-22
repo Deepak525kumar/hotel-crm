@@ -1,3 +1,5 @@
+import { t } from '../i18n/replies.js';
+
 /**
  * EVERY DATE IN A PROPOSED CHANGE MUST COME FROM THE PERSON.
  *
@@ -66,8 +68,5 @@ export function unsupportedDates(args: unknown, userTexts: readonly string[]): s
 }
 
 export function renderUnsupportedDates(): string {
-  return (
-    'Which date do you mean? I would rather ask than guess -- tell me the days, for example ' +
-    '"20 September" or "tomorrow", and I will show you the change to confirm.'
-  );
+  return t('shared.unsupportedDates');
 }

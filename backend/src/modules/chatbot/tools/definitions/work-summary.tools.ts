@@ -9,6 +9,7 @@ import { registerTool, type CompactResult } from '../registry.js';
 import { asRefusal } from '../tool-errors.js';
 import { APPROVED_2026_09_15_FIELD_REPORT } from '../approvals.js';
 import { todayIso } from './daily-operations.tools.js';
+import { t, type ReplyKey } from '../../i18n/replies.js';
 
 /**
  * "HOW MUCH WORK DID WE DO" -- one answer, not a choice of four datasets.
@@ -228,34 +229,44 @@ export const teamWorkSummary = registerTool<WorkSummaryArgs>({
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
 
     const s = raw as WorkSummary | null;
-    if (!s) return { summary: 'No data.', data: null };
+    if (!s) return { summary: t('people.report.noData'), data: null };
 
-    const period = s.from === s.to ? `On ${s.from}` : `From ${s.from} to ${s.to}`;
-    const where = s.hotel ? ` at ${s.hotel}` : ' across your hotels';
-    const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    const head =
+      s.from === s.to
+        ? s.hotel ? t('people.work.dayHotel', { day: s.from, hotel: s.hotel }) : t('people.work.dayAll', { day: s.from })
+        : s.hotel
+          ? t('people.work.rangeHotel', { from: s.from, to: s.to, hotel: s.hotel })
+          : t('people.work.rangeAll', { from: s.from, to: s.to });
+    const count = (n: number, one: ReplyKey, other: ReplyKey) => t(n === 1 ? one : other, { n });
 
     // A TRUE ZERO, said as one. "The count is 0" left a manager unsure whether
     // nobody worked or the question was wrong; this names what was checked.
     if (s.shifts === 0 && s.cancelled === 0 && s.hours === 0 && !s.rooms) {
       return {
-        summary: `${period}${where} there is no work recorded: no shifts on the calendar, nobody clocked in, and no rooms logged.`,
+        summary: t('people.work.zero', { head }),
         data: s,
       };
     }
 
     const parts = [
-      `${plural(s.shifts, 'shift')} (${s.finished} finished${s.cancelled ? `, ${s.cancelled} cancelled` : ''}) worked by ${plural(s.people, 'person').replace('persons', 'people')}`,
-      `${s.hours} hours clocked`,
-      ...(s.earned_hours ? [`${s.earned_hours} hours earned for rooms`] : []),
-      ...(s.late ? [plural(s.late, 'late arrival')] : []),
-      ...(s.absent ? [plural(s.absent, 'no-show')] : []),
-      s.rooms === null ? 'rooms are counted for ranges of up to 31 days' : `${plural(s.rooms, 'room')} logged`,
+      t('people.work.worked', {
+        shifts: count(s.shifts, 'people.work.shiftsOne', 'people.work.shiftsOther'),
+        detail: s.cancelled
+          ? t('people.work.finishedCancelled', { finished: s.finished, cancelled: s.cancelled })
+          : t('people.work.finished', { finished: s.finished }),
+        people: count(s.people, 'people.work.peopleOne', 'people.work.peopleOther'),
+      }),
+      t('people.work.hours', { hours: s.hours }),
+      ...(s.earned_hours ? [t('people.work.earned', { hours: s.earned_hours })] : []),
+      ...(s.late ? [count(s.late, 'people.work.lateOne', 'people.work.lateOther')] : []),
+      ...(s.absent ? [count(s.absent, 'people.work.noShowOne', 'people.work.noShowOther')] : []),
+      s.rooms === null ? t('people.work.roomsRange') : count(s.rooms, 'people.work.roomsOne', 'people.work.roomsOther'),
     ];
 
     return {
       summary:
-        `${period}${where}: ${parts.join(', ')}.` +
-        (s.truncated ? ' This is a very large range, so the totals are incomplete -- narrow it for exact numbers.' : ''),
+        t('people.work.summary', { head, parts: parts.join(', ') }) +
+        (s.truncated ? ` ${t('people.work.truncated')}` : ''),
       data: s,
     };
   },

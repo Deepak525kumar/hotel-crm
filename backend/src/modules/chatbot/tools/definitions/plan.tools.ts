@@ -13,6 +13,7 @@ import { toServiceActor } from '../actor.js';
 import { placeManyOnCalendar } from './self-service.tools.js';
 import { registerTool, type CompactResult } from '../registry.js';
 import { asRefusal, refuse } from '../tool-errors.js';
+import { t } from '../../i18n/replies.js';
 import { APPROVED_2026_09_15_ROTA, APPROVED_2026_12_11_VERBATIM_FIXES } from '../approvals.js';
 
 /**
@@ -149,7 +150,7 @@ export const applyPlan = registerTool<ApplyPlanArgs>({
       return {
         ...refuse(
           problems.some((p) => p.status === 'AMBIGUOUS') ? 'AMBIGUOUS' : 'NOT_FOUND',
-          `Nothing was changed. ${[...new Set(problems.map(describeUnresolved))].join(' ')}`
+          t('planning.common.nothingChanged', { reason: [...new Set(problems.map(describeUnresolved))].join(' ') })
         ),
         absences: [],
         placements: [],
@@ -158,7 +159,7 @@ export const applyPlan = registerTool<ApplyPlanArgs>({
 
     const serviceActor = toServiceActor(actor);
     const who = (name: string) => resolved.get(name) as Extract<WorkerReferenceResult, { status: 'RESOLVED' }>;
-    const failure = (error: unknown) => (error instanceof Error ? error.message : 'could not be recorded');
+    const failure = (error: unknown) => (error instanceof Error ? error.message : t('planning.plan.couldNotRecord'));
 
     // ---- Pass 2: absences FIRST, so a sick day frees the day it covers ------
     const absences: EntryOutcome[] = [];
@@ -208,20 +209,33 @@ export const applyPlan = registerTool<ApplyPlanArgs>({
     const okAbsences = absences.filter((a) => a.ok).length;
     const okPlacements = placements.filter((p) => p.ok).length;
     const failed = [...absences, ...placements].filter((e) => !e.ok);
-    const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
     const done: string[] = [];
-    if (absences.length > 0) done.push(`recorded ${plural(okAbsences, 'absence')}`);
-    if (placements.length > 0) done.push(`scheduled ${plural(okPlacements, 'shift')}`);
+    if (absences.length > 0) {
+      done.push(t(okAbsences === 1 ? 'planning.plan.absencesOne' : 'planning.plan.absencesOther', { count: okAbsences }));
+    }
+    if (placements.length > 0) {
+      done.push(t(okPlacements === 1 ? 'planning.plan.shiftsOne' : 'planning.plan.shiftsOther', { count: okPlacements }));
+    }
 
-    const head = `At ${r.hotel}: ${done.join(' and ')}.`;
+    const head = t('planning.plan.head', { hotel: r.hotel ?? '', done: done.join(t('planning.common.and')) });
     // Each failure named with the service's own reason -- "some entries
     // failed" is not something a manager can act on; "Tomasz Nowak on
     // 2026-09-21: already has an assignment" is.
     const tail =
       failed.length === 0
         ? ''
-        : ` Not done: ${failed.map((f) => `${f.worker} on ${f.day}${f.kind ? ` (${f.kind.toLowerCase()})` : ''} -- ${f.error}`).join('; ')}.`;
+        : t('planning.plan.notDone', {
+            items: failed
+              .map((f) =>
+                t('planning.plan.failedEntry', {
+                  worker: f.worker,
+                  day: f.day,
+                  kind: f.kind ? ` (${t(f.kind === 'SICK' ? 'planning.kind.sick' : 'planning.kind.vacation')})` : '',
+                  error: f.error ?? '',
+                })
+              )
+              .join('; '),
+          });
 
     return {
       summary: head + tail,

@@ -15,6 +15,7 @@ import { nameMatchesQuery, closeNamesTo } from '../name-match.js';
 import { toServiceActor } from '../actor.js';
 import { registerTool } from '../registry.js';
 import { asRefusal, refuse } from '../tool-errors.js';
+import { t, type ReplyKey } from '../../i18n/replies.js';
 import { APPROVED_2026_09_09_PLANNING, APPROVED_2026_12_09_ORLA_TOOL_FIXES } from '../approvals.js';
 import { isJobDispatchPhase2Enabled } from '../../../../config/feature-flags.js';
 import type { SkillTag } from '@prisma/client';
@@ -142,14 +143,14 @@ export const checkAvailability = registerTool<CheckAvailabilityArgs>({
 
   compress: (raw: unknown) => {
     const result = raw as { worker?: string; day?: string; available?: boolean } | null;
-    if (!result) return { summary: 'Nothing was found.', data: null };
+    if (!result) return { summary: t('planning.summary.nothingFound'), data: null };
     const refusal = asRefusal(result);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
 
     return {
       summary: result.available
-        ? `${result.worker} is free to be placed on ${result.day}.`
-        : `${result.worker} is not free on ${result.day} -- already booked, or away.`,
+        ? t('planning.availability.free', { worker: result.worker ?? '', day: result.day ?? '' })
+        : t('planning.availability.notFree', { worker: result.worker ?? '', day: result.day ?? '' }),
       // Deliberately no reason for the "not free": whether it is a shift, a
       // sick day or a holiday is the worker's business, and the manager can
       // read their calendar directly if they need it.
@@ -275,7 +276,7 @@ export const createBroadcast = registerTool<CreateBroadcastArgs>({
     // not exist on this deployment, and saying so beats a silent fallback to
     // a different kind of request.
     if (!isJobDispatchPhase2Enabled()) {
-      return refuse('NOT_FOUND', 'Job requests are not switched on here, so I cannot raise one.');
+      return refuse('NOT_FOUND', t('planning.broadcast.disabled'));
     }
 
     const hotel = await resolveHotelReference(args.hotel_name, actor);
@@ -286,8 +287,7 @@ export const createBroadcast = registerTool<CreateBroadcastArgs>({
     if (args.shift_end_time <= args.shift_start_time) {
       return refuse(
         'NEEDS_INPUT',
-        `A shift cannot end at ${args.shift_end_time} when it starts at ${args.shift_start_time}. ` +
-          'Overnight shifts are not supported here -- ask for the end time again.'
+        t('planning.broadcast.endBeforeStart', { end: args.shift_end_time, start: args.shift_start_time })
       );
     }
 
@@ -332,26 +332,27 @@ export const createBroadcast = registerTool<CreateBroadcastArgs>({
           shift_end_time?: string;
         }
       | null;
-    if (!result) return { summary: 'Nothing was created.', data: null };
+    if (!result) return { summary: t('planning.broadcast.nothingCreated'), data: null };
     const refusal = asRefusal(result);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
 
-    const words: Record<string, string> = {
-      cleaner: 'cleaner',
-      public_areas: 'public-areas',
-      kitchen: 'kitchen',
-      waiter: 'waiter',
-      any: 'staff',
-      checker: 'checker',
-    };
+    // In the turn's language (D24): planning.skill.<skill>One / <skill>Other.
+    const KNOWN = ['cleaner', 'public_areas', 'kitchen', 'waiter', 'any', 'checker'];
     const what = (result.skills ?? [])
-      .map((l) => `${l.count} ${words[l.skill] ?? l.skill}${l.count === 1 ? '' : 's'}`)
-      .join(' and ');
+      .map((l) =>
+        KNOWN.includes(l.skill)
+          ? t(`planning.skill.${l.skill}${l.count === 1 ? 'One' : 'Other'}` as ReplyKey, { count: l.count })
+          : `${l.count} ${l.skill}`
+      )
+      .join(t('planning.common.and'));
     return {
-      summary:
-        `Raised a job request for ${what} at ${result.hotel} on ${result.shift_date}, ` +
-        `${result.shift_start_time ?? ''}-${result.shift_end_time ?? ''}. ` +
-        'Everyone eligible and free that day has been notified and can accept it.',
+      summary: t('planning.broadcast.raised', {
+        what,
+        hotel: result.hotel ?? '',
+        day: result.shift_date ?? '',
+        start: result.shift_start_time ?? '',
+        end: result.shift_end_time ?? '',
+      }),
       data: {
         hotel: result.hotel,
         skills: result.skills,
@@ -457,14 +458,14 @@ export const teamStatus = registerTool<TeamStatusArgs>({
           }>;
         }
       | null;
-    if (!result) return { summary: 'Nothing was found.', data: null };
+    if (!result) return { summary: t('planning.summary.nothingFound'), data: null };
     const refusal = asRefusal(result);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
 
     const rows = result.rows ?? [];
     if (rows.length === 0) {
       return {
-        summary: `No attendance recorded at ${result.hotel} on ${result.day}.`,
+        summary: t('planning.team.noAttendance', { hotel: result.hotel ?? '', day: result.day ?? '' }),
         data: { hotel: result.hotel, day: result.day, present: 0, missing: 0 },
       };
     }
@@ -481,26 +482,36 @@ export const teamStatus = registerTool<TeamStatusArgs>({
     // to compare each against a shift start they were not shown. The service
     // computes `minutes_late` already.
     const lines = rows.slice(0, 15).map((r) => {
-      const name = r.worker?.full_name ?? 'unnamed worker';
-      if (!r.check_in_at) return `${name}: not checked in`;
+      const name = r.worker?.full_name ?? t('planning.team.unnamed');
+      if (!r.check_in_at) return t('planning.team.notIn', { name });
       const out = hhmm(r.check_out_at);
       const late = typeof r.minutes_late === 'number' && r.minutes_late > 0
-        ? ` (${r.minutes_late} min late)`
+        ? t('planning.team.minutesLate', { minutes: r.minutes_late })
         : '';
-      return `${name}: in ${hhmm(r.check_in_at)}${late}${out ? `, out ${out}` : ', still on shift'}`;
+      return t('planning.team.inLine', {
+        name,
+        in: hhmm(r.check_in_at) ?? '',
+        late,
+        out: out ? t('planning.team.out', { out }) : t('planning.team.stillOn'),
+      });
     });
 
-    const more = rows.length > 15 ? ` (+${rows.length - 15} more)` : '';
+    const more = rows.length > 15 ? ` ${t('planning.common.more', { count: rows.length - 15 })}` : '';
     const capped =
       (result.total ?? 0) > TEAM_STATUS_LIMIT
-        ? ` Showing the first ${TEAM_STATUS_LIMIT} of ${result.total}.`
+        ? t('planning.team.capped', { limit: TEAM_STATUS_LIMIT, total: result.total ?? 0 })
         : '';
 
     return {
       summary:
-        `${present.length} checked in${late.length > 0 ? ` (${late.length} late)` : ''}, ` +
-        `${missing.length} not, at ${result.hotel} on ${result.day}.${capped} ` +
-        `${lines.join('; ')}${more}`,
+        t('planning.team.head', {
+          present: present.length,
+          late: late.length > 0 ? t('planning.team.lateCount', { count: late.length }) : '',
+          missing: missing.length,
+          hotel: result.hotel ?? '',
+          day: result.day ?? '',
+        }) +
+        `${capped} ${lines.join('; ')}${more}`,
       data: {
         hotel: result.hotel,
         day: result.day,
@@ -558,16 +569,16 @@ const ROSTER_LIMIT = 25;
  * why closes that gap instead of contradicting it.
  */
 function employmentNote(r: Record<string, unknown>): string | null {
-  if (r['is_active'] === false) return 'account switched off';
+  if (r['is_active'] === false) return t('planning.roster.switchedOff');
   switch (r['employment_status']) {
     case 'PENDING':
-      return 'waiting for approval, cannot be scheduled yet';
+      return t('planning.roster.pending');
     case 'DEACTIVATED':
-      return 'paused, cannot be scheduled';
+      return t('planning.roster.paused');
     case 'REJECTED':
-      return 'application rejected';
+      return t('planning.roster.rejected');
     case 'DELETED':
-      return 'no longer employed';
+      return t('planning.roster.deleted');
     default:
       return null;
   }
@@ -630,7 +641,7 @@ export const findTeamMember = registerTool<FindTeamMemberArgs>({
       )) as { users?: Array<Record<string, unknown>>; pagination?: { total?: number } };
 
     const fullName = (r: Record<string, unknown>) =>
-      `${String(r['first_name'] ?? '')} ${String(r['last_name'] ?? '')}`.trim() || 'unnamed';
+      `${String(r['first_name'] ?? '')} ${String(r['last_name'] ?? '')}`.trim() || t('planning.team.unnamed');
 
     const page = await fetchPage(longestWord);
     let rows = page.users ?? [];
@@ -639,7 +650,7 @@ export const findTeamMember = registerTool<FindTeamMemberArgs>({
     rows = rows.slice(0, ROSTER_LIMIT);
 
     if (rows.length === 0) {
-      if (!args.name) return refuse('NOT_FOUND', `No team members are listed at ${hotel.name}.`);
+      if (!args.name) return refuse('NOT_FOUND', t('planning.roster.empty', { hotel: hotel.name }));
       // Offer who IS there, close to what was typed -- from the same scoped
       // roster, so nothing outside the caller's own team is disclosed.
       const roster = (await fetchPage()).users ?? [];
@@ -647,8 +658,8 @@ export const findTeamMember = registerTool<FindTeamMemberArgs>({
       return refuse(
         'NOT_FOUND',
         close.length > 0
-          ? `I couldn't find "${args.name}" at ${hotel.name}. Did you mean ${close.join(', ')}?`
-          : `I couldn't find anyone called "${args.name}" at ${hotel.name}.`
+          ? t('planning.roster.didYouMean', { name: args.name, hotel: hotel.name, close: close.join(', ') })
+          : t('planning.roster.notFound', { name: args.name, hotel: hotel.name })
       );
     }
 
@@ -673,20 +684,28 @@ export const findTeamMember = registerTool<FindTeamMemberArgs>({
     const result = raw as
       | { hotel?: string; total?: number; people?: Array<{ name: string; role: string; note?: string }> }
       | null;
-    if (!result) return { summary: 'Nothing was found.', data: null };
+    if (!result) return { summary: t('planning.summary.nothingFound'), data: null };
     const refusal = asRefusal(result);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
 
     const people = result.people ?? [];
     const capped =
       (result.total ?? 0) > people.length
-        ? ` Showing ${people.length} of ${result.total}; narrow it by name or role.`
+        ? t('planning.roster.capped', { shown: people.length, total: result.total ?? 0 })
         : '';
+    // Role shown in the person's language; the data keeps the English word.
+    const roleWord = (role: string) => {
+      const key = `planning.role.${role.replace(' ', '_')}`;
+      return ['worker', 'checker', 'manager', 'regional_manager', 'admin'].includes(role.replace(' ', '_'))
+        ? t(key as ReplyKey)
+        : role;
+    };
 
     return {
       summary:
-        `${result.total} at ${result.hotel}.${capped} ` +
-        people.map((p) => `${p.name} (${p.role}${p.note ? `, ${p.note}` : ''})`).join(', '),
+        t('planning.roster.head', { total: result.total ?? 0, hotel: result.hotel ?? '' }) +
+        `${capped} ` +
+        people.map((p) => `${p.name} (${roleWord(p.role)}${p.note ? `, ${p.note}` : ''})`).join(', '),
       data: { hotel: result.hotel, total: result.total, people },
     };
   },
@@ -778,32 +797,34 @@ export const teamAbsences = registerTool<TeamAbsencesArgs>({
           rows?: Array<{ worker_name?: string | null; kind?: string; day?: string }>;
         }
       | null;
-    if (!result) return { summary: 'Nothing was found.', data: null };
+    if (!result) return { summary: t('planning.summary.nothingFound'), data: null };
     const refusal = asRefusal(result);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
 
     const rows = result.rows ?? [];
     const sameDay = result.from === result.to;
-    const period = sameDay ? `on ${result.from}` : `between ${result.from} and ${result.to}`;
+    const period = sameDay
+      ? t('planning.summary.onDay', { day: result.from ?? '' })
+      : t('planning.absences.between', { from: result.from ?? '', to: result.to ?? '' });
 
     if (rows.length === 0) {
       return {
-        summary: `Nobody on your team is recorded as off ${period}.`,
+        summary: t('planning.absences.none', { period }),
         data: { from: result.from, to: result.to, count: 0 },
       };
     }
 
     const described = rows.map((r) => {
-      const who = r.worker_name ?? 'unnamed worker';
-      const what = String(r.kind ?? '').toUpperCase() === 'VACATION' ? 'holiday' : 'sick';
+      const who = r.worker_name ?? t('planning.team.unnamed');
+      const what = String(r.kind ?? '').toUpperCase() === 'VACATION' ? t('planning.absences.holiday') : t('planning.kind.sick');
       return sameDay ? `${who} (${what})` : `${who} (${what}, ${r.day})`;
     });
 
     const capped =
-      (result.total ?? 0) > rows.length ? ` Showing ${rows.length} of ${result.total}.` : '';
+      (result.total ?? 0) > rows.length ? t('planning.absences.capped', { shown: rows.length, total: result.total ?? 0 }) : '';
 
     return {
-      summary: `${result.total} off ${period}:${capped} ${described.join(', ')}.`,
+      summary: t('planning.absences.list', { total: result.total ?? 0, period, capped, people: described.join(', ') }),
       // Deliberately no reason: why somebody is off is their business, and a
       // sick-leave reason is health data.
       data: { from: result.from, to: result.to, count: result.total },
@@ -959,14 +980,13 @@ export const correctTimes = registerTool<CorrectTimesArgs>({
     if (rows.length === 0) {
       return refuse(
         'NOT_FOUND',
-        `${resolved.fullName} has no attendance record for ${args.day}, so there is nothing to correct.`
+        t('planning.times.noRecord', { worker: resolved.fullName, day: args.day })
       );
     }
     if (rows.length > 1) {
       return refuse(
         'AMBIGUOUS',
-        `${resolved.fullName} has more than one attendance record on ${args.day}. ` +
-          'Correct it in the app, where each shift can be picked individually.'
+        t('planning.times.several', { worker: resolved.fullName, day: args.day })
       );
     }
 
@@ -995,7 +1015,7 @@ export const correctTimes = registerTool<CorrectTimesArgs>({
           attendance?: { check_in_at?: string | null; check_out_at?: string | null; minutes_worked?: number | null };
         }
       | null;
-    if (!result) return { summary: 'Nothing was changed.', data: null };
+    if (!result) return { summary: t('planning.common.nothingChangedPlain'), data: null };
     const refusal = asRefusal(result);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
 
@@ -1014,10 +1034,13 @@ export const correctTimes = registerTool<CorrectTimesArgs>({
 
     return {
       summary:
-        `${result.worker}'s timesheet for ${result.day} now reads ` +
-        `${hhmm(result.attendance?.check_in_at) ?? 'no clock-in'} to ` +
-        `${hhmm(result.attendance?.check_out_at) ?? 'no clock-out'}` +
-        `${hours !== null ? ` -- ${hours} hours` : ''}.`,
+        t('planning.times.done', {
+          worker: result.worker ?? '',
+          day: result.day ?? '',
+          in: hhmm(result.attendance?.check_in_at) ?? t('planning.times.noIn'),
+          out: hhmm(result.attendance?.check_out_at) ?? t('planning.times.noOut'),
+          hours: hours !== null ? t('planning.times.hours', { hours }) : '',
+        }),
       data: {
         worker: result.worker,
         day: result.day,
@@ -1142,8 +1165,8 @@ export const moveShift = registerTool<MoveShiftArgs>({
       return refuse(
         'NOT_FOUND',
         args.from_day
-          ? `${resolved.fullName} has no shift on ${args.from_day} to move.`
-          : `${resolved.fullName} has no upcoming shift to move.`
+          ? t('planning.move.noShiftOn', { worker: resolved.fullName, day: args.from_day })
+          : t('planning.move.noUpcoming', { worker: resolved.fullName })
       );
     }
 
@@ -1154,7 +1177,7 @@ export const moveShift = registerTool<MoveShiftArgs>({
         .join(', ');
       return refuse(
         'AMBIGUOUS',
-        `${resolved.fullName} has shifts on ${days}. Say which day to move from.`
+        t('planning.move.whichDay', { worker: resolved.fullName, days })
       );
     }
 
@@ -1178,14 +1201,18 @@ export const moveShift = registerTool<MoveShiftArgs>({
     const result = raw as
       | { worker?: string; from_day?: string; to_day?: string; hotel?: string }
       | null;
-    if (!result) return { summary: 'Nothing was moved.', data: null };
+    if (!result) return { summary: t('planning.move.nothing'), data: null };
     const refusal = asRefusal(result);
     if (refusal) return { summary: refusal.message, data: { refusal_code: refusal.code } };
 
     return {
       summary:
-        `Moved ${result.worker}'s shift at ${result.hotel} from ${result.from_day} ` +
-        `to ${result.to_day}. Nothing is left on ${result.from_day}.`,
+        t('planning.move.done', {
+          worker: result.worker ?? '',
+          hotel: result.hotel ?? '',
+          from: result.from_day ?? '',
+          to: result.to_day ?? '',
+        }),
       data: {
         worker: result.worker,
         from_day: result.from_day,

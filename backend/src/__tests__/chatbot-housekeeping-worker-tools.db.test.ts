@@ -26,6 +26,7 @@ import {
   startRoomTool,
 } from '../modules/chatbot/tools/definitions/housekeeping-worker.tools.js';
 import { logRoomCleaned } from '../modules/chatbot/tools/definitions/daily-operations.tools.js';
+import { withReplyLanguage } from '../modules/chatbot/i18n/replies.js';
 
 jest.setTimeout(60_000);
 
@@ -168,5 +169,17 @@ describe('housekeeping cleaner tools (real database)', () => {
     expect(s).toContain('102 by Ada Beispiel');
     expect(s).toContain('103 by Ada Beispiel');
     expect(s).not.toMatch(/\b101\b/);
+  });
+});
+
+/** D24 (2026-12-23): a German turn gets German; outside a turn, English. */
+describe('cleaner tool replies in the turn language', () => {
+  it('start reads German', () => {
+    expect(withReplyLanguage('de', () => startRoomTool.compress({ started: '214' }).summary)).toBe('Zimmer 214 gehört dir – begonnen.');
+  });
+
+  it('a German refusal: a room that is not on the list, and nothing is written', async () => {
+    const said = await withReplyLanguage('de', () => run(startRoomTool, { room_number: '999' }, ada));
+    expect(said).toBe(`Im ${tag} Lindenhof gibt es kein Zimmer 999.`);
   });
 });
