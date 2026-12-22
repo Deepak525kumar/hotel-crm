@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { deleteItem, getItem, setItem } from '@/lib/persistent-storage';
 import { router } from 'expo-router';
+import { consumeFreshInstall, settleWithin, SESSION_RESTORE_TIMEOUT_MS, TIMED_OUT } from '@/lib/launch';
 import {
   api,
   setAccessToken,
@@ -76,7 +77,7 @@ interface AuthState {
   initialize: () => Promise<void>;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   accessToken: null,
   refreshToken: null,
@@ -85,14 +86,42 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   initialize: async () => {
     try {
+      // A reinstall starts signed out (APPLE-K1, D11): the Keychain kept the
+      // previous session's tokens through the uninstall. See lib/launch.ts.
+      if (consumeFreshInstall()) {
+        await deleteItem(KEYS.ACCESS_TOKEN);
+        await deleteItem(KEYS.REFRESH_TOKEN);
+      }
       const accessToken = await getItem(KEYS.ACCESS_TOKEN);
       const refreshToken = await getItem(KEYS.REFRESH_TOKEN);
 
       if (accessToken) {
         setAccessToken(accessToken);
         setRefreshToken(refreshToken);
+        const restore = api.auth.me();
         try {
-          const user = await api.auth.me();
+          // Never hold the launch screen on the network (APPLE-L1): past the
+          // timeout the app opens signed out and the restore finishes behind
+          // it, signing the person in if it succeeds and nobody else has.
+          const settled = await settleWithin(restore, SESSION_RESTORE_TIMEOUT_MS);
+          if (settled === TIMED_OUT) {
+            set({ isInitialized: true });
+            void restore
+              .then((late) => {
+                if (!isAllowedRole(late)) throw new RoleNotAllowedError();
+                if (get().user) return;
+                set({ user: late, accessToken: getAccessToken(), refreshToken: getRefreshToken() });
+              })
+              .catch(async () => {
+                if (get().user) return;
+                setAccessToken(null);
+                setRefreshToken(null);
+                await deleteItem(KEYS.ACCESS_TOKEN);
+                await deleteItem(KEYS.REFRESH_TOKEN);
+              });
+            return;
+          }
+          const user = settled;
           if (!isAllowedRole(user)) {
             // A stored session for an account of the wrong role: drop it and
             // start signed out rather than restoring it.
