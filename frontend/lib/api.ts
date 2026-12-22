@@ -20,6 +20,7 @@ import type {
   ApiEnvelope,
   Assignment,
   Attendance,
+  DeletionRequest,
   AuthUser,
   UpdateProfileInput,
   Availability,
@@ -1232,6 +1233,22 @@ export const usersApi = {
    */
   updateEmail: (id: string, email: string) =>
     apiFetch<UserDetail>(`/users/${id}/email`, { method: "PUT", body: { email } }),
+
+  /**
+   * Open right-to-erasure requests this caller may complete, already scoped
+   * server-side (A3 / App Store 5.1.1(v), owner D2+D21, 2026-12-23).
+   */
+  deletionRequests: () =>
+    apiFetch<DeletionRequest[]>("/users/deletion-requests"),
+
+  /**
+   * Complete a deletion request: soft-deletes the account. 403 when the
+   * caller may not complete this particular request.
+   */
+  completeDeletion: (requestId: string) =>
+    apiFetch<DeletionRequest>(`/users/deletion-requests/${requestId}/complete`, {
+      method: "POST",
+    }),
 
   /** Soft-delete (deactivate) a user account. Admin-only backend-side. */
   remove: (id: string) =>

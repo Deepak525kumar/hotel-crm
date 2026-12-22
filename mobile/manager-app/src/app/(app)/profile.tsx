@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { longDate } from '@/lib/assignment-groups';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,6 +11,7 @@ import {
   BottomTabInset,
   Button,
   Card,
+  ConfirmDialog,
   LanguagePicker,
   MaxContentWidth,
   ScreenHeader,
@@ -22,6 +24,7 @@ import {
   api,
   scopeOf,
   useAuthStore,
+  useToast,
 } from '@hotel-crm/mobile-shared';
 
 import { ExportRow } from '@/components/ExportRow';
@@ -48,6 +51,40 @@ export default function Profile() {
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const scope = scopeOf(user);
+  const toast = useToast();
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  // A ref as well as state: two taps inside one render pass both read
+  // `deleting === false`, and the second filing would go out.
+  const deleteInFlight = useRef(false);
+
+  /**
+   * A3 / App Store 5.1.1(v), owner D2+D21, 2026-12-23.
+   *
+   * Filing switches this account off and revokes every session, so on success
+   * the local session is ended too. On failure nothing was filed, so the
+   * manager stays signed in and is told so.
+   */
+  const deleteOwnAccount = () => {
+    if (deleteInFlight.current) return;
+    deleteInFlight.current = true;
+    setDeleting(true);
+    api.users
+      .requestDeletion()
+      .then(() => {
+        setConfirmingDelete(false);
+        toast.show(t('settings.deleteAccountDone'), 'success');
+        return logout();
+      })
+      .catch(() => {
+        setConfirmingDelete(false);
+        toast.show(t('settings.deleteAccountFailed'), 'danger');
+      })
+      .finally(() => {
+        deleteInFlight.current = false;
+        setDeleting(false);
+      });
+  };
 
   // The manager's own employment record, when they have one. Absent for an
   // admin who was never onboarded, which is normal rather than an error.
@@ -134,8 +171,29 @@ export default function Profile() {
             variant="ghost"
             onPress={() => router.push('/notifications')}
           />
+          {/*
+            A3 / App Store 5.1.1(v), owner D2+D21, 2026-12-23: in-app account
+            deletion is mandatory. This row only opens the confirmation; the
+            request is filed from the dialog, never from the tap itself.
+          */}
+          <Button
+            label={t('settings.deleteAccount')}
+            variant="danger"
+            onPress={() => setConfirmingDelete(true)}
+          />
           <Button label={t('nav.logout')} variant="danger" onPress={() => void logout()} />
         </ScrollView>
+
+        <ConfirmDialog
+          visible={confirmingDelete}
+          title={t('settings.deleteAccountTitle')}
+          message={t('settings.deleteAccountBody')}
+          confirmLabel={t('settings.deleteAccount')}
+          destructive
+          busy={deleting}
+          onCancel={() => setConfirmingDelete(false)}
+          onConfirm={deleteOwnAccount}
+        />
       </SafeAreaView>
     </ThemedView>
   );

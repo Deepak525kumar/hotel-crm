@@ -1592,11 +1592,21 @@ export class EmployeeManagementService extends BaseService {
    * platform access, not just employment status — so the blast radius is
    * strictly larger than anything a scope-bound manager is trusted with.
    */
-  async delete(actor: AuthContext, employeeId: string, deletedReason: string) {
+  async delete(
+    actor: AuthContext,
+    employeeId: string,
+    deletedReason: string,
+    // Owner D21 (2026-12-20): when the person asked to delete their own
+    // account (AccountDeletionRequest), their manager or regional manager may
+    // complete it even though the record is ACTIVE. Only that caller sets
+    // this, after checking the request exists and the target's role; the
+    // scope check below still applies to it.
+    opts: { selfRequestedDeletion?: boolean } = {},
+  ) {
     const record = await this.findRecordOrThrow(employeeId);
 
     if (actor.role !== 'admin') {
-      if (record.status !== EmploymentStatus.PENDING) {
+      if (record.status !== EmploymentStatus.PENDING && !opts.selfRequestedDeletion) {
         throw new ForbiddenError('Only Admin may delete an active employee');
       }
       // If PENDING, allow managers. findRecordOrThrow doesn't enforce scope,

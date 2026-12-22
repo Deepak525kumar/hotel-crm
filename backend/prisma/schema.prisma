@@ -453,6 +453,8 @@ model User {
   hr_contracts_confirmed                         Contract[]                         @relation("hr_contract_confirmed_by")
   hr_payslip_requests                            PayslipRequest[]                   @relation("hr_payslip_worker")
   hr_payslip_requests_fulfilled                  PayslipRequest[]                   @relation("hr_payslip_fulfilled_by")
+  account_deletion_requests                      AccountDeletionRequest[]           @relation("account_deletion_user")
+  account_deletions_completed                    AccountDeletionRequest[]           @relation("account_deletion_completed_by")
   // SPEC-CONSENT-001 (ADR-015): backend-consent owns consent lifecycle/
   // records/versions/withdrawal/renewal/audit history exclusively.
   consent_records                                ConsentRecord[]                    @relation("consent_worker")
@@ -1894,6 +1896,34 @@ model Contract {
 // computes payroll; an external provider or manual process does, outside
 // this system). ADR-014 (Accepted 2026-07-13): backend-hr is the exclusive
 // owner of this capability; no standalone Payslips module exists.
+// App Store guideline 5.1.1(v) / owner D2 + D21 (2026-12-20): a person can
+// ask to delete their own account from the app. Filing it deactivates the
+// account at once (is_active false, every session revoked); the person's
+// manager or regional manager -- or an admin -- then completes it with the
+// existing soft-delete (users.deleteUser), re-checked for scope on the
+// server. Soft-delete keeps the rows the law requires (payroll, contracts);
+// the owner accepted that trade-off knowingly (D21).
+enum AccountDeletionStatus {
+  REQUESTED
+  COMPLETED
+}
+
+model AccountDeletionRequest {
+  id              String                @id @default(cuid())
+  user_id         String
+  user            User                  @relation("account_deletion_user", fields: [user_id], references: [id], onDelete: Cascade)
+  status          AccountDeletionStatus @default(REQUESTED)
+  reason          String?               @db.VarChar(500)
+  completed_by_id String?
+  completed_by    User?                 @relation("account_deletion_completed_by", fields: [completed_by_id], references: [id], onDelete: SetNull)
+  completed_at    DateTime?
+  created_at      DateTime              @default(now())
+  updated_at      DateTime              @updatedAt
+
+  @@index([user_id])
+  @@index([status])
+}
+
 enum PayslipRequestStatus {
   REQUESTED // worker submitted a request (RULE-HR-09)
   FULFILLED // manager marked the request emailed to the worker (RULE-HR-09)

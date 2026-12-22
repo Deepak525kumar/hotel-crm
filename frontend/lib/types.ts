@@ -155,6 +155,22 @@ export interface UserSummary {
   updated_at?: string;
 }
 
+/**
+ * A right-to-erasure request, as returned by
+ * `GET /users/deletion-requests` (A3 / App Store 5.1.1(v), owner D2+D21,
+ * 2026-12-23). The list is already scoped server-side to the requests the
+ * caller may complete; the account is switched off when the request is made,
+ * so `user` is the person the request is about, not a live session.
+ */
+export interface DeletionRequest {
+  id: string;
+  status: "REQUESTED" | "COMPLETED";
+  reason: string | null;
+  created_at: string;
+  completed_at: string | null;
+  user: { id: string; name: string; role: string; email: string };
+}
+
 /** A user with permissions, as returned by `GET /users/:id`. */
 export interface UserDetail extends UserSummary {
   permissions: string[];

@@ -18,6 +18,7 @@ import {
   ListChecks,
   Trophy,
   DoorOpen,
+  UserX,
   type LucideIcon,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -125,6 +126,10 @@ export const NAV: NavItem[] = [
   // last remaining place a manager/RM had no way to browse or open their
   // own group's workers by name/email, despite the API already serving it.
   { href: "/users", label: "Users", labelKey: "nav.users", icon: UsersIcon, roles: ["admin", "manager", "regional_manager"] },
+  // Account-deletion requests (A3 / App Store 5.1.1(v), owner D2+D21,
+  // 2026-12-23). Listed beside Users because completing a request is a
+  // staff-account action; roles match the backend's requireRole gate.
+  { href: "/users/deletion-requests", label: "Deletion requests", labelKey: "deletionRequests.title", icon: UserX, roles: ["admin", "manager", "regional_manager"] },
   { href: "/housekeeping", label: "Room board", labelKey: "nav.housekeeping", icon: DoorOpen, roles: ["admin", "manager", "regional_manager"] },
   // Same class of gap as /users above: /analytics has existed (with the
   // worker leaderboard and platform stats) with no nav entry pointing at it,
@@ -190,8 +195,13 @@ export function SidebarNav({
   const settingsItem = items.find((item) => item.href === "/settings");
 
   const renderLink = (item: NavItem) => {
+    // The longest matching href wins. A plain prefix match lit both "Users"
+    // and "Deletion requests" on /users/deletion-requests (2026-12-23, A3).
+    const matches = (href: string) =>
+      pathname === href || pathname.startsWith(`${href}/`);
     const active =
-      pathname === item.href || pathname.startsWith(`${item.href}/`);
+      matches(item.href) &&
+      !items.some((other) => other.href.length > item.href.length && matches(other.href));
     const Icon = item.icon;
     return (
       <Link

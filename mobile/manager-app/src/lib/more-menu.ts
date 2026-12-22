@@ -114,6 +114,19 @@ export function buildMenu(context: {
           keywords: ['pay', 'payroll', 'salary', 'hr'],
         },
         { route: '/documents', label: t('nav.docs'), symbol: { ios: 'doc.text', android: 'description' }, tone: 'neutral', keywords: ['file', 'upload', 'contract'] },
+        // A3 / App Store 5.1.1(v), owner D2+D21, 2026-12-23. The three roles that
+        // may complete a deletion, spelled out: an exact-match gate that omits
+        // regional_manager would hide this from the one role that handles a group.
+        ...(role === 'admin' || role === 'manager' || role === 'regional_manager'
+          ? ([
+              {
+                route: '/deletion-requests',
+                label: t('deletionRequests.title'),
+                symbol: { ios: 'trash', android: 'delete' }, tone: 'danger',
+                keywords: ['delete', 'deletion', 'account', 'remove', 'gdpr'],
+              },
+            ] satisfies MenuItem[])
+          : []),
       ],
     },
     {

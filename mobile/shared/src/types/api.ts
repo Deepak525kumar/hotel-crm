@@ -924,6 +924,25 @@ export interface CreatePayslipRequestRequest {
   period_end: string;
 }
 
+/**
+ * An account-deletion request (A3, App Store 5.1.1(v), owner D2+D21, 2026-12-23).
+ *
+ * Filing one deactivates the caller's own account at once; the deletion itself
+ * (the soft-delete) happens only when a manager or admin completes it. The
+ * list endpoint is already scoped server-side to requests this caller may
+ * complete, so the client never filters it.
+ */
+export type DeletionRequestStatus = 'REQUESTED' | 'COMPLETED';
+
+export interface DeletionRequest {
+  id: string;
+  status: DeletionRequestStatus;
+  reason: string | null;
+  created_at: string;
+  completed_at: string | null;
+  user: { id: string; name: string; role: string; email: string };
+}
+
 // ---------------------------------------------------------------------------
 // Chatbot. Behind FEATURE_CHATBOT, off in production — every /chatbot/* route
 // 404s until it is enabled, which is a supported state, not an error.

@@ -518,6 +518,21 @@ export const api = {
         body: JSON.stringify(input),
       }),
   },
+  // A3 / App Store 5.1.1(v), owner D2+D21, 2026-12-23: the in-app entry point
+  // for account deletion. The server deactivates the account and revokes every
+  // session on this call, so the caller signs out locally afterwards; the call
+  // is idempotent, so a retry returns the request already on file.
+  users: {
+    requestDeletion: (reason?: string) =>
+      request<{ id: string; status: string; reason: string | null; created_at: string; completed_at: string | null }>(
+        '/users/me/deletion-request',
+        {
+          method: 'POST',
+          body: JSON.stringify(reason === undefined ? {} : { reason }),
+        },
+      ),
+  },
+
   workRequests: {
     list: (params?: { status?: string; page?: number; limit?: number; is_broadcast?: boolean }) => {
       const qs = new URLSearchParams();

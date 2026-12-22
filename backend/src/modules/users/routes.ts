@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { userController } from './controller.js';
+import { deletionRequestController } from './deletion-requests.js';
 import { authController } from '../auth/controller.js';
 import { authMiddleware } from '../../middleware/auth.js';
 import { requireRole, requirePermission } from '../../middleware/permissions.js';
@@ -84,6 +85,18 @@ router.post(
   uploadPhoto.single('photo'),
   handleUploadErrors(),
   ...userController.createUser
+);
+// Account deletion (App Store 5.1.1(v); owner D2 + D21, 2026-12-20). Declared
+// before '/:user_id' so "deletion-requests" is never read as a user id. Filing
+// needs no permission token: every role may ask to delete its OWN account
+// (the target is req.auth.userId, never a body field). Completing is gated
+// again in the service by target role and group scope.
+router.post('/me/deletion-request', (req, res, next) => deletionRequestController.file(req, res, next));
+router.get('/deletion-requests', requireRole(['admin', 'manager', 'regional_manager']), (req, res, next) => deletionRequestController.list(req, res, next));
+router.post(
+  '/deletion-requests/:request_id/complete',
+  requireRole(['admin', 'manager', 'regional_manager']),
+  (req, res, next) => deletionRequestController.complete(req, res, next),
 );
 router.get('/:user_id', requirePermission('users:read'), (req, res, next) => userController.getUser(req, res, next));
 // Stable, user-id-keyed URL (never a presigned one) so the browser and

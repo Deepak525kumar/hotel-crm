@@ -377,7 +377,12 @@
     "exportDataExpires": "The link expires shortly.",
     "exportDataNoStorage": "Your file was prepared, but file storage is not set up on this server, so there is no download link. Please tell an administrator.",
     "exportDataShort": "Your shifts, attendance, absences and rooms, as a spreadsheet",
-    "exportDataCannotOpen": "Your file is ready but this device could not open the link."
+    "exportDataCannotOpen": "Your file is ready but this device could not open the link.",
+    "deleteAccount": "Delete account",
+    "deleteAccountTitle": "Delete your account?",
+    "deleteAccountBody": "Your account is switched off straight away and you are signed out on every device. Your manager then completes the deletion. Records the law requires us to keep, such as payslips and contracts, are kept for the legal retention period.",
+    "deleteAccountDone": "Your account has been switched off. Your manager will complete the deletion.",
+    "deleteAccountFailed": "Your account could not be deleted. Please try again."
   },
   "auth": {
     "login": "Log in",
@@ -1547,5 +1552,14 @@
     "unassignedLeft": "Still to clean and not given out: {{count}}",
     "waitingTitle": "Waiting for inspection at {{hotel}}",
     "earnedLine": "Earned {{time}} · rooms: {{count}}"
+  },
+  "deletionRequests": {
+    "title": "Deletion requests",
+    "description": "People who asked to delete their account. Their account is already switched off.",
+    "empty": "No one has asked to delete their account.",
+    "complete": "Complete deletion",
+    "completeConfirm": "Delete the account of {{name}}? This cannot be undone in the app.",
+    "completed": "Account deleted.",
+    "requestedOn": "Asked on {{date}}"
   }
 }

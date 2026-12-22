@@ -377,7 +377,12 @@
     "exportDataRows": "lignes",
     "exportDataExpires": "Le lien expire sous peu.",
     "exportDataNoStorage": "Votre fichier a été préparé, mais le stockage de fichiers n'est pas configuré sur ce serveur, il n'y a donc pas de lien de téléchargement. Veuillez prévenir un administrateur.",
-    "exportDataCannotOpen": "Votre fichier est prêt mais cet appareil n'a pas pu ouvrir le lien."
+    "exportDataCannotOpen": "Votre fichier est prêt mais cet appareil n'a pas pu ouvrir le lien.",
+    "deleteAccount": "Supprimer le compte",
+    "deleteAccountTitle": "Supprimer votre compte ?",
+    "deleteAccountBody": "Votre compte est désactivé immédiatement et vous êtes déconnecté sur tous vos appareils. Votre responsable finalise ensuite la suppression. Les documents que la loi nous oblige à conserver, comme les fiches de paie et les contrats, sont conservés pendant la durée légale.",
+    "deleteAccountDone": "Votre compte a été désactivé. Votre responsable finalisera la suppression.",
+    "deleteAccountFailed": "Votre compte n'a pas pu être supprimé. Veuillez réessayer."
   },
   "auth": {
     "login": "Se connecter",
@@ -1547,5 +1552,14 @@
     "unassignedLeft": "Encore à nettoyer et non attribuées : {{count}}",
     "waitingTitle": "En attente de contrôle à {{hotel}}",
     "earnedLine": "Acquis {{time}} · chambres : {{count}}"
+  },
+  "deletionRequests": {
+    "title": "Demandes de suppression",
+    "description": "Personnes ayant demandé la suppression de leur compte. Leur compte est déjà désactivé.",
+    "empty": "Personne n'a demandé la suppression de son compte.",
+    "complete": "Finaliser la suppression",
+    "completeConfirm": "Supprimer le compte de {{name}} ? Cette action est irréversible dans l'application.",
+    "completed": "Compte supprimé.",
+    "requestedOn": "Demandé le {{date}}"
   }
 }

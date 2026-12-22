@@ -377,7 +377,12 @@
     "exportDataExpires": "Der Link läuft in Kürze ab.",
     "exportDataNoStorage": "Ihre Datei wurde erstellt, aber auf diesem Server ist kein Dateispeicher eingerichtet, daher gibt es keinen Download-Link. Bitte informieren Sie einen Administrator.",
     "exportDataShort": "Ihre Schichten, Anwesenheit, Abwesenheiten und Zimmer als Tabelle",
-    "exportDataCannotOpen": "Ihre Datei ist fertig, aber dieses Gerät konnte den Link nicht öffnen."
+    "exportDataCannotOpen": "Ihre Datei ist fertig, aber dieses Gerät konnte den Link nicht öffnen.",
+    "deleteAccount": "Konto löschen",
+    "deleteAccountTitle": "Konto löschen?",
+    "deleteAccountBody": "Ihr Konto wird sofort deaktiviert und Sie werden auf allen Geräten abgemeldet. Ihre Führungskraft schließt die Löschung danach ab. Unterlagen, die wir gesetzlich aufbewahren müssen, etwa Lohnabrechnungen und Verträge, bleiben für die gesetzliche Aufbewahrungsfrist erhalten.",
+    "deleteAccountDone": "Ihr Konto wurde deaktiviert. Ihre Führungskraft schließt die Löschung ab.",
+    "deleteAccountFailed": "Ihr Konto konnte nicht gelöscht werden. Bitte versuchen Sie es erneut."
   },
   "auth": {
     "login": "Anmelden",
@@ -1547,5 +1552,14 @@
     "unassignedLeft": "Noch zu reinigen und nicht vergeben: {{count}}",
     "waitingTitle": "Wartet auf Prüfung in {{hotel}}",
     "earnedLine": "Verdient {{time}} · Zimmer: {{count}}"
+  },
+  "deletionRequests": {
+    "title": "Löschanfragen",
+    "description": "Personen, die ihr Konto löschen möchten. Ihr Konto ist bereits deaktiviert.",
+    "empty": "Niemand hat die Löschung seines Kontos beantragt.",
+    "complete": "Löschung abschließen",
+    "completeConfirm": "Das Konto von {{name}} löschen? Das lässt sich in der App nicht rückgängig machen.",
+    "completed": "Konto gelöscht.",
+    "requestedOn": "Beantragt am {{date}}"
   }
 }

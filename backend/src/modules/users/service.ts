@@ -1482,6 +1482,9 @@ export class UserService extends BaseService {
     // practice. Optional so existing internal callers keep compiling; the
     // controller always passes it.
     actorScope?: UserScope | null,
+    // Set only by completeDeletionRequest (deletion-requests.ts), which has
+    // already checked the person asked for it and who may complete it.
+    opts: { selfRequestedDeletion?: boolean; reason?: string } = {},
   ) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user || user.deleted_at) throw new NotFoundError('User not found');
@@ -1505,18 +1508,22 @@ export class UserService extends BaseService {
     });
 
     if (actorRole !== 'admin') {
-      if (!employmentRecord || employmentRecord.status !== 'PENDING') {
+      if (!employmentRecord || (employmentRecord.status !== 'PENDING' && !opts.selfRequestedDeletion)) {
         throw new ForbiddenError('Only Admin may delete an active account');
       }
       // If it's PENDING, employeeManagementService.delete will enforce scope
     }
 
     if (employmentRecord && !employmentRecord.deleted_at) {
-      await employeeManagementService.delete(
-        { userId: actorId, email: '', role: actorRole, permissions: [], scope: actorScope ?? null },
-        employmentRecord.employee_id,
-        'Account deleted by administrator',
-      );
+      const actor = { userId: actorId, email: '', role: actorRole, permissions: [], scope: actorScope ?? null };
+      const deletedReason = opts.reason ?? 'Account deleted by administrator';
+      // The options argument only on the self-requested path (A3), so the
+      // admin path's call is exactly what it was before.
+      if (opts.selfRequestedDeletion) {
+        await employeeManagementService.delete(actor, employmentRecord.employee_id, deletedReason, { selfRequestedDeletion: true });
+      } else {
+        await employeeManagementService.delete(actor, employmentRecord.employee_id, deletedReason);
+      }
       // delete() soft-deletes the User and bumps token_generation itself, so
       // returning here avoids doing either twice.
       await this.logAudit(actorId, actorRole, 'DELETE', 'USER', userId, { email: user.email }, ip);

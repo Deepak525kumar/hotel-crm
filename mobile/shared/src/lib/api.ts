@@ -49,6 +49,7 @@ import type {
   ContractDto,
   PayslipRequestDto,
   CreatePayslipRequestRequest,
+  DeletionRequest,
   ChatbotCommandDto,
   ChatbotConversationDto,
   ChatbotConversationSummaryDto,
@@ -1027,6 +1028,26 @@ export const api = {
       input: { first_name?: string; last_name?: string; phone?: string; is_active?: boolean }
     ) =>
       request<User>(`/users/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
+
+    /**
+     * The caller's OWN account (A3, App Store 5.1.1(v), owner D2+D21, 2026-12-23).
+     *
+     * Filing switches the account off and revokes every session at once, so the
+     * caller is signed out on the next request. Idempotent server-side: a second
+     * tap files nothing new, but the client still guards double taps.
+     */
+    requestDeletion: (reason?: string) =>
+      request<DeletionRequest>('/users/me/deletion-request', {
+        method: 'POST',
+        body: JSON.stringify(reason ? { reason } : {}),
+      }),
+    /** Open requests this caller may complete; already scoped by the server. */
+    deletionRequests: () => request<DeletionRequest[]>('/users/deletion-requests'),
+    /** Soft-deletes the account. 403 when the caller may not complete this one. */
+    completeDeletion: (requestId: string) =>
+      request<DeletionRequest>(`/users/deletion-requests/${requestId}/complete`, {
+        method: 'POST',
+      }),
   },
 
   crm: {

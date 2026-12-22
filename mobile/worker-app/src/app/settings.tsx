@@ -1,7 +1,8 @@
-import { Alert, StyleSheet, ScrollView } from 'react-native';
-import { useState } from 'react';
+import { Alert, Pressable, StyleSheet, ScrollView } from 'react-native';
+import { useRef, useState } from 'react';
 import { ORLA_CLEARANCE } from '@/components/ChatLauncher';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import { ThemedText } from '@/components/themed-text';
@@ -12,6 +13,7 @@ import { ThemePicker } from '@/components/ThemePicker';
 import { Button } from '@/components/ui';
 import { api } from '@/lib/api';
 import { translateApiError } from '@/lib/api-error-i18n';
+import { useTheme } from '@/hooks/use-theme';
 import { useAuthStore } from '@/stores/auth-store';
 import { Spacing } from '@/constants/theme';
 
@@ -32,6 +34,44 @@ export default function SettingsScreen() {
   const { t } = useTranslation();
   const email = useAuthStore((s) => s.user?.email);
   const [sending, setSending] = useState(false);
+  const theme = useTheme();
+  const router = useRouter();
+  const logout = useAuthStore((s) => s.logout);
+  const [deleting, setDeleting] = useState(false);
+  // A ref, not just state: an Alert button's onPress keeps the closure from the
+  // render that opened the dialog, so a second tap on the confirm button can
+  // run before `deleting` re-renders as true. The ref is read synchronously.
+  const deletingRef = useRef(false);
+
+  // A3 / App Store 5.1.1(v), owner D2+D21, 2026-12-23: account deletion must be
+  // startable from inside the app. The server deactivates the account and revokes
+  // every session when the request is filed, so on success the local sign-out
+  // only clears this device, and its own server revoke failing is harmless. On
+  // failure we stay signed in: the server may not have filed anything.
+  const confirmDeleteAccount = async () => {
+    if (deletingRef.current) return;
+    deletingRef.current = true;
+    setDeleting(true);
+    try {
+      await api.users.requestDeletion();
+      Alert.alert(t('settings.deleteAccountDone'));
+      await logout();
+      router.replace('/(auth)/login');
+    } catch (error) {
+      Alert.alert(translateApiError(error, t, 'settings.deleteAccountFailed'));
+    } finally {
+      deletingRef.current = false;
+      setDeleting(false);
+    }
+  };
+
+  const deleteAccount = () => {
+    if (deletingRef.current) return;
+    Alert.alert(t('settings.deleteAccountTitle'), t('settings.deleteAccountBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('settings.deleteAccount'), style: 'destructive', onPress: () => void confirmDeleteAccount() },
+    ]);
+  };
 
   // Emails a reset link rather than changing the password in place: the backend
   // has no authenticated change-password endpoint, and the emailed token is
@@ -82,6 +122,20 @@ export default function SettingsScreen() {
             loading={sending}
             disabled={!email}
           />
+          <ThemedView style={styles.separator} />
+          <Pressable
+            onPress={deleteAccount}
+            disabled={deleting}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.dangerRow,
+              { borderColor: theme.danger, opacity: pressed || deleting ? 0.6 : 1 },
+            ]}
+          >
+            <ThemedText type="smallBold" style={{ color: theme.danger }}>
+              {t('settings.deleteAccount')}
+            </ThemedText>
+          </Pressable>
           <ThemedText type="small" themeColor="textSecondary" style={styles.footer}>
             {t('settings.storedOnDevice', 'These preferences are saved on this device. Your language also syncs to your account.')}
           </ThemedText>
@@ -97,5 +151,12 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: Spacing.three, marginBottom: Spacing.two },
   content: { padding: Spacing.three, paddingBottom: ORLA_CLEARANCE },
   separator: { height: Spacing.four },
+  dangerRow: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Spacing.two,
+    paddingVertical: Spacing.three,
+    paddingHorizontal: Spacing.three,
+    alignItems: 'center',
+  },
   footer: { marginTop: Spacing.three },
 });
