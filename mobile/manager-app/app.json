@@ -75,6 +75,15 @@
         }
       ],
       "expo-sharing",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "locationAlwaysAndWhenInUsePermission": false,
+          "motionUsagePermission": false
+        }
+      ],
       "./plugins/withDisableUserScriptSandboxing.js",
       "./plugins/with-metro-port",
       "expo-speech-recognition",

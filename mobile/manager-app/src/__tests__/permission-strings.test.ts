@@ -18,9 +18,22 @@ const pluginOptions = (name: string): Record<string, unknown> => {
 };
 
 describe('manager-app permission strings', () => {
-  it('lists no location plugin and declares no location usage', () => {
-    expect(pluginNames).not.toContain('expo-location');
-    expect(Object.keys(infoPlist).filter((k) => k.startsWith('NSLocation'))).toEqual([]);
+  // APPLE-8, verified 2026-12-23 with `npx expo config --type introspect`: this
+  // test used to assert that expo-location was NOT listed, and the generated
+  // plist still carried NSLocationAlways…, NSLocationWhenInUse… and
+  // NSMotionUsageDescription with Expo's default "Allow … to access your
+  // location" text. The package is still a dependency, and an installed
+  // package's config plugin runs whether app.json lists it or not. Listing
+  // it with every key set to false is what removes them.
+  it('turns off every location and motion key the installed expo-location plugin would add', () => {
+    expect(pluginNames).toContain('expo-location');
+    expect(pluginOptions('expo-location')).toEqual({
+      locationWhenInUsePermission: false,
+      locationAlwaysPermission: false,
+      locationAlwaysAndWhenInUsePermission: false,
+      motionUsagePermission: false,
+    });
+    expect(Object.keys(infoPlist).filter((k) => k.startsWith('NSLocation') || k === 'NSMotionUsageDescription')).toEqual([]);
   });
 
   it('speech says it is only on tap and that Apple may process it', () => {
