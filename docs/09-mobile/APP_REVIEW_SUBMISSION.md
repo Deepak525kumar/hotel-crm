@@ -135,7 +135,10 @@ DISTRIBUTION
 Because the app serves one company's employees, we are requesting Unlisted App Distribution and will file the request form after this submission.
 
 ACCOUNTS AND SIGN-IN
-There is no sign-up in the app. The employer creates each account and gives the employee their login. The account is deactivated and its data handled under the employer's GDPR retention policy when employment ends. For that reason there is no in-app registration or account deletion.
+There is no sign-up in the app. The employer creates each account and gives the employee their login. For that reason there is no in-app registration.
+
+ACCOUNT DELETION
+The user can delete their account in the app: Settings → Delete account → confirm. The account is deactivated and the user signed out at once, and can no longer sign in. A deletion request goes to their manager, who completes it from the Deletion requests screen; the account's data is then handled under the employer's GDPR retention policy.
 
 Demo account (role: Worker), in a demo company with fictional data only:
 Email: <WORKER_DEMO_EMAIL>
@@ -176,7 +179,10 @@ DISTRIBUTION
 Because the app serves one company's employees, we are requesting Unlisted App Distribution and will file the request form after this submission.
 
 ACCOUNTS AND SIGN-IN
-There is no sign-up in the app. The company creates each manager's account. A manager can create accounts for their own staff (from the Team screen); this is employer provisioning, not consumer registration. Accounts are deactivated when employment ends. For that reason there is no in-app registration or account deletion.
+There is no sign-up in the app. The company creates each manager's account. A manager can create accounts for their own staff (from the Team screen); this is employer provisioning, not consumer registration. For that reason there is no in-app registration.
+
+ACCOUNT DELETION
+The user can delete their account in the app: Profile → Delete account → confirm. The account is deactivated and the user signed out at once, and can no longer sign in. A deletion request goes to their regional manager, who completes it from the Deletion requests screen; the account's data is then handled under the employer's GDPR retention policy. Managers and regional managers also complete their own staff's requests in this app (More → Deletion requests).
 
 Demo account (role: Manager), in a demo company with fictional data only:
 Email: <MANAGER_DEMO_EMAIL>
@@ -222,7 +228,10 @@ DISTRIBUTION
 Because the app serves one company's employees, we are requesting Unlisted App Distribution and will file the request form after this submission.
 
 ACCOUNTS AND SIGN-IN
-There is no sign-up in the app. The employer creates each account and deactivates it when employment ends. For that reason there is no in-app registration or account deletion.
+There is no sign-up in the app. The employer creates each account. For that reason there is no in-app registration.
+
+ACCOUNT DELETION
+The user can delete their account in the app: Settings → Delete account → confirm. The account is deactivated and the user signed out at once, and can no longer sign in. A deletion request goes to their manager, who completes it from the Deletion requests screen; the account's data is then handled under the employer's GDPR retention policy.
 
 Demo account (role: Checker), in a demo company with fictional data only:
 Email: <CHECKER_DEMO_EMAIL>
@@ -261,8 +270,12 @@ Apple's rules for the recording:
   → Screen Recording.
 - It must start at **app launch**, from a cold start with the app
   force-quit, logged out.
-- It must show sign-in. Apple's list also includes account creation and
-  deletion and paid content; none of these exist here, and the Notes say so.
+- It must show sign-in. Apple's list also includes account creation,
+  account deletion and paid content. There is no account creation or paid
+  content, and the Notes say so. **Account deletion exists from 1.0.6**: end
+  each recording on Settings (Profile in the manager app) → Delete account,
+  showing the confirm dialog and then **Cancel**. Never confirm it on the demo
+  account, which would deactivate the reviewer's login.
 
 Upload it to a link Apple can open without signing in, or attach it to the
 Resolution Center reply. One recording per app, 2–4 minutes, signed in as

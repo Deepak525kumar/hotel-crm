@@ -11,7 +11,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useAuthStore, RoleNotAllowedError } from '@/stores/auth-store';
 import { Spacing } from '@/constants/theme';
-import { APP_NAME } from '@/constants/app-config';
+import { APP_NAME, COMPANY_NAME } from '@/constants/app-config';
 import { useTheme } from '@/hooks/use-theme';
 import { Button } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
@@ -101,10 +101,10 @@ export default function LoginScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ThemedText type="title" style={styles.title}>
-          Hotel CRM
+          {APP_NAME}
         </ThemedText>
         <ThemedText type="small" themeColor="textSecondary" style={styles.subtitle}>
-          {APP_NAME}
+          {COMPANY_NAME}
         </ThemedText>
 
         <ThemedView style={styles.form}>

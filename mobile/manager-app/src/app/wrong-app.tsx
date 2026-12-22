@@ -22,8 +22,8 @@ export default function WrongApp() {
   const message =
     admission.kind === 'wrong-app'
       ? admission.app === 'worker'
-        ? 'This is the manager app. Your shifts, rooms and payslips are in the Hotel CRM Worker app.'
-        : 'This is the manager app. Your inspections and rework are in the Hotel CRM Checker app.'
+        ? 'This is the manager app. Your shifts, rooms and payslips are in the FHM Worker app.'
+        : 'This is the manager app. Your inspections and rework are in the FHM Checker app.'
       : 'This app is for hotel managers, regional managers and admins. Your account does not have one of those roles.';
 
   return (

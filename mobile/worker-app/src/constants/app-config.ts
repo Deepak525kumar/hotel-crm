@@ -1,6 +1,10 @@
 import type { PushApp, UserRole } from '@/types/api';
 
-export const APP_NAME = 'Worker Portal';
+// Matches the App Store / Play listing name (owner D4, 2026-12-20). It was
+// 'Hotel CRM …' / '… Portal' in the app while the store said FHM, so a
+// reviewer saw one name on the listing and another on the sign-in screen.
+export const APP_NAME = 'FHM Worker';
+export const COMPANY_NAME = 'FHM Hotel Services';
 // regional_manager added (ADR-030 PR-3): RM holds manager's capability set
 // at group scope, so may sign into this app exactly as manager does today.
 export const ALLOWED_ROLES: readonly UserRole[] = ['worker', 'manager', 'admin', 'regional_manager'];

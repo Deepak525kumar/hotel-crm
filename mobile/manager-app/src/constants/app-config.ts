@@ -1,6 +1,9 @@
 import type { PushApp, UserRole } from '@hotel-crm/mobile-shared';
 
-export const APP_NAME = 'Hotel CRM Manager';
+// Matches the App Store / Play listing name (owner D4, 2026-12-20). It was
+// 'Hotel CRM …' / '… Portal' in the app while the store said FHM, so a
+// reviewer saw one name on the listing and another on the sign-in screen.
+export const APP_NAME = 'FHM Manager';
 
 /**
  * Who may use this app.

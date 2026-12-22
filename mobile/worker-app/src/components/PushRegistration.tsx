@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useRouter } from 'expo-router';
+import { useAuthStore } from '@/stores/auth-store';
 
 import {
   registerForPushNotificationsAsync,
@@ -31,9 +32,19 @@ import {
 export function PushRegistration() {
   const router = useRouter();
 
+  // Only for a signed-in user (APPLE-16, 2026-12-20 traversal). On a cold
+  // start signed out, `/` renders the (app) group for a frame before
+  // AuthGuard's effect moves to the login screen, and this component mounts
+  // in that frame. Registering unconditionally put the iOS notification
+  // prompt over the login screen, before sign-in and with no context, which
+  // App Review saw on launch. Keyed on the user id so a sign-in after a
+  // sign-out registers the new user's device.
+  const userId = useAuthStore((s) => s.user?.id ?? null);
+
   useEffect(() => {
+    if (!userId) return;
     void registerForPushNotificationsAsync();
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     return subscribeToPushNotifications(router);

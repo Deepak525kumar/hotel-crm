@@ -28,6 +28,7 @@ export function ConsentGate({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const user = useAuthStore((s) => s.user);
+  const logout = useAuthStore((s) => s.logout);
   // Bumped by any in-app action that can change consent server-side (currently
   // withdrawal, from the consent screen). Without this the gate never learns
   // about a withdrawal the worker performed themselves -- see consent-store.
@@ -234,6 +235,22 @@ export function ConsentGate({ children }: { children: React.ReactNode }) {
         {notice ? (
           <ConsentNoticeCard notice={notice} deciding={deciding} onDecide={decide} />
         ) : null}
+
+        {/* The gate replaces the whole stack, so Settings and its Sign Out are
+            out of reach from here. Before 1.0.6 a person who declined, or an
+            App Reviewer who tapped Decline, could only accept: a shared phone
+            stayed signed in as them and nobody else could sign in on it
+            (2026-12-23, found reviewing scenario 11). */}
+        <Pressable
+          onPress={() => void logout()}
+          accessibilityRole="button"
+          style={styles.signOut}
+          testID="consent-gate-sign-out"
+        >
+          <ThemedText type="smallBold" themeColor="textSecondary">
+            {t('profile.signOut')}
+          </ThemedText>
+        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
@@ -247,4 +264,5 @@ const styles = StyleSheet.create({
   body: { marginBottom: Spacing.one },
   card: { padding: Spacing.two, borderRadius: Spacing.two, gap: Spacing.one },
   retry: { paddingVertical: Spacing.one },
+  signOut: { alignSelf: 'center', paddingVertical: Spacing.two, paddingHorizontal: Spacing.three },
 });
