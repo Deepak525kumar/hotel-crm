@@ -59,7 +59,7 @@ export function LiveRoomBoard({ mode }: { mode: "worker" | "checker" }) {
             <p className="text-sm text-gray-600 dark:text-gray-300">{t("roomPlan.nothingWaiting")}</p>
           ) : (
             <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {rooms.map((r) => <LiveTile key={r.room_day_id ?? r.room_id} room={r} />)}
+              {rooms.map((r) => <LiveTile key={r.room_day_id ?? r.room_id} room={r} flagTooFast />)}
             </ul>
           )}
         </CardContent>
@@ -117,7 +117,10 @@ function useNow(active: boolean): number {
   return now;
 }
 
-export function LiveTile({ room, onOpen }: { room: BoardRoom; onOpen?: () => void }) {
+// flagTooFast: the checker's board only. A housekeeper is never shown the
+// flag on their own room -- it is a prompt for whoever inspects, not a
+// verdict on the person (owner D10, 2026-12-20: accept, flag, pay unchanged).
+export function LiveTile({ room, onOpen, flagTooFast = false }: { room: BoardRoom; onOpen?: () => void; flagTooFast?: boolean }) {
   const { t } = useTranslation();
   const cleaning = room.cleaning_status === "IN_PROGRESS";
   const now = useNow(cleaning);
@@ -142,6 +145,7 @@ export function LiveTile({ room, onOpen }: { room: BoardRoom; onOpen?: () => voi
       <p className={`text-xs tabular-nums ${over ? "font-semibold text-amber-700 dark:text-amber-400" : "text-gray-600 dark:text-gray-300"}`} data-testid={`time-${room.number}`}>
         <span aria-hidden>⏱</span> {shown !== null ? t("roomPlan.actualOfIdeal", { actual: shown, ideal }) : t("roomBoard.minutesShort", { minutes: ideal })}
       </p>
+      {flagTooFast && room.too_fast && <p className="text-xs font-semibold text-amber-700 dark:text-amber-400" data-testid={`too-fast-${room.number}`}><span aria-hidden>⚠</span> {t("housekeeping.tooFast")}</p>}
     </>
   );
   const cls = `flex min-w-0 flex-col gap-1 rounded-lg border-2 bg-white p-3 text-left dark:bg-gray-900 ${TONE[room.cleaning_status ?? ""] ?? "border-gray-200 dark:border-gray-700"} ${locked ? "opacity-60" : ""}`;

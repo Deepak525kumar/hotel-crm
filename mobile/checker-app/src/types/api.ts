@@ -793,6 +793,8 @@ export interface BoardRoom {
   assigned_to_me?: boolean;
   ideal_minutes?: number;
   actual_minutes?: number | null;
+  /** Finished in under a quarter of the ideal minutes (owner D10/D23, 2026-12-20): accepted and paid as usual, but worth a look. */
+  too_fast?: boolean;
   rework_assignment_id?: string | null;
 }
 

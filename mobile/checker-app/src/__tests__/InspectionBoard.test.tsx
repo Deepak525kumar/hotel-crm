@@ -51,6 +51,15 @@ describe('InspectionBoard', () => {
     fireEvent.press(s.getByTestId('room-tile-105'));
     expect(mockPush).toHaveBeenCalledWith('/inspection/room/d-105');
   });
+  // Owner D10/D23 (2026-12-20): accepted and paid, but the checker is told
+  // to look closely at a room finished in under a quarter of its ideal time.
+  it('flags a too-fast clean, and only that room', async () => {
+    const fast: Board = { ...board, floors: [{ ...board.floors[0], rooms: [room('110', { too_fast: true, actual_minutes: 3, ideal_minutes: 30 }), room('105', { too_fast: false })] }] };
+    const s = await render(<InspectionBoard board={fast} onRefresh={async () => undefined} />);
+    expect(s.getByTestId('too-fast-110')).toBeTruthy();
+    expect(s.queryByTestId('too-fast-105')).toBeNull();
+    expect(s.getByText(/worth a look/)).toBeTruthy();
+  });
   it('a typed-log room goes to the old room picker', async () => {
     const s = await render(<InspectionBoard board={board} onRefresh={async () => undefined} />);
     fireEvent.press(s.getByTestId('room-tile-107'));

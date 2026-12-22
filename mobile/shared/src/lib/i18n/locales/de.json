@@ -1414,7 +1414,8 @@
       "set": "Zimmer für heute im {{hotel}} festlegen",
       "more": "{{names}} und {{count}} weitere"
     },
-    "unsaved": "Nicht gespeicherte Änderung"
+    "unsaved": "Nicht gespeicherte Änderung",
+    "tooFast": "Sehr schnell – bitte prüfen"
   },
   "roomBoard": {
     "title": "Zimmer",

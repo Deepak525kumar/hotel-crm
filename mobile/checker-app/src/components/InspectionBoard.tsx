@@ -89,6 +89,13 @@ export function InspectionBoard({ board, onRefresh }: { board: Board; onRefresh:
               : ''}
           </ThemedText>
         ) : null}
+        {/* Finished in under a quarter of the ideal time (owner D10/D23,
+            2026-12-20): a prompt to look closely, not a refusal. */}
+        {r.too_fast ? (
+          <ThemedText type="small" numberOfLines={1} testID={`too-fast-${r.number}`} style={{ color: theme.warning }}>
+            ⚠ {t('housekeeping.tooFast')}
+          </ThemedText>
+        ) : null}
       </Pressable>
     );
   };

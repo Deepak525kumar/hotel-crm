@@ -86,6 +86,21 @@ it("checker: rooms waiting for inspection with cleaner and time against ideal, r
   expect(screen.queryByRole("button")).toBeNull();
 });
 
+// Owner D10/D23 (2026-12-20): the checker is prompted to look closely at a
+// room finished in under a quarter of its ideal time; the housekeeper is not
+// shown the flag on their own room.
+it("checker sees the too-fast flag; the worker board never shows it", async () => {
+  const fast = room({ number: "201", cleaning_status: "INSPECTION", cleaned_by: { id: "w", name: "Mila Brandt" }, actual_minutes: 4, ideal_minutes: 30, too_fast: true, mine: true });
+  api.board.mockResolvedValue(board([fast, room({ number: "202", cleaning_status: "INSPECTION", actual_minutes: 20, too_fast: false })]));
+  const { unmount } = renderBoard("checker");
+  expect(await screen.findByTestId("too-fast-201")).toHaveTextContent("Very fast");
+  expect(screen.queryByTestId("too-fast-202")).toBeNull();
+  unmount();
+  renderBoard("worker");
+  await screen.findByTestId("live-tile-201");
+  expect(screen.queryByTestId("too-fast-201")).toBeNull();
+});
+
 it("a failed poll keeps the last good board on screen and shows the error above it", async () => {
   // Review 2026-12-15: one dropped poll (a phone losing signal) replaced the
   // whole board with an error. `mutate` on the board's key is exactly what

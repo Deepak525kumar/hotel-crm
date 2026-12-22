@@ -318,6 +318,13 @@ export default function Housekeeping() {
         <ThemedText type="small" numberOfLines={1} style={{ color: over ? theme.warning : theme.textSecondary }}>
           ⏱ {actual !== null ? t('roomPlan.actualOfIdeal', { actual, ideal }) : t('roomBoard.minutesShort', { minutes: ideal })}
         </ThemedText>
+        {/* Finished in under a quarter of the ideal time: accepted and paid,
+            but worth a look (owner D10/D23, 2026-12-20). */}
+        {r.too_fast ? (
+          <ThemedText type="small" numberOfLines={1} testID={`too-fast-${r.number}`} style={{ color: theme.warning }}>
+            ⚠ {t('housekeeping.tooFast')}
+          </ThemedText>
+        ) : null}
       </Pressable>
     );
   };
@@ -613,6 +620,9 @@ export default function Housekeeping() {
               <ThemedText type="smallBold">{t('roomPlan.time')}</ThemedText>
               {openRoom.actual_minutes !== null && openRoom.actual_minutes !== undefined ? (
                 <ThemedText type="small">{t('roomPlan.tookOfIdeal', { actual: openRoom.actual_minutes, ideal: idealOf(openRoom) })}</ThemedText>
+              ) : null}
+              {openRoom.too_fast ? (
+                <ThemedText type="smallBold" style={{ color: theme.warning }}>{t('housekeeping.tooFast')}</ThemedText>
               ) : null}
               <View style={styles.minutesRow}>
                 <View style={styles.minutesInput}>

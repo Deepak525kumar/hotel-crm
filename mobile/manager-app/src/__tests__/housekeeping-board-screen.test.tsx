@@ -46,8 +46,8 @@ const BOARD = {
   ],
 };
 
-async function renderBoard() {
-  jest.spyOn(api.housekeeping, 'board').mockResolvedValue(BOARD as never);
+async function renderBoard(board: object = BOARD) {
+  jest.spyOn(api.housekeeping, 'board').mockResolvedValue(board as never);
   await render(
     <SafeAreaProvider
       initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}
@@ -70,6 +70,20 @@ describe('manager room board', () => {
     expect(screen.getByTestId('room-tile-102')).toBeTruthy();
     expect(screen.getByText('Mila Brandt')).toBeTruthy();
     expect(screen.getByText(/24/)).toBeTruthy();
+  });
+
+  // Owner D10/D23 (2026-12-20): a clean done in under a quarter of the ideal
+  // time is accepted and paid, but the manager sees it flagged.
+  it('flags a too-fast clean on its tile and in its sheet, and only that room', async () => {
+    const fast = {
+      ...BOARD,
+      floors: [{ ...BOARD.floors[0], rooms: [BOARD.floors[0].rooms[0], { ...BOARD.floors[0].rooms[1], actual_minutes: 4, ideal_minutes: 30, too_fast: true }] }],
+    };
+    await renderBoard(fast);
+    expect(screen.getByTestId('too-fast-102')).toBeTruthy();
+    expect(screen.queryByTestId('too-fast-101')).toBeNull();
+    fireEvent.press(screen.getByTestId('room-tile-102'));
+    await waitFor(() => expect(screen.getAllByText(/worth a look/)).toHaveLength(2));
   });
 
   it('tapping a tile sets that room only, and Save sends exactly that change', async () => {

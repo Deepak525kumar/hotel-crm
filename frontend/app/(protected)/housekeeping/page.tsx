@@ -487,6 +487,7 @@ function RoomTile({ room, editable, edit, selecting, picked, onPick, onOpen, onE
           <span aria-hidden>👤</span> {room.assigned_to ? room.assigned_to.name : t("roomPlan.open")}
         </p>
         <p className={over ? "font-medium text-amber-700 dark:text-amber-400" : "text-gray-600 dark:text-gray-300"}><span aria-hidden>⏱</span> {timeLabel(t, room)}</p>
+        {room.too_fast && <p className="font-semibold text-amber-700 dark:text-amber-400" data-testid={`too-fast-${room.number}`}><span aria-hidden>⚠</span> {t("housekeeping.tooFast")}</p>}
       </div>
       <Select aria-label={t("housekeeping.occupancyFor", { room: room.number })} className={edit ? "ring-2 ring-blue-400" : undefined}
         value={occupancy} disabled={!editable} onChange={(e) => e.target.value && onEdit(e.target.value as RoomOccupancy)}>
@@ -582,6 +583,9 @@ function RoomPanel({ room, hotelId, day, staff, editable, canAssign, onClose, on
           <h3 id="rp-time" className="mb-2 text-sm font-semibold">{t("roomPlan.time")}</h3>
           {finished ? (
             <p className="text-sm">{t("roomPlan.tookOfIdeal", { actual: room.actual_minutes, ideal: idealOf(room) })}</p>
+          ) : null}
+          {room.too_fast ? (
+            <p className="text-sm font-semibold text-amber-700 dark:text-amber-400">{t("housekeeping.tooFast")}</p>
           ) : null}
           <div className="mt-2 flex items-end gap-2">
             <div className="w-32">

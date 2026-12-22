@@ -1414,7 +1414,8 @@
       "set": "Set today's rooms at {{hotel}}",
       "more": "{{names}} and {{count}} more"
     },
-    "unsaved": "Unsaved change"
+    "unsaved": "Unsaved change",
+    "tooFast": "Very fast — worth a look"
   },
   "roomBoard": {
     "title": "Rooms",

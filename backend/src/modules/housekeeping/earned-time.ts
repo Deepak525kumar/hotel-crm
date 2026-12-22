@@ -23,6 +23,21 @@ import type { PrismaClient } from '@prisma/client';
 export const BREAK_AFTER_MINUTES = 240;
 export const BREAK_MINUTES = 30;
 
+/**
+ * Too fast to be a real clean (owner decisions D10 and D23, 2026-12-20):
+ * finished in under a quarter of the room's ideal minutes. FLAGGED, never
+ * refused and never docked -- the credit stays the ideal snapshot, as decided
+ * on 2026-12-15 above; the flag only puts the room in front of a manager.
+ * HK-2: a room started and finished 2 s apart was credited 35 minutes with
+ * nothing anywhere saying so.
+ */
+export const TOO_FAST_SHARE = 0.25;
+
+export function isTooFast(actualMinutes: number | null | undefined, idealMinutes: number | null | undefined): boolean {
+  if (actualMinutes == null || !idealMinutes || idealMinutes <= 0) return false;
+  return actualMinutes < idealMinutes * TOO_FAST_SHARE;
+}
+
 /** Rooms' minutes -> minutes with the break. 240 stays 240; 241 becomes 271. */
 export function applyBreak(roomMinutes: number): { total: number; break_minutes: number } {
   const breakMinutes = roomMinutes > BREAK_AFTER_MINUTES ? BREAK_MINUTES : 0;

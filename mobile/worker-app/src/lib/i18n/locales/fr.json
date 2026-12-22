@@ -1414,7 +1414,8 @@
       "set": "Définir les chambres du jour à {{hotel}}",
       "more": "{{names}} et {{count}} autres"
     },
-    "unsaved": "Modification non enregistrée"
+    "unsaved": "Modification non enregistrée",
+    "tooFast": "Très rapide – à vérifier"
   },
   "roomBoard": {
     "title": "Chambres",

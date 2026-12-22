@@ -169,4 +169,19 @@ describe("assignment", () => {
     expect(await screen.findByTestId("room-tile-101")).toHaveTextContent("45 min");
     expect(screen.getByTestId("room-tile-102")).toHaveTextContent("38 / 30 min");
   });
+
+  // Owner D10/D23 (2026-12-20): under a quarter of the ideal time is accepted
+  // and paid, but flagged to the manager -- on the tile and in the panel.
+  it("flags a too-fast clean on its tile and in the room panel, and only that room", async () => {
+    api.board.mockImplementation(async (q = {}) => {
+      const b = withAssign(q);
+      b.floors[0]!.rooms[1] = { ...b.floors[0]!.rooms[1]!, cleaning_status: "INSPECTION", cleaned_by: { id: "w2", name: "Ben Beispiel" }, actual_minutes: 5, too_fast: true };
+      return b;
+    });
+    renderPage();
+    expect(await screen.findByTestId("too-fast-102")).toHaveTextContent("Very fast");
+    expect(screen.queryByTestId("too-fast-101")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /102/ }));
+    expect(await screen.findAllByText(/worth a look/)).toHaveLength(2);
+  });
 });

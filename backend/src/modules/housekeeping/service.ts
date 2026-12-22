@@ -15,6 +15,7 @@ import { roomKey } from '../rooms/types.js';
 import { RoomService, roomService as defaultRoomService } from '../rooms/service.js';
 import type { BoardDto, BoardRoomDto } from './types.js';
 import { INSPECTION_CARRY_DAYS } from './inspection-link.js';
+import { isTooFast } from './earned-time.js';
 
 /**
  * Room board (ADR-076, owner decision 2026-12-13).
@@ -167,7 +168,7 @@ export class HousekeepingService extends BaseService {
         rework_of_assignment_id: null,
       },
       orderBy: [{ day: 'desc' }, { started_at: 'desc' }],
-      select: { id: true, hotel_id: true, day: true },
+      select: { id: true, hotel_id: true, day: true, started_at: true },
     });
   }
 
@@ -544,6 +545,7 @@ export class HousekeepingService extends BaseService {
           assigned_to_me: false,
           ideal_minutes: d.ideal_minutes_snapshot ?? DEFAULT_ROOM_MINUTES,
           actual_minutes: d.actual_minutes,
+          too_fast: isTooFast(d.actual_minutes, d.ideal_minutes_snapshot ?? DEFAULT_ROOM_MINUTES),
         });
         carried.set(d.room.floor_id, list);
       }
@@ -590,6 +592,10 @@ export class HousekeepingService extends BaseService {
               // their own rooms only (review 2026-12-15 -- summed, it is the
               // basis of a peer's earned time). Checkers and managers see all.
               actual_minutes: actor.role === 'worker' && cleaner?.id !== actor.userId ? null : d?.actual_minutes ?? null,
+              // D10: same visibility as actual_minutes -- never a colleague's.
+              too_fast:
+                !(actor.role === 'worker' && cleaner?.id !== actor.userId) &&
+                isTooFast(d?.actual_minutes, d?.ideal_minutes_snapshot ?? r.ideal_minutes ?? defaultMinutes),
             };
           });
           const earlier = carried.get(f.id) ?? [];
@@ -747,6 +753,13 @@ export class HousekeepingService extends BaseService {
     const room = await this.roomOf(roomId);
     const shift = (await this.onSiteShifts(actor, room.hotel_id))[0];
     if (!shift) throw new ValidationError('Check in to your shift at this hotel before starting a room');
+    // HK-1 (2026-12-20 audit): Finish logs the room through rooms/service.ts,
+    // which refuses before the shift's start; Start did not, so a future-dated
+    // check-in let a room be claimed and then never finished -- stranded
+    // IN_PROGRESS under one cleaner. Same rule, same words, at the door.
+    if (shift.started_at && new Date() < shift.started_at) {
+      throw new ValidationError('Your shift has not started yet -- you can log rooms once it does');
+    }
     const day = shift.day;
 
     // Already cleaned and logged today in the old flow: refuse, naming who.

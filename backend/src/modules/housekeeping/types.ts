@@ -142,6 +142,9 @@ export interface BoardRoomDto {
   // else the room's own, else the hotel default.
   ideal_minutes: number;
   actual_minutes: number | null;
+  // Finished in under 25 % of ideal (D10/D23): flagged for the manager, the
+  // credit unchanged. Optional so older clients ignore it. See isTooFast().
+  too_fast?: boolean;
 }
 
 export interface BoardDto {
