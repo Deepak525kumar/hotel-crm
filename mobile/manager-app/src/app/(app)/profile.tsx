@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { longDate } from '@/lib/assignment-groups';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -29,6 +29,7 @@ import {
 
 import { ExportRow } from '@/components/ExportRow';
 import { roleLabelKey } from '@/lib/creatable-roles';
+import { PRIVACY_URL } from '@/constants/app-config';
 
 /**
  * The manager's own account.
@@ -170,6 +171,11 @@ export default function Profile() {
             label={t('nav.notifications')}
             variant="ghost"
             onPress={() => router.push('/notifications')}
+          />
+          <Button
+            label={t('settings.privacyPolicy')}
+            variant="ghost"
+            onPress={() => void Linking.openURL(PRIVACY_URL)}
           />
           {/*
             A3 / App Store 5.1.1(v), owner D2+D21, 2026-12-23: in-app account

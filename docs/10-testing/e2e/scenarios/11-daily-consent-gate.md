@@ -227,7 +227,9 @@ Postgres. The screen alone is not proof.
 
 ## Knowingly untested here
 
-- **Consent notice v2 is not live.** The structured notice (six languages, German binding) is
-  drafted and awaits owner approval. Until v2 ships, the "notice in the user's language" check in
-  Step 9 will fail for languages that v1 does not cover. Record that failure as expected until v2 is
-  approved and deployed, not as a new regression.
+- **Consent notice v2 on a device.** v2 (six languages, German binding, owner-approved
+  2026-12-23) is served by the backend from `30c11328`'s successor onwards. The API check in Step 9
+  covers it (`notice.language` equals the request for de/en/fr/uk/ar/ur; `notice` has 14 sections;
+  no `[` anywhere; `consent-notice-v2.test.ts`). The 1.0.5 apps show v2 as flattened plain text;
+  the structured screen (summary, collapsible sections, pinned Accept/Decline, RTL) ships in 1.0.6
+  and is covered only by component tests until the 1.0.6 cold-install pass.

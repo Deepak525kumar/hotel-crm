@@ -1,4 +1,4 @@
-import { Alert, Pressable, StyleSheet, ScrollView } from 'react-native';
+import { Alert, Linking, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { useRef, useState } from 'react';
 import { ORLA_CLEARANCE } from '@/components/ChatLauncher';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,6 +16,7 @@ import { translateApiError } from '@/lib/api-error-i18n';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuthStore } from '@/stores/auth-store';
 import { Spacing } from '@/constants/theme';
+import { PRIVACY_URL } from '@/constants/app-config';
 
 /**
  * Settings.
@@ -121,6 +122,13 @@ export default function SettingsScreen() {
             onPress={resetPassword}
             loading={sending}
             disabled={!email}
+          />
+          <ThemedView style={styles.separator} />
+          {/* The public privacy policy (A2, owner D1, 2026-12-23). */}
+          <Button
+            label={t('settings.privacyPolicy')}
+            variant="secondary"
+            onPress={() => void Linking.openURL(PRIVACY_URL)}
           />
           <ThemedView style={styles.separator} />
           <Pressable

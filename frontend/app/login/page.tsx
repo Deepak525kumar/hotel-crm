@@ -58,7 +58,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50 p-4 dark:bg-gray-800">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-gray-50 p-4 dark:bg-gray-800">
       <Card className="w-full max-w-sm">
         <CardHeader>
           <CardTitle>{t("auth.signInTo", { app: APP_NAME })}</CardTitle>
@@ -95,6 +95,10 @@ export default function LoginPage() {
           </form>
         </CardContent>
       </Card>
+      {/* Public, so it is reachable before sign-in (A2, owner D1, 2026-12-23). */}
+      <Link href="/privacy" className="text-xs text-gray-500 hover:underline dark:text-gray-400">
+        {t("settings.privacyPolicy")}
+      </Link>
     </div>
   );
 }

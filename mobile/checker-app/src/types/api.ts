@@ -315,12 +315,26 @@ export interface CalendarAbsence {
 // CI include fix in the same change.
 export const DAILY_ACCESS_GATE_INSTANCE = 'daily-access-gate';
 
+/**
+ * Structured rendering of the notice. Absent from an older backend. Every
+ * text field is plain text; list lines in a body start with "• ", and "\n"
+ * separates lines. `binding_note` is null in German.
+ */
+export interface StructuredNotice {
+  title: string;
+  summary: string;
+  sections: { heading: string; body: string }[];
+  footer: string;
+  binding_note: string | null;
+}
+
 export interface ConsentNotice {
   consent_instance: string;
   notice_version: string;
   notice_content: string;
   language: string;
   rtl: boolean;
+  notice?: StructuredNotice | null;
 }
 
 export type ConsentStatus =

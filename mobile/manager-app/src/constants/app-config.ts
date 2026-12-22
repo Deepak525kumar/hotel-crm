@@ -37,3 +37,7 @@ export const ALLOWED_ROLES: readonly UserRole[] = ['manager', 'regional_manager'
  * deliberately, so they stay in sync.
  */
 export const PUSH_APP: PushApp = 'MANAGER';
+
+// The public privacy policy (A2, owner D1). Public, no sign-in, so App
+// Review and the store listings can open it too. Settings links to it.
+export const PRIVACY_URL = 'https://deepcleaninghub.de/privacy';

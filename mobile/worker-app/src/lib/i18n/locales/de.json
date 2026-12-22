@@ -382,7 +382,8 @@
     "deleteAccountTitle": "Konto löschen?",
     "deleteAccountBody": "Ihr Konto wird sofort deaktiviert und Sie werden auf allen Geräten abgemeldet. Ihre Führungskraft schließt die Löschung danach ab. Unterlagen, die wir gesetzlich aufbewahren müssen, etwa Lohnabrechnungen und Verträge, bleiben für die gesetzliche Aufbewahrungsfrist erhalten.",
     "deleteAccountDone": "Ihr Konto wurde deaktiviert. Ihre Führungskraft schließt die Löschung ab.",
-    "deleteAccountFailed": "Ihr Konto konnte nicht gelöscht werden. Bitte versuchen Sie es erneut."
+    "deleteAccountFailed": "Ihr Konto konnte nicht gelöscht werden. Bitte versuchen Sie es erneut.",
+    "privacyPolicy": "Datenschutzerklärung"
   },
   "auth": {
     "login": "Anmelden",

@@ -1,9 +1,35 @@
-# DRAFT for owner approval: consent notice v2 (A1) and public privacy page (A2)
+# Consent notice v2 (A1) and public privacy page (A2)
 
-**Status:** draft, 2026-12-23. **Nothing here ships until the owner approves it.**
-Plan 2 decisions: D1 (public `/privacy`, all apps link to it), D3 (a
-structured notice built from the current one), D20 (six languages, German is
-binding, no external review), D26 (company details from the repo).
+**Status:** APPROVED by the owner on 2026-12-23 (answers below); implemented
+the same day. The shipped text is the code, not this file:
+`backend/src/modules/consent/notice-v2/de.ts` (binding) plus en/fr/uk/ar/ur,
+and `frontend/app/privacy/page.tsx`. This file is the record of how it was
+decided. Plan 2 decisions: D1, D3, D20, D26.
+
+**Owner answers (2026-12-23):**
+- Q1: no data protection officer is appointed. Section 2 points to the
+  contact details in section 1.
+- Q2: name Apple for processing in the USA under the EU-U.S. Data Privacy
+  Framework. Implementation note: Google (Firebase Cloud Messaging) is named
+  next to Apple for Android push, because a statement naming Apple alone is
+  untrue for Android phones.
+- Q3: truthful soft-delete text. Closing an account in the app deactivates
+  it and the manager closes it. The data is NOT deleted immediately and is
+  kept under the retention rules (section 9). No text may promise erasure.
+- Q4: "FHM Hotelservice GmbH" is correct; the website has no analytics.
+
+**Still open for the owner (not blocking):**
+- Transactional email goes through Resend, a US provider. It is not named in
+  sections 7 and 8. Confirm Resend's data region, then decide whether the
+  notice needs a v3.
+- Section 2: § 38 BDSG requires a DPO once 20 or more people regularly
+  process personal data by automated means. The owner answered "no DPO";
+  revisit if headcount in the office grows.
+
+**Numbering:** the app section that this draft called "4a" ships as
+section 5, so sections 5 to 13 below are 6 to 14 in the shipped text.
+
+---
 
 **What the owner approves:** the German text below, word for word. After
 approval I translate it into en, fr, uk, ar and ur, and every translation

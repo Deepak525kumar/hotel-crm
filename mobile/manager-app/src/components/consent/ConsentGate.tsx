@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { ThemedText , ThemedView , Spacing , useTheme , api, setOnConsentRequired , translateApiError , DAILY_ACCESS_GATE_INSTANCE , useAuthStore , useConsentRevisionStore } from '@hotel-crm/mobile-shared';
-import { ConsentNoticeCard } from '@/components/consent/ConsentNoticeCard';
+import { ConsentDecisionBar, ConsentNoticeBody } from '@/components/consent/ConsentNoticeCard';
 import { shouldBypassConsentGate } from '@/lib/consent-gate-decision';
 import type { ConsentNotice, ConsentStatus } from '@hotel-crm/mobile-shared';
 
@@ -212,7 +212,7 @@ export function ConsentGate({ children }: { children: React.ReactNode }) {
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         <ThemedText type="subtitle" style={styles.header}>
           {declined ? t('consent.lockedTitle') : t('consent.gateTitle')}
         </ThemedText>
@@ -232,9 +232,7 @@ export function ConsentGate({ children }: { children: React.ReactNode }) {
           </ThemedView>
         ) : null}
 
-        {notice ? (
-          <ConsentNoticeCard notice={notice} deciding={deciding} onDecide={decide} />
-        ) : null}
+        {notice ? <ConsentNoticeBody notice={notice} /> : null}
 
         {/* The gate replaces the whole stack, so Settings and its Sign Out are
             out of reach from here. Before 1.0.6 a person who declined, or an
@@ -252,6 +250,14 @@ export function ConsentGate({ children }: { children: React.ReactNode }) {
           </ThemedText>
         </Pressable>
       </ScrollView>
+
+      {/* Outside the ScrollView so Grant and Decline stay in reach however far
+          the notice has been scrolled. */}
+      {notice ? (
+        <View style={styles.bar}>
+          <ConsentDecisionBar deciding={deciding} onDecide={decide} />
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -259,7 +265,9 @@ export function ConsentGate({ children }: { children: React.ReactNode }) {
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   centre: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  scroll: { flex: 1 },
   content: { padding: Spacing.two, gap: Spacing.two },
+  bar: { padding: Spacing.two, paddingTop: Spacing.one },
   header: { marginTop: Spacing.two },
   body: { marginBottom: Spacing.one },
   card: { padding: Spacing.two, borderRadius: Spacing.two, gap: Spacing.one },

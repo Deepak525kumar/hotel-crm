@@ -44,7 +44,11 @@ jest.mock('../modules/notifications/service.js', () => ({
   notificationService: { enqueue: mockNotificationEnqueue },
 }));
 
-import { ConsentService } from '../modules/consent/service.js';
+import { ConsentService, currentNoticeVersion } from '../modules/consent/service.js';
+
+// The version that counts as current. Literal 'v1' here broke five tests when
+// v2 shipped (2026-12-23), although none of them is about a specific version.
+const CURRENT = currentNoticeVersion();
 import { ForbiddenError, ValidationError } from '../lib/errors.js';
 
 const NOW = new Date('2026-07-30T12:00:00.000Z');
@@ -54,7 +58,7 @@ function makeRecord(overrides: Record<string, unknown> = {}) {
     id: 'c1',
     worker_id: 'w1',
     consent_instance: 'daily-access-gate',
-    notice_version: 'v1',
+    notice_version: CURRENT,
     decision: 'GRANTED',
     decided_at: NOW,
     created_at: NOW,
@@ -86,7 +90,7 @@ describe('ConsentService (SPEC-CONSENT-001)', () => {
 
     it('returns granted for a today-dated GRANTED record at the current notice version', async () => {
       mockConsentRecordFindFirst.mockResolvedValue(
-        makeRecord({ decided_at: new Date(), notice_version: 'v1' })
+        makeRecord({ decided_at: new Date(), notice_version: CURRENT })
       );
       const result = await service.checkStatus('w1', 'daily-access-gate');
       expect(result.status).toBe('granted');
@@ -96,7 +100,7 @@ describe('ConsentService (SPEC-CONSENT-001)', () => {
       const yesterday = new Date();
       yesterday.setDate(yesterday.getDate() - 1);
       mockConsentRecordFindFirst.mockResolvedValue(
-        makeRecord({ decided_at: yesterday, notice_version: 'v1' })
+        makeRecord({ decided_at: yesterday, notice_version: CURRENT })
       );
       const result = await service.checkStatus('w1', 'daily-access-gate');
       expect(result.status).toBe('absent');
@@ -135,7 +139,7 @@ describe('ConsentService (SPEC-CONSENT-001)', () => {
       const lateBerlinEvening = new Date('2026-01-15T23:30:00+01:00'); // 22:30 UTC, still Jan 15 in Berlin
       const earlyBerlinMorning = new Date('2026-01-15T00:30:00+01:00'); // 2026-01-14T23:30:00Z -- Jan 14 in UTC, Jan 15 in Berlin
       mockConsentRecordFindFirst.mockResolvedValue(
-        makeRecord({ decided_at: earlyBerlinMorning, notice_version: 'v1' })
+        makeRecord({ decided_at: earlyBerlinMorning, notice_version: CURRENT })
       );
       jest.useFakeTimers({ now: lateBerlinEvening, doNotFake: ['setImmediate', 'nextTick'] });
       try {
@@ -152,7 +156,7 @@ describe('ConsentService (SPEC-CONSENT-001)', () => {
       const decidedAt = new Date('2026-01-15T00:30:00Z');
       const checkedAt = new Date('2026-01-15T23:30:00Z');
       mockConsentRecordFindFirst.mockResolvedValue(
-        makeRecord({ decided_at: decidedAt, notice_version: 'v1' })
+        makeRecord({ decided_at: decidedAt, notice_version: CURRENT })
       );
       jest.useFakeTimers({ now: checkedAt, doNotFake: ['setImmediate', 'nextTick'] });
       try {
@@ -202,7 +206,7 @@ describe('ConsentService (SPEC-CONSENT-001)', () => {
       const result = await service.recordDecision('w1', 'worker', {
         consent_instance: 'daily-access-gate',
         decision: 'GRANTED',
-        notice_version: 'v1',
+        notice_version: CURRENT,
       });
 
       expect(mockAuditLogCreate).toHaveBeenCalledTimes(1);
@@ -221,7 +225,7 @@ describe('ConsentService (SPEC-CONSENT-001)', () => {
       const result = await service.recordDecision('w1', 'worker', {
         consent_instance: 'daily-access-gate',
         decision: 'DECLINED',
-        notice_version: 'v1',
+        notice_version: CURRENT,
       });
 
       expect(mockAuditLogCreate).toHaveBeenCalledWith(
@@ -241,7 +245,7 @@ describe('ConsentService (SPEC-CONSENT-001)', () => {
       await service.recordDecision('w1', 'worker', {
         consent_instance: 'daily-access-gate',
         decision: 'DECLINED',
-        notice_version: 'v1',
+        notice_version: CURRENT,
       });
 
       expect(mockNotificationEnqueue).not.toHaveBeenCalled();

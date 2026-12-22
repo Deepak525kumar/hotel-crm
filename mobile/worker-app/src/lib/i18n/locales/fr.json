@@ -382,7 +382,8 @@
     "deleteAccountTitle": "Supprimer votre compte ?",
     "deleteAccountBody": "Votre compte est désactivé immédiatement et vous êtes déconnecté sur tous vos appareils. Votre responsable finalise ensuite la suppression. Les documents que la loi nous oblige à conserver, comme les fiches de paie et les contrats, sont conservés pendant la durée légale.",
     "deleteAccountDone": "Votre compte a été désactivé. Votre responsable finalisera la suppression.",
-    "deleteAccountFailed": "Votre compte n'a pas pu être supprimé. Veuillez réessayer."
+    "deleteAccountFailed": "Votre compte n'a pas pu être supprimé. Veuillez réessayer.",
+    "privacyPolicy": "Politique de confidentialité"
   },
   "auth": {
     "login": "Se connecter",

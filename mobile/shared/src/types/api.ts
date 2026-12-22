@@ -858,12 +858,25 @@ export type ConsentStatus =
 // Response of POST /consent/request — the current notice to present before
 // a decision (no decision is recorded by this call). notice_content is
 // confirmed plain text server-side (no markdown/HTML), rendered verbatim.
+// Structured form of the same notice, for rendering with headings and
+// collapsible sections. Optional: an older backend omits it, and clients fall
+// back to `notice_content`. `sections[].body` is plain text; "\n" separates
+// lines and list lines start with "• ". `binding_note` is null in German.
+export interface StructuredNotice {
+  title: string;
+  summary: string;
+  sections: { heading: string; body: string }[];
+  footer: string;
+  binding_note: string | null;
+}
+
 export interface ConsentNotice {
   consent_instance: string;
   notice_version: string;
   notice_content: string;
   language: string;
   rtl: boolean;
+  notice?: StructuredNotice | null;
 }
 
 // Body of POST /consent/decisions (self-scoped; worker_id is never

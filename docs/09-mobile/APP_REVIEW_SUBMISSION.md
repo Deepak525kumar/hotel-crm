@@ -338,4 +338,12 @@ Also check, per app, before submitting:
 
   All of it is linked to the user, used for app functionality, and not
   used for tracking.
-- **Support URL** and **Privacy Policy URL** load without a login.
+- **Support URL** and **Privacy Policy URL** load without a login. The
+  Privacy Policy URL is `https://deepcleaninghub.de/privacy` (public, DE and
+  EN, from 2026-12-23). Every app also links to it from Settings (Profile in
+  the manager app), and the web sign-in page links to it.
+- **Daily data-protection notice.** Each person accepts a notice once a day
+  before using the app. From 1.0.6 it opens with a short summary, then
+  sections that expand, with Accept and Decline always visible, in the
+  person's language (German binding). A reviewer who taps Decline can still
+  accept, or tap Sign Out on the same screen.

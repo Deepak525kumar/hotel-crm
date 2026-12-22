@@ -4,6 +4,8 @@ import { ForbiddenError, ValidationError } from '../../lib/errors.js';
 import { invalidateConsentCache } from '../../lib/consent-gate-cache.js';
 import { logger } from '../../lib/logger.js';
 import { notificationService } from '../notifications/service.js';
+import { NOTICES_V2 } from './notice-v2/index.js';
+import { flattenNotice, type StructuredNotice } from './notice-v2/types.js';
 import {
   CONSENT_INSTANCE,
   DEFAULT_LANGUAGE,
@@ -34,7 +36,12 @@ import {
 // RULE-CONSENT-02's "new notice version always requires fresh acceptance"
 // falls directly out of comparing a worker's most recent GRANTED row's
 // notice_version against this constant.
-const CURRENT_NOTICE_VERSION = 'v1';
+//
+// v2 (A1, owner-approved 2026-12-23): the structured notice in six languages,
+// src/modules/consent/notice-v2/. v1 stays below, unchanged, for rollback:
+// setting this back to 'v1' serves v1 again and every accepted v2 decision
+// stops counting, exactly as a forward bump does.
+const CURRENT_NOTICE_VERSION: 'v1' | 'v2' = 'v2';
 
 // DPO-authored legal notice (FHM Hotelservice GmbH, Stand: Juni 2026),
 // replacing the structural placeholder that previously stood in this slot.
@@ -134,6 +141,12 @@ export interface RequestConsentResult {
   notice_content: string;
   language: SupportedLanguage;
   rtl: boolean;
+  /**
+   * v2 only, additive: the same notice as title/summary/sections for the 1.0.6
+   * apps. The 1.0.5 apps ignore it and render notice_content, which is this
+   * notice flattened to plain text in the same language.
+   */
+  notice: StructuredNotice | null;
 }
 
 export class ConsentService extends BaseService {
@@ -193,12 +206,29 @@ export class ConsentService extends BaseService {
       ? (preferredLanguage as SupportedLanguage)
       : DEFAULT_LANGUAGE;
 
+    if (CURRENT_NOTICE_VERSION === 'v2') {
+      // Six languages are translated (D20). Any other supported language gets
+      // the binding German, and `language` says so instead of claiming the
+      // requested one -- v1 answered "en" while serving German (WSTAFF-2).
+      const served: SupportedLanguage = NOTICES_V2[language] ? language : DEFAULT_LANGUAGE;
+      const notice = NOTICES_V2[served] as StructuredNotice;
+      return {
+        consent_instance: consentInstance,
+        notice_version: CURRENT_NOTICE_VERSION,
+        notice_content: flattenNotice(notice),
+        language: served,
+        rtl: (RTL_LANGUAGES as readonly string[]).includes(served),
+        notice,
+      };
+    }
+
     return {
       consent_instance: consentInstance,
       notice_version: CURRENT_NOTICE_VERSION,
       notice_content: NOTICE_CONTENT[language],
       language,
       rtl: (RTL_LANGUAGES as readonly string[]).includes(language),
+      notice: null,
     };
   }
 

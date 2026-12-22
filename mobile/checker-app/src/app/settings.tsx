@@ -1,4 +1,4 @@
-import { Alert, Pressable, StyleSheet, ScrollView } from 'react-native';
+import { Alert, Linking, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -15,6 +15,7 @@ import { translateApiError } from '@/lib/api-error-i18n';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuthStore } from '@/stores/auth-store';
 import { Spacing } from '@/constants/theme';
+import { PRIVACY_URL } from '@/constants/app-config';
 
 /**
  * Settings.
@@ -122,6 +123,18 @@ export default function SettingsScreen() {
             ]}
           >
             <ThemedText type="smallBold">{t('settings.resetPassword')}</ThemedText>
+          </Pressable>
+          <ThemedView style={styles.separator} />
+          {/* The public privacy policy (A2, owner D1, 2026-12-23). */}
+          <Pressable
+            onPress={() => void Linking.openURL(PRIVACY_URL)}
+            accessibilityRole="link"
+            style={({ pressed }) => [
+              styles.resetRow,
+              { borderColor: theme.backgroundSelected, opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
+            <ThemedText type="smallBold">{t('settings.privacyPolicy')}</ThemedText>
           </Pressable>
           <ThemedView style={styles.separator} />
           <Pressable

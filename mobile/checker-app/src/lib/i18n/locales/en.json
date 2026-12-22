@@ -382,7 +382,8 @@
     "deleteAccountTitle": "Delete your account?",
     "deleteAccountBody": "Your account is switched off straight away and you are signed out on every device. Your manager then completes the deletion. Records the law requires us to keep, such as payslips and contracts, are kept for the legal retention period.",
     "deleteAccountDone": "Your account has been switched off. Your manager will complete the deletion.",
-    "deleteAccountFailed": "Your account could not be deleted. Please try again."
+    "deleteAccountFailed": "Your account could not be deleted. Please try again.",
+    "privacyPolicy": "Privacy policy"
   },
   "auth": {
     "login": "Log in",

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { ConsentNoticeCard } from '@/components/consent/ConsentNoticeCard';
+import { ConsentDecisionBar, ConsentNoticeBody } from '@/components/consent/ConsentNoticeCard';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, setOnConsentRequired } from '@/lib/api';
@@ -250,9 +250,7 @@ export function ConsentGate({ children }: { children: React.ReactNode }) {
           </ThemedView>
         ) : null}
 
-        {notice ? (
-          <ConsentNoticeCard notice={notice} deciding={deciding} onDecide={decide} />
-        ) : null}
+        {notice ? <ConsentNoticeBody notice={notice} /> : null}
 
         {/* The gate replaces the whole stack, so Settings and its Sign Out are
             out of reach from here. Before 1.0.6 a person who declined, or an
@@ -270,6 +268,14 @@ export function ConsentGate({ children }: { children: React.ReactNode }) {
           </ThemedText>
         </Pressable>
       </ScrollView>
+
+      {/* Outside the ScrollView so Grant and Decline stay in reach while the
+          notice scrolls. */}
+      {notice ? (
+        <ThemedView style={styles.decisionBar} testID="consent-decision-bar">
+          <ConsentDecisionBar deciding={deciding} onDecide={decide} />
+        </ThemedView>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -283,4 +289,5 @@ const styles = StyleSheet.create({
   card: { padding: Spacing.two, borderRadius: Spacing.two, gap: Spacing.one },
   retry: { paddingVertical: Spacing.one },
   signOut: { alignSelf: 'center', paddingVertical: Spacing.two, paddingHorizontal: Spacing.three },
+  decisionBar: { padding: Spacing.two },
 });
