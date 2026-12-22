@@ -18,6 +18,7 @@ import '@hotel-crm/mobile-shared/src/lib/i18n';
 
 import { AuthGuard } from '@/components/AuthGuard';
 import { ConsentGate } from '@/components/consent/ConsentGate';
+import { useLocaleReconcile } from '@/hooks/use-locale-reconcile';
 import { ChatLauncher } from '@/components/ChatLauncher';
 
 SplashScreen.preventAutoHideAsync();
@@ -47,8 +48,6 @@ export default function RootLayout() {
   const hydrateLocale = useLocaleStore((s) => s.hydrate);
   const hydrateTheme = useThemeStore((s) => s.hydrate);
   const themeHydrated = useThemeStore((s) => s.hydrated);
-  const reconcileLocale = useLocaleStore((s) => s.reconcileFromServer);
-  const localeReconciled = useLocaleStore((s) => s.reconciled);
 
   useEffect(() => {
     initialize();
@@ -70,10 +69,8 @@ export default function RootLayout() {
   // Once auth resolves, the stored preference wins over the cached and
   // device-negotiated guess. Runs whichever way auth settles, so the login
   // screen is translated for a signed-out manager too.
-  useEffect(() => {
-    if (!isInitialized || localeReconciled) return;
-    void reconcileLocale(user?.preferred_language ?? null);
-  }, [isInitialized, localeReconciled, user?.preferred_language, reconcileLocale]);
+  // Once per signed-in identity: see the hook for why not once per launch.
+  useLocaleReconcile(isInitialized, user);
 
   // Waits for the stored theme as well as auth. Without it the app paints in
   // the OS scheme for however long storage takes, so a manager who chose dark

@@ -33,7 +33,7 @@ import { useConsentRevisionStore } from '@/stores/consent-store';
  * must not cost someone their working day.
  */
 export function ConsentGate({ children }: { children: React.ReactNode }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const theme = useTheme();
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
@@ -57,6 +57,14 @@ export function ConsentGate({ children }: { children: React.ReactNode }) {
   const statusUserRef = useRef<string | null>(user?.id ?? null);
 
   const isAdmin = user?.role === 'admin';
+  // Which language to ask the notice in. With a stored preference the server
+  // already serves that one (ADR-068) and the root layout switches the UI to
+  // match, so send nothing. Without one the server falls back to German while
+  // the app speaks the phone's language: found 2026-12-23 on the 1.0.6
+  // simulator pass, a worker with an English phone and no saved preference
+  // met a German notice under English buttons. v2 has the notice in six
+  // languages (A1), so ask in the one on screen.
+  const noticeLanguage = user?.preferred_language ? undefined : i18n.language;
 
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     // A background re-check must not flash a full-screen spinner over a screen
@@ -82,10 +90,11 @@ export function ConsentGate({ children }: { children: React.ReactNode }) {
       setStatus(s);
       // Pre-fetch the notice whenever consent is not already granted, so the
       // worker lands directly on readable text rather than an extra tap. The
-      // server serves it in their preferred language (ADR-068).
+      // server serves it in their stored preferred language (ADR-068), or in the app's
+      // language when none is stored (see noticeLanguage).
       if (s.status !== 'granted') {
         try {
-          setNotice(await api.consent.requestNotice(DAILY_ACCESS_GATE_INSTANCE));
+          setNotice(await api.consent.requestNotice(DAILY_ACCESS_GATE_INSTANCE, noticeLanguage));
         } catch (e) {
           // Status IS known and says we are gated -- only the notice text
           // failed. Keep the wall (with a retry) rather than failing open:
@@ -101,7 +110,7 @@ export function ConsentGate({ children }: { children: React.ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [t, noticeLanguage]);
 
   useEffect(() => {
     if (!user || isAdmin) {
