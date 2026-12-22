@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Alert,
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,6 +13,7 @@ import { useAuthStore, RoleNotAllowedError } from '@/stores/auth-store';
 import { Spacing } from '@/constants/theme';
 import { APP_NAME } from '@/constants/app-config';
 import { useTheme } from '@/hooks/use-theme';
+import { Button } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useTranslation } from 'react-i18next';
 import { translateApiError } from '../../lib/api-error-i18n';
@@ -28,10 +28,21 @@ export default function LoginScreen() {
   const params = useLocalSearchParams();
   const theme = useTheme();
 
+  // A loose shape check, not RFC 5322: it only has to catch what the server
+  // would reject as a malformed address, so the user sees a translated message
+  // instead of the server's raw validation text (CK-6, 2026-12-23).
+  const looksLikeEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+
   const handleLogin = async () => {
     setError(null);
+    // Mirrors the manager app's sign-in (2026-12-22): empty fields are refused
+    // before the request, and the email is trimmed.
     if (!email.trim() || !password.trim()) {
       setError(t("auth.credentialsRequired"));
+      return;
+    }
+    if (!looksLikeEmail(email.trim())) {
+      setError(t('auth.loginFailed'));
       return;
     }
     try {
@@ -50,6 +61,13 @@ export default function LoginScreen() {
             ? t('auth.tooManyAttemptsRetry', { seconds: err.retryAfterSeconds })
             : t('auth.tooManyAttempts'),
         );
+      } else if (err instanceof ApiError && err.code === 'VALIDATION_ERROR') {
+        // CK-6 (2026-12-23): the server's own text here is "Request body
+        // validation failed", which is English and says nothing to a checker.
+        // translateApiError would show it verbatim, because server messages are
+        // trusted as already localised. Wrong passwords are 401s and keep the
+        // server's message below.
+        setError(t('auth.loginFailed'));
       } else if (err instanceof ApiError) {
         setError(translateApiError(err, t));
       } else {
@@ -102,7 +120,12 @@ export default function LoginScreen() {
             placeholder={t("auth.email")}
             placeholderTextColor={theme.textSecondary}
             value={email}
-            onChangeText={setEmail}
+            onChangeText={(v) => {
+              setEmail(v);
+              // A stale error under a field being corrected reads as if the new
+              // input were wrong too (same rule as the manager app's login).
+              if (error) setError(null);
+            }}
             autoCapitalize="none"
             // Autocorrect can rewrite an address outright (a domain
             // "corrected" to a dictionary word), which fails the same
@@ -125,7 +148,10 @@ export default function LoginScreen() {
             placeholder={t("auth.passwordPlaceholder")}
             placeholderTextColor={theme.textSecondary}
             value={password}
-            onChangeText={setPassword}
+            onChangeText={(v) => {
+              setPassword(v);
+              if (error) setError(null);
+            }}
             secureTextEntry
             // React Native defaults autoCapitalize to "sentences". On iOS a
             // secure field still applies it, so the first character of a typed
@@ -146,19 +172,10 @@ export default function LoginScreen() {
             </ThemedText>
           )}
 
-          <Pressable
-            onPress={handleLogin}
-            disabled={isLoading}
-            style={({ pressed }) => [{ opacity: pressed || isLoading ? 0.7 : 1 }]}
-          >
-            <ThemedView type="backgroundElement" style={styles.button}>
-              {isLoading ? (
-                <ActivityIndicator color={theme.text} />
-              ) : (
-                <ThemedText type="smallBold">{t("auth.signIn")}</ThemedText>
-              )}
-            </ThemedView>
-          </Pressable>
+          {/* UI-1 (2026-12-23): was a near-white panel with dark text, which read as
+              a disabled control. The shared Button is the filled primary action
+              and handles disabled and loading state itself. */}
+          <Button label={t('auth.signIn')} onPress={() => void handleLogin()} loading={isLoading} />
 
           <Pressable onPress={handleForgotPassword} style={styles.forgotPasswordContainer}>
             <ThemedText type="small" themeColor="textSecondary" style={styles.forgotPasswordText}>{t("auth.forgotPassword")}</ThemedText>
@@ -201,13 +218,6 @@ const styles = StyleSheet.create({
   },
   errorText: {
     textAlign: 'center',
-  },
-  button: {
-    height: 48,
-    borderRadius: Spacing.two,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: Spacing.two,
   },
   forgotPasswordContainer: {
     alignItems: 'center',

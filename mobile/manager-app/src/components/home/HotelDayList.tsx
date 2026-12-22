@@ -132,7 +132,10 @@ function HotelSection({
         accessibilityLabel={h.hotelName ?? '—'}
         style={styles.header}
       >
-        <ThemedText type="smallBold" numberOfLines={1} style={styles.text}>
+        {/* Audit MA-6 (2026-12-20): the name was squeezed out of the collapsed
+            header. The header is a column, so the name takes full width here
+            rather than the row-layout `flex: 1` that PersonRow needs. */}
+        <ThemedText type="smallBold" numberOfLines={1} style={styles.name}>
           {open ? '▾ ' : '▸ '}
           {h.hotelName ?? '—'}
         </ThemedText>
@@ -200,6 +203,7 @@ export function HotelDayList({
 
 const styles = StyleSheet.create({
   header: { gap: Spacing.two, paddingVertical: Spacing.one, minHeight: 44 },
+  name: { alignSelf: 'stretch' },
   counts: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
   row: { paddingVertical: Spacing.two, paddingHorizontal: Spacing.one, gap: Spacing.one },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },

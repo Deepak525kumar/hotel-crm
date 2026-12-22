@@ -1,3 +1,4 @@
+import { ORLA_CLEARANCE } from '@/components/ChatLauncher';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -403,7 +404,7 @@ const styles = StyleSheet.create({
     // No top padding: the pinned block above already ends with its own
     // bottom padding, and keeping both put a visible gap between the input
     // and the first thing it produces.
-    paddingBottom: Spacing.six,
+    paddingBottom: ORLA_CLEARANCE,
     gap: Spacing.two,
   },
   headerRow: {

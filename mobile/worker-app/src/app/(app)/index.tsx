@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { formatDay } from '@/lib/calendar-dates';
+import { ORLA_CLEARANCE } from '@/components/ChatLauncher';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -244,7 +245,7 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   safeArea: { flex: 1 },
-  content: { paddingHorizontal: Spacing.three, paddingTop: Spacing.three, paddingBottom: Spacing.six, gap: Spacing.two },
+  content: { paddingHorizontal: Spacing.three, paddingTop: Spacing.three, paddingBottom: ORLA_CLEARANCE, gap: Spacing.two },
   header: { gap: Spacing.half, marginBottom: Spacing.two },
   loader: { marginTop: Spacing.five },
   statsGrid: { flexDirection: 'row', gap: Spacing.two },

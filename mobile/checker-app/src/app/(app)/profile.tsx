@@ -8,6 +8,7 @@ import { SymbolView } from 'expo-symbols';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { NotificationBell } from '@/components/NotificationBell';
+import { ORLA_CLEARANCE } from '@/components/ChatLauncher';
 import { UserAvatar } from '@/components/UserAvatar';
 import { Badge, Button, Card, ListRow, SectionHeader } from '@/components/ui';
 import { useAuthStore } from '@/stores/auth-store';
@@ -48,7 +49,7 @@ export default function ProfileScreen() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: ORLA_CLEARANCE }]} showsVerticalScrollIndicator={false}>
           <View style={styles.headerRow}>
             <ThemedText type="title">{t('profile.title')}</ThemedText>
             <View style={styles.headerActions}>

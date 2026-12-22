@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ORLA_CLEARANCE } from '@/components/ChatLauncher';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -186,7 +187,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: Spacing.three,
     paddingTop: Spacing.three,
-    paddingBottom: Spacing.six,
+    paddingBottom: ORLA_CLEARANCE,
     gap: Spacing.two,
   },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },

@@ -40,13 +40,13 @@ export function mapsUrlFor(hotel: MappableHotel, platform: MapPlatform): string 
     const coords = `${hotel.latitude},${hotel.longitude}`;
     // The label is what the pin is called once the map app opens.
     const label = encodeURIComponent(hotel.name);
-    if (platform === 'ios') return `http://maps.apple.com/?ll=${coords}&q=${label}`;
+    if (platform === 'ios') return `https://maps.apple.com/?ll=${coords}&q=${label}`;
     if (platform === 'android') return `geo:${coords}?q=${coords}(${label})`;
     return `https://www.google.com/maps/search/?api=1&query=${coords}`;
   }
 
   const query = encodeURIComponent(formatHotelAddress(hotel));
-  if (platform === 'ios') return `http://maps.apple.com/?q=${query}`;
+  if (platform === 'ios') return `https://maps.apple.com/?q=${query}`;
   // geo:0,0?q=<address> is the documented form for an address-only search.
   if (platform === 'android') return `geo:0,0?q=${query}`;
   return `https://www.google.com/maps/search/?api=1&query=${query}`;

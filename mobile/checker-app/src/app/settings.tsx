@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BackLink } from '@/components/BackLink';
+import { ORLA_CLEARANCE } from '@/components/ChatLauncher';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { ThemePicker } from '@/components/ThemePicker';
 import { api } from '@/lib/api';
@@ -68,7 +69,7 @@ export default function SettingsScreen() {
         <ThemedText type="subtitle" style={styles.header}>
           {t('settings.title', 'Settings')}
         </ThemedText>
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: ORLA_CLEARANCE }]} showsVerticalScrollIndicator={false}>
           <ThemePicker />
           <ThemedView style={styles.separator} />
           <LanguagePicker />

@@ -30,6 +30,7 @@ import {
 
 import { ActionCard } from '@/components/ActionCard';
 import { DayShape } from '@/components/DayShape';
+import { LAUNCHER_CLEARANCE } from '@/components/ChatLauncher';
 import { HotelPicker } from '@/components/HotelPicker';
 import { ScopeNote } from '@/components/ScopeNote';
 import { HotelDayList, type RowActions } from '@/components/home/HotelDayList';
@@ -51,7 +52,7 @@ import {
   weekKeys,
 } from '@/lib/dashboard';
 import { fulfilPayslip } from '@/lib/dashboard-actions';
-import { hotelFilterFor } from '@/lib/hotel-filter';
+import { canChooseHotel, hotelFilterFor } from '@/lib/hotel-filter';
 import { todayInBerlin } from '@/lib/today';
 
 const PAGE = 100;
@@ -288,8 +289,11 @@ export default function Home() {
           }
         >
           <ScreenHeader title={t('nav.home')} action={<NotificationBell />} />
-          <ScopeNote scope={scope} />
-          <HotelPicker scope={scope} value={hotelId} onChange={setHotelId} />
+          {canChooseHotel(scope) ? (
+            <HotelPicker scope={scope} value={hotelId} onChange={setHotelId} />
+          ) : (
+            <ScopeNote scope={scope} />
+          )}
 
           {/* 1 — today, by name */}
           <SectionHeader title={t('dashboard.todayTitle')} />
@@ -465,7 +469,11 @@ const styles = StyleSheet.create({
   content: {
     padding: Spacing.three,
     gap: Spacing.three,
-    paddingBottom: BottomTabInset,
+    // The last card ("Off today" names, the week strip) must scroll clear of
+    // the floating Orla button, which sits above the tab bar here. Audit
+    // MA-8 / RM-A13 (2026-12-20): the names at the end of the card were hidden
+    // under it. The tab-bar inset stays as the floor.
+    paddingBottom: Math.max(BottomTabInset, LAUNCHER_CLEARANCE),
     maxWidth: MaxContentWidth,
     width: '100%',
     alignSelf: 'center',

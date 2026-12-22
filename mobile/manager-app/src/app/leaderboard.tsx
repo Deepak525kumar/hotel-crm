@@ -20,8 +20,9 @@ import {
 } from '@hotel-crm/mobile-shared';
 
 import { BackLink } from '@/components/BackLink';
+import { LAUNCHER_CLEARANCE } from '@/components/ChatLauncher';
 import { HotelPicker } from '@/components/HotelPicker';
-import { hotelFilterFor } from '@/lib/hotel-filter';
+import { canChooseHotel, hotelFilterFor } from '@/lib/hotel-filter';
 import { ScopeNote } from '@/components/ScopeNote';
 import { score } from '@/lib/format-metrics';
 
@@ -73,8 +74,11 @@ export default function Leaderboard() {
             title={t('nav.leaderboard')}
             subtitle={t('leaderboard.topPerformers')}
           />
-          <ScopeNote scope={scope} />
-          <HotelPicker scope={scope} value={hotelId} onChange={setHotelId} />
+          {canChooseHotel(scope) ? (
+            <HotelPicker scope={scope} value={hotelId} onChange={setHotelId} />
+          ) : (
+            <ScopeNote scope={scope} />
+          )}
 
           {isLoading ? (
             <SkeletonList rows={8} />
@@ -120,6 +124,9 @@ const styles = StyleSheet.create({
   content: {
     padding: Spacing.three,
     gap: Spacing.three,
+    // Audit MA-8 / RM-A13 (2026-12-20): row 8 of the ranking sat under the
+    // floating Orla button; reserve the same space the room board reserves.
+    paddingBottom: LAUNCHER_CLEARANCE,
     maxWidth: MaxContentWidth,
     width: '100%',
     alignSelf: 'center',

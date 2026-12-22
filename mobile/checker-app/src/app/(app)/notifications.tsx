@@ -9,6 +9,7 @@ import useSWR from 'swr';
 import { NOTIFICATIONS_KEY } from '@/app/notification/[id]';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { ORLA_CLEARANCE } from '@/components/ChatLauncher';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
@@ -123,7 +124,7 @@ export default function NotificationsScreen() {
               </View>
             }
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
-            contentContainerStyle={styles.list}
+            contentContainerStyle={[styles.list, { paddingBottom: ORLA_CLEARANCE }]}
             showsVerticalScrollIndicator={false}
           />
         )}

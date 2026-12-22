@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import { BackLink } from '@/components/BackLink';
+import { ORLA_CLEARANCE } from '@/components/ChatLauncher';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { SectionHeader } from '@/components/ui';
@@ -104,7 +105,7 @@ export function InspectionBoard({ board, onRefresh }: { board: Board; onRefresh:
       <SafeAreaView style={styles.safeArea}>
         <BackLink />
         <ScrollView
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[styles.content, { paddingBottom: ORLA_CLEARANCE }]}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
         >
           <ThemedText type="title" accessibilityRole="header">

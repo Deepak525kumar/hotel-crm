@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Spacing } from '@/constants/theme';
 import { ScreenHeader } from '@/components/ui';
 import { NotificationBell } from '@/components/NotificationBell';
+import { ORLA_CLEARANCE } from '@/components/ChatLauncher';
 
 const MEDALS = ['🥇', '🥈', '🥉'];
 
@@ -139,7 +140,10 @@ export default function LeaderboardScreen() {
         data={entries}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
-        contentContainerStyle={entries.length === 0 ? { flex: 1 } : undefined}
+        contentContainerStyle={{
+          paddingBottom: ORLA_CLEARANCE,
+          ...(entries.length === 0 ? { flex: 1 } : {}),
+        }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

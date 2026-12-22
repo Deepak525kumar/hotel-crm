@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { POLL_INTERVAL_MS } from '@/constants/polling';
+import { ORLA_CLEARANCE } from '@/components/ChatLauncher';
 import { matchesShift, SEARCH_THRESHOLD } from '@/lib/check-search';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -224,7 +225,7 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   header: { marginBottom: Spacing.three },
   loader: { marginTop: Spacing.six },
-  list: { gap: Spacing.two, paddingBottom: Spacing.six },
+  list: { gap: Spacing.two, paddingBottom: ORLA_CLEARANCE },
   cardRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.two },
   flex: { flex: 1 },
 });

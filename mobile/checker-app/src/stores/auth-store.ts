@@ -77,6 +77,9 @@ interface AuthState {
   initialize: () => Promise<void>;
 }
 
+// Upper bound on the server-side revoke during sign-out (W-006, 2026-12-23).
+export const LOGOUT_TIMEOUT_MS = 5000;
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   accessToken: null,
@@ -191,10 +194,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
+    // W-006 (2026-12-20 traversal; fixed 2026-12-23): this awaited the server
+    // revocation with no timeout before clearing anything, so on a weak hotel
+    // network Sign Out sat in its loading state and taps did nothing. Bounded,
+    // not fire-and-forget: clearing the tokens first could send the revoke
+    // without its bearer token and leave the refresh token alive on the
+    // server. Same as worker-app (twins, mobile/shared/MIGRATION.md).
     try {
-      await api.auth.logout();
+      await settleWithin(api.auth.logout(), LOGOUT_TIMEOUT_MS);
     } catch {
-      // ignore – clear local state regardless
+      // ignore -- clear local state regardless
     }
     setAccessToken(null);
     setRefreshToken(null);

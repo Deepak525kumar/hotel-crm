@@ -7,6 +7,7 @@ import { Alert,
   Pressable,
   StyleSheet,
   TextInput,
+  View,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { ThemedText } from '@/components/themed-text';
@@ -155,13 +156,20 @@ export default function LoginScreen() {
             disabled={isLoading}
             style={({ pressed }) => [{ opacity: pressed || isLoading ? 0.7 : 1 }]}
           >
-            <ThemedView type="backgroundElement" style={styles.button}>
+            {/* W-UI-1 (2026-12-20 traversal; fixed 2026-12-23): this was the
+                grey input-surface colour with default text, so the one
+                primary action read as disabled. It is the filled primary
+                button now, as the other primary actions are; the disabled
+                and loading behaviour above is unchanged. */}
+            <View style={[styles.button, { backgroundColor: theme.primary }]}>
               {isLoading ? (
-                <ActivityIndicator color={theme.text} />
+                <ActivityIndicator color={theme.onPrimary} />
               ) : (
-                <ThemedText type="smallBold">{t('auth.signIn')}</ThemedText>
+                <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>
+                  {t('auth.signIn')}
+                </ThemedText>
               )}
-            </ThemedView>
+            </View>
           </Pressable>
 
           <Pressable onPress={handleForgotPassword} style={styles.forgotPasswordContainer}>

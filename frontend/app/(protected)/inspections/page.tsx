@@ -172,11 +172,20 @@ function InspectionHistory() {
                         </span>
                       </TD>
                       <TD className="text-end">
-                        <Link href={`/assignments/${check.assignment_id}`}>
-                          <Button variant="secondary" size="sm">
-                            {t("common.details")}
-                          </Button>
-                        </Link>
+                        {/* 2026-12-23 (WSTAFF-5): only the management roles get
+                            this link. GET /assignments/:id is self-scoped for a
+                            checker -- the service answers 403 unless the checker
+                            was the worker on that shift -- so the link was a dead
+                            end. There is no check-detail route on the web yet, so
+                            a checker gets no Details action rather than one that
+                            fails. */}
+                        {scoped && (
+                          <Link href={`/assignments/${check.assignment_id}`}>
+                            <Button variant="secondary" size="sm">
+                              {t("common.details")}
+                            </Button>
+                          </Link>
+                        )}
                       </TD>
                     </tr>
                   ))}

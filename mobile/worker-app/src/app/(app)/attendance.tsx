@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { ORLA_CLEARANCE } from '@/components/ChatLauncher';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -171,7 +172,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   safeArea: { flex: 1, paddingHorizontal: Spacing.three, paddingTop: Spacing.three },
   loader: { marginTop: Spacing.five },
-  list: { gap: Spacing.two, paddingBottom: Spacing.five },
+  list: { gap: Spacing.two, paddingBottom: ORLA_CLEARANCE },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
   titleCol: { flex: 1, minWidth: 0 },
   times: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

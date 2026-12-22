@@ -41,7 +41,7 @@ describe('hasCoordinates', () => {
 describe('mapsUrlFor', () => {
   it('uses the address when there are no coordinates', () => {
     expect(mapsUrlFor(WITHOUT_COORDS, 'ios')).toBe(
-      'http://maps.apple.com/?q=Downtown%20Hotel%2C%201%20Main%20St%2C%20Berlin%2C%20Germany'
+      'https://maps.apple.com/?q=Downtown%20Hotel%2C%201%20Main%20St%2C%20Berlin%2C%20Germany'
     );
     expect(mapsUrlFor(WITHOUT_COORDS, 'android')).toBe(
       'geo:0,0?q=Downtown%20Hotel%2C%201%20Main%20St%2C%20Berlin%2C%20Germany'

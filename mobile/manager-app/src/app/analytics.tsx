@@ -23,7 +23,7 @@ import {
 
 import { BackLink } from '@/components/BackLink';
 import { HotelPicker } from '@/components/HotelPicker';
-import { hotelFilterFor } from '@/lib/hotel-filter';
+import { canChooseHotel, hotelFilterFor } from '@/lib/hotel-filter';
 import { Breakdown } from '@/components/Breakdown';
 import { StackedStat } from '@/components/DonutStat';
 import { TrendBar, TrendCard } from '@/components/TrendBar';
@@ -70,8 +70,11 @@ export default function Analytics() {
         >
           <BackLink />
           <ScreenHeader title={t('nav.analytics')} subtitle={t('analytics.description')} />
-          <ScopeNote scope={scope} />
-          <HotelPicker scope={scope} value={hotelId} onChange={setHotelId} />
+          {canChooseHotel(scope) ? (
+            <HotelPicker scope={scope} value={hotelId} onChange={setHotelId} />
+          ) : (
+            <ScopeNote scope={scope} />
+          )}
 
           {isLoading ? (
             <SkeletonList rows={6} />

@@ -340,7 +340,9 @@ export default function Housekeeping() {
             <SelectSheet
               label={t('fields.hotel')}
               placeholder={t('housekeeping.pickHotel')}
-              value={activeHotel}
+              // Audit RM-A4 (2026-12-20): the choice must stay on screen while the
+              // new hotel's board loads, so the picker reads the requested hotel.
+              value={hotelId ?? activeHotel}
               options={hotels.map((h) => ({ value: h.id, label: h.name }))}
               onChange={(id) => {
                 setEdits({});
@@ -374,7 +376,10 @@ export default function Housekeeping() {
           ) : error ? (
             <EmptyState title={translateApiError(error, t)} />
           ) : !data?.hotel ? (
-            <EmptyState title={t('housekeeping.pickHotel')} />
+            // Audit RM-A4 (2026-12-20): an RM with several hotels gets the
+            // picker above and nothing else; a second "Choose a hotel" row here
+            // was the duplicate. The empty state is kept only where there is no picker.
+            hotels.length > 1 ? null : <EmptyState title={t('housekeeping.pickHotel')} />
           ) : data.floors.length === 0 ? (
             <Card>
               <ThemedText type="smallBold">{t('housekeeping.noRoomsYet')}</ThemedText>

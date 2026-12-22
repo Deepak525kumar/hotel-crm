@@ -1,5 +1,6 @@
 import { Modal, TextInput, StyleSheet, FlatList, Pressable, View, ActivityIndicator, RefreshControl, Alert } from 'react-native';
 import { Calendar } from 'react-native-calendars';
+import { ORLA_CLEARANCE } from '@/components/ChatLauncher';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { ThemedText } from '@/components/themed-text';
@@ -577,7 +578,7 @@ const styles = StyleSheet.create({
   actionButton: { minWidth: 96, flexShrink: 1 },
   errorText: { marginBottom: Spacing.two },
   loader: { marginTop: Spacing.six },
-  list: { gap: Spacing.two, paddingBottom: Spacing.six },
+  list: { gap: Spacing.two, paddingBottom: ORLA_CLEARANCE },
   card: { borderRadius: Spacing.two, padding: Spacing.three },
   cardRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   // Lets a long position/hotel name truncate instead of shoving the status

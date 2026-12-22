@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ORLA_CLEARANCE } from '@/components/ChatLauncher';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -201,7 +202,7 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   headerText: { flex: 1 },
-  content: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.six, gap: Spacing.two },
+  content: { paddingHorizontal: Spacing.three, paddingBottom: ORLA_CLEARANCE, gap: Spacing.two },
   floor: { gap: Spacing.two },
   // Wrapping grid, not fixed columns: on a 320pt phone this gives three
   // tiles a row, on larger phones four or five, with no width maths.

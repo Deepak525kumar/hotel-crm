@@ -223,3 +223,26 @@ describe('logout()', () => {
     expect(mockSetRefreshToken).toHaveBeenCalledWith(null);
   });
 });
+
+// ---------------------------------------------------------------------------
+// logout() with a hanging server call (W-006, 2026-12-23)
+// ---------------------------------------------------------------------------
+
+describe('logout() when the server never answers', () => {
+  it('clears local state after the bounded wait instead of hanging', async () => {
+    jest.useFakeTimers();
+    try {
+      useAuthStore.setState({ ...storeReset, user: mockUser as never, accessToken: 'a', refreshToken: 'r' });
+      mockApi.auth.logout.mockReturnValue(new Promise(() => {}));
+
+      const done = useAuthStore.getState().logout();
+      await jest.advanceTimersByTimeAsync(5000);
+      await done;
+
+      expect(useAuthStore.getState().user).toBeNull();
+      expect(mockSecureStore.deleteItemAsync).toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});

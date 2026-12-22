@@ -14,6 +14,11 @@ import {
 } from '@/lib/api';
 import type { User } from '@/types/api';
 
+// Upper bound on the server-side revoke during sign-out. Long enough for a
+// normal round trip on mobile data; short enough that the button never sits
+// in its loading state for the OS's default socket timeout (W-006, 2026-12-23).
+export const LOGOUT_TIMEOUT_MS = 5000;
+
 /**
  * Warms expo-image's disk cache for the signed-in user's own photo right
  * after sign-in/session-restore, so the profile screen never shows a blank
@@ -152,8 +157,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
+    // W-006 (2026-12-20 traversal; fixed 2026-12-23): api.auth.logout() has no
+    // timeout of its own, and local tokens are only cleared after it settles.
+    // On a poor hotel network the call hung, the Sign Out button stayed in its
+    // disabled loading state, and taps during that window did nothing visible.
+    // The server revoke is best effort, so it is bounded and local sign-out
+    // never waits on it longer than LOGOUT_TIMEOUT_MS.
     try {
-      await api.auth.logout();
+      await settleWithin(api.auth.logout(), LOGOUT_TIMEOUT_MS);
     } catch {
       // ignore – clear local state regardless
     }

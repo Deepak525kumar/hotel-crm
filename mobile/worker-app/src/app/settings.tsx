@@ -1,5 +1,6 @@
 import { Alert, StyleSheet, ScrollView } from 'react-native';
 import { useState } from 'react';
+import { ORLA_CLEARANCE } from '@/components/ChatLauncher';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -94,7 +95,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   safeArea: { flex: 1 },
   header: { paddingHorizontal: Spacing.three, marginBottom: Spacing.two },
-  content: { padding: Spacing.three, paddingBottom: Spacing.five },
+  content: { padding: Spacing.three, paddingBottom: ORLA_CLEARANCE },
   separator: { height: Spacing.four },
   footer: { marginTop: Spacing.three },
 });

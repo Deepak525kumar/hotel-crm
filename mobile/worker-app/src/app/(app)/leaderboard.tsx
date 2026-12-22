@@ -1,5 +1,6 @@
 import { starString } from '@/lib/stars';
 import { RatingTierBadge } from '@/components/RatingTierBadge';
+import { ORLA_CLEARANCE } from '@/components/ChatLauncher';
 import { useEffect, useState, useCallback } from 'react';
 import {
   View,
@@ -139,7 +140,7 @@ export default function LeaderboardScreen() {
         data={entries}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
-        contentContainerStyle={entries.length === 0 ? { flex: 1 } : undefined}
+        contentContainerStyle={{ paddingBottom: ORLA_CLEARANCE, ...(entries.length === 0 ? { flex: 1 } : {}) }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

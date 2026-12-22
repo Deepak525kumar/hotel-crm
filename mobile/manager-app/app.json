@@ -24,7 +24,7 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSMicrophoneUsageDescription": "Orla uses the microphone so you can speak a message to the assistant instead of typing it.",
-        "NSSpeechRecognitionUsageDescription": "Orla turns what you say into text so you can ask about your team without typing."
+        "NSSpeechRecognitionUsageDescription": "Used only when you tap the microphone to dictate a message to Orla. Speech may be processed by Apple to turn it into text."
       }
     },
     "android": {
@@ -64,7 +64,7 @@
       "expo-localization",
       "expo-font",
       "expo-image",
-      "expo-secure-store",
+      ["expo-secure-store", { "faceIDPermission": false }],
       "expo-status-bar",
       "expo-web-browser",
       [

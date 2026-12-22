@@ -46,16 +46,21 @@ export function HotelPicker({
 
   if (!choosable) return null;
 
+  const active = (data ?? []).filter((hotel) => hotel.is_active);
+  // Audit RM-A3 (2026-12-20): "All" alone did not say which hotels it covers.
+  // The count is shown once the list has loaded; until then it is plain "All".
+  const allText = t('common.all');
   const options = [
-    { value: ALL_HOTELS, label: allLabel ?? t('common.all') },
-    ...(data ?? [])
-      .filter((hotel) => hotel.is_active)
-      .map((hotel) => ({ value: hotel.id, label: hotel.name, hint: hotel.city })),
+    { value: ALL_HOTELS, label: allLabel ?? (data ? `${allText} (${active.length})` : allText) },
+    ...active.map((hotel) => ({ value: hotel.id, label: hotel.name, hint: hotel.city })),
   ];
+  // Audit RM-A3 (2026-12-20): the teal scope chip read as a tag, not a control.
+  // The label now names what the picker narrows, so it reads as the scope picker.
+  const scopeName = scope.kind === 'group' ? t('nav.hotelGroups') : t('analytics.platformOverview');
 
   return (
     <SelectSheet
-      label={label ?? t('analytics.scope')}
+      label={label ?? `${t('analytics.scope')}: ${scopeName}`}
       value={value ?? ALL_HOTELS}
       options={options}
       // '__all__' is a sentinel for "no filter", not a hotel id. Sending it as

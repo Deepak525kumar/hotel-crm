@@ -13,6 +13,9 @@ jest.mock('@/lib/api', () => ({
 }));
 jest.mock('@/components/NotificationBell', () => ({ NotificationBell: () => null }));
 jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
+// The screen imports ORLA_CLEARANCE from the launcher module, which imports these stores; neither is under test here.
+jest.mock('@/stores/auth-store', () => ({ useAuthStore: () => null }));
+jest.mock('@/stores/chatbot-store', () => ({ useChatbotStore: () => ({ available: null, probe: () => {} }) }));
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const Screen = require('@/app/(app)/leaderboard').default;

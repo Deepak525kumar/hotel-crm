@@ -5,6 +5,7 @@ import useSWR from 'swr';
 import { useTranslation } from 'react-i18next';
 import { POLL_INTERVAL_MS } from '@/constants/polling';
 import { NotificationBell } from '@/components/NotificationBell';
+import { ORLA_CLEARANCE } from '@/components/ChatLauncher';
 import { assignmentStatusTone } from '@/lib/assignment-status-tone';
 import { useTheme } from '@/hooks/use-theme';
 import { SymbolView } from 'expo-symbols';
@@ -159,7 +160,7 @@ export default function ScheduleScreen() {
             refreshControl={
               <RefreshControl refreshing={refreshing} onRefresh={() => void mutate()} />
             }
-            contentContainerStyle={styles.list}
+            contentContainerStyle={[styles.list, { paddingBottom: ORLA_CLEARANCE }]}
             showsVerticalScrollIndicator={false}
           />
         )}

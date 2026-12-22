@@ -1,5 +1,6 @@
 import { StyleSheet, FlatList, TextInput, Pressable, ActivityIndicator, RefreshControl, View } from 'react-native';
 import { formatDay } from '@/lib/calendar-dates';
+import { ORLA_CLEARANCE } from '@/components/ChatLauncher';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'expo-router';
@@ -182,7 +183,7 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, paddingHorizontal: Spacing.four, paddingTop: Spacing.four },
   search: { borderRadius: Spacing.two, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, marginBottom: Spacing.three, fontSize: 14 },
   loader: { marginTop: Spacing.six },
-  list: { gap: Spacing.two, paddingBottom: Spacing.six },
+  list: { gap: Spacing.two, paddingBottom: ORLA_CLEARANCE },
   sectionLabel: { marginTop: Spacing.two, marginBottom: Spacing.one },
   card: { borderRadius: Spacing.two, padding: Spacing.three, gap: Spacing.one, marginBottom: Spacing.two },
   offerCard: { borderLeftWidth: 4, borderLeftColor: '#3182CE' },

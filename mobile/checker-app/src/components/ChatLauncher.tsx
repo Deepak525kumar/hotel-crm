@@ -37,6 +37,22 @@ export function hiddenOn(segments: readonly string[]): boolean {
 }
 // React Navigation's default bottom tab bar height before the safe-area inset.
 const TAB_BAR_HEIGHT = 56;
+// The pill's padding plus one line of its label.
+const ORLA_BUTTON_HEIGHT = Spacing.three * 2 + 20;
+
+/**
+ * Bottom padding a scrolling screen needs so its last row can be scrolled
+ * clear of the floating button. Found 2026-12-23 (audit W-R20/W-R10, the
+ * checker copy of the same layout): the footer and last list item sat under
+ * the pill on Home, Schedule, Notifications, Leaderboard, the inspection
+ * board, Settings and Profile.
+ *
+ * Deliberately the worst case: the tab-screen offset (tab bar plus the
+ * button's gap) is used even off the tabs, and the device's safe-area inset
+ * is left out. Over-padding costs a little space at the end of a list;
+ * under-padding leaves a row that cannot be reached.
+ */
+export const ORLA_CLEARANCE = TAB_BAR_HEIGHT + Spacing.three + ORLA_BUTTON_HEIGHT + Spacing.three;
 
 export function ChatLauncher() {
   const theme = useTheme();

@@ -23,7 +23,7 @@
       "buildNumber": "6",
       "infoPlist": {
         "NSMicrophoneUsageDescription": "Orla uses the microphone so you can speak a message to the assistant instead of typing it.",
-        "NSSpeechRecognitionUsageDescription": "Orla turns what you say into text so you can ask about your shifts without typing.",
+        "NSSpeechRecognitionUsageDescription": "Used only when you tap the microphone to dictate a message to Orla. Speech may be processed by Apple to turn it into text.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -66,20 +66,23 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Used only when you press Verify Location, to check whether you're at the hotel."
+          "locationWhenInUsePermission": "Used only when you check in to your shift, to confirm you are at the hotel.",
+          "locationAlwaysPermission": false,
+          "locationAlwaysAndWhenInUsePermission": false,
+          "motionUsagePermission": false
         }
       ],
       "expo-localization",
       "expo-font",
       "expo-image",
-      "expo-secure-store",
+      ["expo-secure-store", { "faceIDPermission": false }],
       "expo-status-bar",
       "expo-web-browser",
       [
         "expo-image-picker",
         {
-          "photosPermission": "Used only when you attach a photo to show that rework is done.",
-          "cameraPermission": "Used only when you take a photo to show that rework is done."
+          "photosPermission": "Used to take or attach a photo of a document or of a finished room.",
+          "cameraPermission": "Used to take or attach a photo of a document or of a finished room."
         }
       ],
       "expo-sharing",

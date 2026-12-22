@@ -37,6 +37,23 @@ export function hiddenOn(segments: readonly string[]): boolean {
 }
 // React Navigation's default bottom tab bar height before the safe-area inset.
 const TAB_BAR_HEIGHT = 56;
+// The pill's own height. Enforced as minHeight in the styles below, so this
+// number and the rendered button cannot drift apart.
+const ORLA_BUTTON_HEIGHT = 56;
+/**
+ * Bottom padding a scrolling screen needs so its last row can be read and
+ * tapped above the launcher. W-R20 (2026-12-20 traversal; fixed 2026-12-23):
+ * the button floated over the last item on Home, Schedule, Attendance,
+ * Leaderboard, Notifications, Rooms, Profile and the footer of Settings.
+ *
+ * Derived, not measured: the button sits Spacing.three above the bottom
+ * edge of the screen it is drawn on (or above the tab bar on tabs), and the
+ * scroll view ends at that same edge, so the overlap is button height plus
+ * that offset plus one more Spacing.three of margin. The safe-area inset
+ * cancels out of that arithmetic on both tabs and stack screens, so it is
+ * not a term here.
+ */
+export const ORLA_CLEARANCE = ORLA_BUTTON_HEIGHT + Spacing.three + Spacing.three;
 
 export function ChatLauncher() {
   const theme = useTheme();
@@ -109,6 +126,7 @@ const styles = StyleSheet.create({
     right: Spacing.three,
     paddingHorizontal: Spacing.four,
     paddingVertical: Spacing.three,
+    minHeight: ORLA_BUTTON_HEIGHT,
     borderRadius: Radius.full,
     // The badge sits beside the name rather than above it: a pill is easier
     // to hit one-handed than a tall stack, and these users are mid-shift.

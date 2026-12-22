@@ -57,6 +57,9 @@ interface AuthState {
   initialize: () => Promise<void>;
 }
 
+// Upper bound on the server-side revoke during sign-out (W-006, 2026-12-23).
+export const LOGOUT_TIMEOUT_MS = 5000;
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   accessToken: null,
@@ -152,8 +155,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
+    // W-006 (2026-12-20 traversal; fixed 2026-12-23 in all three apps): the
+    // revoke had no timeout, so on a weak network Sign Out sat in its loading
+    // state. Bounded, not fire-and-forget, so it still carries its token.
     try {
-      await api.auth.logout();
+      await settleWithin(api.auth.logout(), LOGOUT_TIMEOUT_MS);
     } catch {
       // ignore – clear local state regardless
     }

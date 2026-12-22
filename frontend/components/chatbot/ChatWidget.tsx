@@ -76,7 +76,7 @@ export function ChatWidget() {
              browser this app targets (iOS 15.4+, Chrome 108+).
              The bottom offset also clears the home-indicator inset, so the
              panel is not pinned under it on a notched phone. */
-          className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] right-4 z-40 flex h-[min(32rem,calc(100dvh-9rem))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-900 sm:right-6"
+          className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] end-4 z-40 flex h-[min(32rem,calc(100dvh-9rem))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-900 sm:end-6"
         >
           <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3 dark:border-gray-700">
             <div>
@@ -132,8 +132,13 @@ export function ChatWidget() {
            edge, and under the home indicator on a notched phone -- so the one
            control that opens the assistant is the one thing covered.
            `env(safe-area-inset-bottom)` is 0 everywhere it does not apply, so
-           this changes nothing on desktop. */
-        className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-blue-600 text-white shadow-lg transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 sm:right-6 dark:focus:ring-offset-gray-900"
+           this changes nothing on desktop.
+           SIDE, 2026-12-23 (WSTAFF-11): anchored with `end-*`, not `right-*`.
+           The sidebar sits on the start side, so in Arabic (RTL) it is on the
+           right and a right-anchored launcher covered its settings and language
+           controls. `end-*` follows the reading direction in both directions.
+           The panel above uses the same anchor so the two stay together. */
+        className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] end-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-blue-600 text-white shadow-lg transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 sm:end-6 dark:focus:ring-offset-gray-900"
       >
         {open ? (
           <X className="h-6 w-6" aria-hidden="true" />

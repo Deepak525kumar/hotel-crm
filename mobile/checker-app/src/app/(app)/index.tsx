@@ -18,6 +18,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Badge, Button, Card, EmptyState, ScreenHeader, SectionHeader, StatTile } from '@/components/ui';
 import { NotificationBell } from '@/components/NotificationBell';
+import { ORLA_CLEARANCE } from '@/components/ChatLauncher';
 import { assignmentStatusTone } from '@/lib/assignment-status-tone';
 import { greetingKeyForHour, workerDisplayName } from '@/lib/greeting';
 import { resolveCheckingEligibility, type CheckingBlockReason } from '@/lib/checking-eligibility';
@@ -152,7 +153,7 @@ export default function HomeScreen() {
       <SafeAreaView style={styles.safeArea}>
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[styles.content, { paddingBottom: ORLA_CLEARANCE }]}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
           <ScreenHeader
