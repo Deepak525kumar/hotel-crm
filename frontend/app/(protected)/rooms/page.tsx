@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { RoleGate } from "@/components/auth/RoleGate";
 import { useAssignments } from "@/hooks/useAssignments";
 import { useHotel } from "@/hooks/useHotels";
 import { useAsyncAction } from "@/hooks/useAsyncAction";
@@ -36,14 +37,13 @@ import type { RoomLog } from "@/lib/types";
  * memory, so nothing connected the two. The worker logs each room as they
  * finish it, and the checker's picker is built from exactly these entries.
  *
- * Not gated behind a RoleGate: `GET /rooms/mine` is self-scoped for every role
- * (it takes no worker id at all), so a checker or manager who opens this URL
- * sees their own — empty — log rather than a blank screen. The LOG INPUT is
- * worker-only, because `POST /rooms/assignments/:id/rooms` is
- * `requireRole('worker')` and offering it to anyone else would be a button
- * that can only 403.
+ * Worker-only since C11 (2026-12-20): it was left open on the grounds that
+ * `GET /rooms/mine` is self-scoped, so a checker or manager saw their own
+ * empty log -- which the audit read, three times over, as a broken screen.
+ * The LOG INPUT was already worker-only (`POST /rooms/assignments/:id/rooms`
+ * is `requireRole('worker')`); the check below stays as a second guard.
  */
-export default function RoomsPage() {
+function RoomsPageContent() {
   const { t } = useTranslation();
   const role = useAuthStore((s) => s.user?.role);
   const { data, isLoading, error, mutate } = useMyRooms();
@@ -460,5 +460,18 @@ function RemoveRoomModal({
         <FormError>{remove.error}</FormError>
       </div>
     </Modal>
+  );
+}
+
+/**
+ * Role gate (C11, 2026-12-20 full-traversal audit). The worker's own room log. It used to render for every role (an empty log for a checker, manager or RM: WSTAFF-14, WM-14, RM-NAV-1), which read as a broken screen; anyone else now gets a plain no-access message.
+ * Client-side only, as every gate here: the server scopes the data itself.
+ */
+export default function RoomsPage() {
+  const { t } = useTranslation();
+  return (
+    <RoleGate allow={["worker"]} fallback={<EmptyState title={t("errors.forbidden")} />}>
+      <RoomsPageContent />
+    </RoleGate>
   );
 }

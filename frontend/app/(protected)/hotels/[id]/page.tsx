@@ -26,10 +26,11 @@ import {
   PageHeader,
   Skeleton,
   TextLink,
+  EmptyState,
 } from "@/components/ui";
 import { BackLink } from "@/components/ui/BackLink";
 
-export default function HotelDetailPage() {
+function HotelDetailPageContent() {
   const { t } = useTranslation();
   const params = useParams<{ id: string }>();
   const id = params.id;
@@ -277,5 +278,18 @@ export default function HotelDetailPage() {
 
 
     </div>
+  );
+}
+
+/**
+ * Role gate (C11, 2026-12-20 full-traversal audit). As /hotels: not a worker screen (WSTAFF-3).
+ * Client-side only, as every gate here: the server scopes the data itself.
+ */
+export default function HotelDetailPage() {
+  const { t } = useTranslation();
+  return (
+    <RoleGate allow={["admin", "manager", "regional_manager", "checker"]} fallback={<EmptyState title={t("errors.forbidden")} />}>
+      <HotelDetailPageContent />
+    </RoleGate>
   );
 }

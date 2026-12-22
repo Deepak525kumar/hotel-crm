@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useWorkRequests } from "@/hooks/useWorkRequests";
 import { HotelFilter, hotelFilterFor } from "@/components/filters/HotelFilter";
 import { useHotel } from "@/hooks/useHotels";
-import { StaffingWriteGate } from "@/components/auth/RoleGate";
+import { StaffingWriteGate, RoleGate } from "@/components/auth/RoleGate";
 import { WorkRequestStatusBadge } from "@/components/work-requests/StatusBadge";
 import {
   Button,
@@ -65,7 +65,7 @@ function WorkRequestRow({ request: wr }: { request: WorkRequest }) {
   );
 }
 
-export default function WorkRequestsPage() {
+function WorkRequestsPageContent() {
   const { t } = useTranslation();
   const [status, setStatus] = useState<WorkRequestStatus | "">("");
   const [page, setPage] = useState(1);
@@ -175,5 +175,18 @@ export default function WorkRequestsPage() {
         disabled={isLoading}
       />
     </div>
+  );
+}
+
+/**
+ * Role gate (C11, 2026-12-20 full-traversal audit). Workers and checkers reached the staffing work-request list by URL (WSTAFF-4); it is a management screen with no counterpart in their apps. Job requests offered to staff live under /requests/broadcasts.
+ * Client-side only, as every gate here: the server scopes the data itself.
+ */
+export default function WorkRequestsPage() {
+  const { t } = useTranslation();
+  return (
+    <RoleGate allow={["admin", "manager", "regional_manager"]} fallback={<EmptyState title={t("errors.forbidden")} />}>
+      <WorkRequestsPageContent />
+    </RoleGate>
   );
 }

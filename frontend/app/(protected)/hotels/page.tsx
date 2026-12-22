@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useHotels } from "@/hooks/useHotels";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { HotelWriteGate } from "@/components/auth/RoleGate";
+import { HotelWriteGate, RoleGate } from "@/components/auth/RoleGate";
 import { useTranslation } from "react-i18next";
 import {
   ActiveBadge,
@@ -35,7 +35,7 @@ const ACTIVE_FILTERS = [
 
 const PER_PAGE = 20;
 
-export default function HotelsPage() {
+function HotelsPageContent() {
   const { t } = useTranslation();
   const [searchInput, setSearchInput] = useState("");
   const [active, setActive] = useState("");
@@ -169,5 +169,18 @@ export default function HotelsPage() {
         disabled={isLoading}
       />
     </div>
+  );
+}
+
+/**
+ * Role gate (C11, 2026-12-20 full-traversal audit). Workers saw every hotel's address and manager ids by typing /hotels (WSTAFF-3); the worker app has no hotels screen. Checkers keep it: the server already limits them to their group plus today's rostered hotels (D22).
+ * Client-side only, as every gate here: the server scopes the data itself.
+ */
+export default function HotelsPage() {
+  const { t } = useTranslation();
+  return (
+    <RoleGate allow={["admin", "manager", "regional_manager", "checker"]} fallback={<EmptyState title={t("errors.forbidden")} />}>
+      <HotelsPageContent />
+    </RoleGate>
   );
 }

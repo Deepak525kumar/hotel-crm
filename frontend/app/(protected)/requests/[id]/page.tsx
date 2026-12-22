@@ -7,7 +7,7 @@ import { useWorkRequest } from "@/hooks/useWorkRequests";
 import { useAsyncAction } from "@/hooks/useAsyncAction";
 import { useHotel } from "@/hooks/useHotels";
 import { ApiError, workRequestsApi } from "@/lib/api";
-import { StaffingWriteGate } from "@/components/auth/RoleGate";
+import { StaffingWriteGate, RoleGate } from "@/components/auth/RoleGate";
 import { WorkRequestStatusBadge } from "@/components/work-requests/StatusBadge";
 import { formatDateTime } from "@/lib/format";
 import { useTranslation } from "react-i18next";
@@ -25,10 +25,11 @@ import {
   Skeleton,
   TextLink,
   Textarea,
+  EmptyState,
 } from "@/components/ui";
 import { BackLink } from "@/components/ui/BackLink";
 
-export default function WorkRequestDetailPage() {
+function WorkRequestDetailPageContent() {
   const { t } = useTranslation();
   const params = useParams<{ id: string }>();
   const id = params.id;
@@ -267,5 +268,18 @@ export default function WorkRequestDetailPage() {
         />
       </Modal>
     </div>
+  );
+}
+
+/**
+ * Role gate (C11, 2026-12-20 full-traversal audit). As /requests (WSTAFF-4).
+ * Client-side only, as every gate here: the server scopes the data itself.
+ */
+export default function WorkRequestDetailPage() {
+  const { t } = useTranslation();
+  return (
+    <RoleGate allow={["admin", "manager", "regional_manager"]} fallback={<EmptyState title={t("errors.forbidden")} />}>
+      <WorkRequestDetailPageContent />
+    </RoleGate>
   );
 }

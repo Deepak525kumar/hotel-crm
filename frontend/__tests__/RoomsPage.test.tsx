@@ -186,7 +186,8 @@ describe("worker rooms page", () => {
     render(<RoomsPage />);
 
     expect(screen.queryByLabelText("Room number")).not.toBeInTheDocument();
-    expect(screen.getByText("No rooms logged yet today.")).toBeInTheDocument();
+    // C11 (2026-12-20): not an empty log that reads as broken, a plain no-access.
+    expect(screen.getByText("You do not have access to this.")).toBeInTheDocument();
   });
 
   it("suggests only rooms that match what is typed and are not already logged", async () => {
