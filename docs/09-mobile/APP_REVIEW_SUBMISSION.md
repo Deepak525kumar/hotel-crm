@@ -137,6 +137,9 @@ Because the app serves one company's employees, we are requesting Unlisted App D
 ACCOUNTS AND SIGN-IN
 There is no sign-up in the app. The employer creates each account and gives the employee their login. For that reason there is no in-app registration.
 
+DATA-PROTECTION NOTICE
+After signing in, the user sees the employer's data-protection notice for employees, which German employment law requires, and taps Grant to continue. It is shown once a day, in the device language, with German as the binding version. Decline keeps the app closed and offers Sign Out. The same information is public at https://deepcleaninghub.de/privacy, linked from Settings → Privacy policy. The app asks for notification permission only after this step.
+
 ACCOUNT DELETION
 The user can delete their account in the app: Settings → Delete account → confirm. The account is deactivated and the user signed out at once, and can no longer sign in. A deletion request goes to their manager, who completes it from the Deletion requests screen; the account's data is then handled under the employer's GDPR retention policy.
 
@@ -181,6 +184,9 @@ Because the app serves one company's employees, we are requesting Unlisted App D
 ACCOUNTS AND SIGN-IN
 There is no sign-up in the app. The company creates each manager's account. A manager can create accounts for their own staff (from the Team screen); this is employer provisioning, not consumer registration. For that reason there is no in-app registration.
 
+DATA-PROTECTION NOTICE
+After signing in, the user sees the employer's data-protection notice for employees, which German employment law requires, and taps Grant to continue. It is shown once a day, in the device language, with German as the binding version. Decline keeps the app closed and offers Sign Out. The same information is public at https://deepcleaninghub.de/privacy, linked from Profile → Privacy policy. The app asks for notification permission only after this step.
+
 ACCOUNT DELETION
 The user can delete their account in the app: Profile → Delete account → confirm. The account is deactivated and the user signed out at once, and can no longer sign in. A deletion request goes to their regional manager, who completes it from the Deletion requests screen; the account's data is then handled under the employer's GDPR retention policy. Managers and regional managers also complete their own staff's requests in this app (More → Deletion requests).
 
@@ -222,13 +228,16 @@ This app was not in the rejection. Submit it with this block from the start.
 
 ```text
 PURPOSE AND AUDIENCE
-FHM Checker is an internal app for quality inspectors employed by FHM Hotel Services, a contract cleaning company in Germany. Inspectors use it during their shift to inspect rooms cleaned by housekeepers, rate the work, send rooms back for rework, verify attendance, and see their own shifts. It is not for the general public.
+FHM Checker is an internal app for quality inspectors employed by FHM Hotel Services, a contract cleaning company in Germany. Inspectors use it during their shift to inspect rooms cleaned by housekeepers, rate the work with photos, send rooms back for rework, check in and out of their own shifts, and see their inspection history. It is not for the general public.
 
 DISTRIBUTION
 Because the app serves one company's employees, we are requesting Unlisted App Distribution and will file the request form after this submission.
 
 ACCOUNTS AND SIGN-IN
 There is no sign-up in the app. The employer creates each account. For that reason there is no in-app registration.
+
+DATA-PROTECTION NOTICE
+After signing in, the user sees the employer's data-protection notice for employees, which German employment law requires, and taps Grant to continue. It is shown once a day, in the device language, with German as the binding version. Decline keeps the app closed and offers Sign Out. The same information is public at https://deepcleaninghub.de/privacy, linked from Settings → Privacy policy. The app asks for notification permission only after this step.
 
 ACCOUNT DELETION
 The user can delete their account in the app: Settings → Delete account → confirm. The account is deactivated and the user signed out at once, and can no longer sign in. A deletion request goes to their manager, who completes it from the Deletion requests screen; the account's data is then handled under the employer's GDPR retention policy.
