@@ -121,105 +121,105 @@ inaccuracy that 2.3.1 exists to catch. The 2026-12-08 draft of this file
 named Anthropic Claude, which is the default of the unused `bedrock` provider,
 not of `mantle`.
 
-Paste the block into **both** the Resolution Center reply and
-*App Review Information → Notes*. Put the credentials in the
+**App Store Connect caps the Notes field at 4,000 characters** (found 2026-12-24, when the
+previous worker block came to 4,328). Each block below is under 3,600 with the placeholders
+filled. Measure after any edit. In the Resolution Center, send a short reply that points to the
+Notes rather than pasting the whole block under a preface: the two together go over the limit.
+
+Paste the block into *App Review Information → Notes*. Put the credentials in the
 *Sign-in required* fields as well as in the Notes.
 
 ### FHM Worker (`com.fhmhotelservices.workerapp`)
 
 ```text
 PURPOSE AND AUDIENCE
-FHM Worker is an internal workforce app for housekeeping staff employed by FHM Hotel Services, a contract cleaning company in Germany. Staff use it during their shift to see where they are scheduled, check in and out, see the rooms their manager assigned to them with the ideal cleaning time for each, start and finish rooms, see the time they have earned for the rooms they finished, accept extra shifts their employer offers, read inspection results, request payslips and leave, and upload employment documents. It is not for the general public.
+FHM Worker is an internal app for housekeeping staff employed by FHM Hotel Services, a contract cleaning company in Germany. During a shift they see where they are scheduled, check in and out, start and finish the rooms assigned to them (with the ideal time per room and the time earned), accept extra shifts, read inspection results, request payslips and leave, and upload employment documents. It is not for the general public.
 
 DISTRIBUTION
-Because the app serves one company's employees, we are requesting Unlisted App Distribution and will file the request form after this submission.
+The app serves one company's employees; we are requesting Unlisted App Distribution and will file the request form after this submission.
 
 ACCOUNTS AND SIGN-IN
-There is no sign-up in the app. The employer creates each account and gives the employee their login. For that reason there is no in-app registration.
+No sign-up in the app. The employer creates each account and gives the employee their login.
 
 DATA-PROTECTION NOTICE
-After signing in, the user sees the employer's data-protection notice for employees, which German employment law requires, and taps Grant to continue. It is shown once a day, in the device language, with German as the binding version. Decline keeps the app closed and offers Sign Out. The same information is public at https://deepcleaninghub.de/privacy, linked from Settings → Privacy policy. The app asks for notification permission only after this step.
+After sign-in the user sees the employer's data-protection notice for employees (required by German employment law) and taps Grant to continue. It appears once a day in the device language; German is binding. Decline keeps the app closed and offers Sign Out. The same text is public at https://deepcleaninghub.de/privacy (Settings → Privacy policy). Notification permission is asked only after this step.
 
 ACCOUNT DELETION
-The user can delete their account in the app: Settings → Delete account → confirm. The account is deactivated and the user signed out at once, and can no longer sign in. A deletion request goes to their manager, who completes it from the Deletion requests screen; the account's data is then handled under the employer's GDPR retention policy.
+Settings → Delete account → confirm. The account is deactivated and signed out at once and can no longer sign in. A deletion request goes to their manager, who completes it under Deletion requests; data is then handled under the employer's GDPR retention policy. Please do not confirm deletion on the demo account.
 
-Demo account (role: Worker), in a demo company with fictional data only:
+DEMO ACCOUNT (fictional demo company)
+Worker
 Email: <WORKER_DEMO_EMAIL>
-Password: <WORKER_DEMO_PASSWORD>
-A shift is scheduled at the demo hotel ("test hotel", Pacific time) for every day, so Home → today's shift → Check in works at any hour. Rooms → start and finish any room assigned to the demo worker. Location permission is optional. The demo hotel has no location check.
+Password: <PASSWORD>
+The demo worker has a shift at "test hotel" (Pacific time) every day, so Home → today's shift → Check in works at any hour; then Rooms → start and finish a room. Location permission is optional; the demo hotel has no location check.
 
 EXTERNAL SERVICES
-- Our own backend API, hosted on Amazon Web Services (EC2, RDS, S3) in the Frankfurt region (eu-central-1).
-- Orla, an AI assistant (Assistant screen). It answers questions about the user's own shifts, contract and payslips, and can carry out the same actions as the app's buttons. Before checking in or out, accepting a shift or changing the calendar, it shows the change and waits for the user to tap Confirm. Small, reversible entries, such as logging a cleaned room, are applied directly, exactly as the matching button would. It runs on a large language model hosted by Amazon Web Services on Amazon Bedrock in eu-central-1 (currently Qwen3, an open-weight model, with OpenAI's open-weight gpt-oss model as a fallback on the same AWS service). Requests go only to AWS, never to the model developers, and AWS does not use them to train models. Only the user's message and the data needed to answer it are sent, and the server re-checks the user's permissions for every action.
-- Apple's Speech framework, only if the user taps the microphone to dictate a message to Orla.
-- Apple Push Notification service for shift notifications.
-- Expo (EAS Update) to deliver JavaScript bug-fix updates under Guideline 2.5.2.
-No advertising, analytics or tracking SDKs are included.
+- Our backend API on Amazon Web Services (EC2, RDS, S3), Frankfurt (eu-central-1).
+- Orla, an AI assistant (Assistant screen). It answers questions about the user's own shifts, contract and payslips and can do what the app's buttons do. Before checking in or out, accepting a shift or changing the calendar it shows the change and waits for Confirm; small reversible entries such as logging a cleaned room apply directly, as the button would. It runs on a large language model on Amazon Bedrock in eu-central-1 (currently Qwen3, open-weight, with OpenAI's open-weight gpt-oss as fallback on the same AWS service). Requests go only to AWS, never to the model developers, and are not used for training. Only the message and the data needed to answer are sent, and the server re-checks the user's permissions for every action.
+- Apple Speech, only when the user taps the microphone to dictate to Orla.
+- Apple Push Notification service.
+- Expo EAS Update for JavaScript bug fixes (Guideline 2.5.2).
+No advertising, analytics or tracking SDKs.
 
 USER CONTENT
-Photos and documents the employee uploads are visible only to the employee and their employer's managers. There is no public or social content.
+Photos and documents the employee uploads are visible only inside the employer's organisation. No public or social content.
 
 REGIONS AND LANGUAGES
-Used in Germany. The app follows the device language (English, German, French, Ukrainian, Urdu, Arabic). Features are the same in all regions.
+Used in Germany. Follows the device language (English, German, French, Ukrainian, Urdu, Arabic). Same features in all regions.
 
-REGULATED INDUSTRY
-Not applicable. The app does not provide medical, financial, legal, gambling or other regulated services. Pay is processed by the employer outside the app. The app only lets an employee request a payslip.
-
-IN-APP PURCHASES
-None. The app is free, with no paid content or subscriptions.
+REGULATED INDUSTRY / IN-APP PURCHASES
+Not applicable. Pay is processed by the employer outside the app; the app only lets an employee request a payslip. No purchases, paid content or subscriptions.
 
 SCREEN RECORDING
-A recording made on a physical iPhone, starting at launch and covering sign-in, check-in and check-out, logging rooms, accepting a job offer, the assistant, documents and sign-out, is attached / available at: <RECORDING_LINK>
+Physical iPhone, from launch: sign-in, check-in/out, rooms, a job offer, Orla, documents, sign-out: <RECORDING_LINK>
 ```
 
 ### FHM Manager (`com.fhmhotelservices.managerapp`)
 
 ```text
 PURPOSE AND AUDIENCE
-FHM Manager is an internal app for hotel managers, regional managers and administrators at FHM Hotel Services, a contract cleaning company in Germany. They use it to plan which housekeepers work at which hotel each day, assign rooms to each housekeeper with an ideal cleaning time per room, see each person's earned time next to their clock time, raise job requests when a shift is short-staffed, see who checked in and out, review cleaning-quality inspections, manage their team and hotels, approve payslip requests, and see performance analytics. It is not for the general public.
+FHM Manager is an internal app for hotel managers, regional managers and administrators at FHM Hotel Services, a contract cleaning company in Germany. They plan which housekeepers work at which hotel each day, assign rooms with an ideal time per room, compare earned time with clock time, raise job requests, see attendance, review inspections, manage their team and hotels, approve payslip requests and see analytics. It is not for the general public.
 
 DISTRIBUTION
-Because the app serves one company's employees, we are requesting Unlisted App Distribution and will file the request form after this submission.
+The app serves one company's employees; we are requesting Unlisted App Distribution and will file the request form after this submission.
 
 ACCOUNTS AND SIGN-IN
-There is no sign-up in the app. The company creates each manager's account. A manager can create accounts for their own staff (from the Team screen); this is employer provisioning, not consumer registration. For that reason there is no in-app registration.
+No sign-up in the app. The company creates each manager's account; managers create accounts for their own staff (Team screen). This is employer provisioning, not consumer registration.
 
 DATA-PROTECTION NOTICE
-After signing in, the user sees the employer's data-protection notice for employees, which German employment law requires, and taps Grant to continue. It is shown once a day, in the device language, with German as the binding version. Decline keeps the app closed and offers Sign Out. The same information is public at https://deepcleaninghub.de/privacy, linked from Profile → Privacy policy. The app asks for notification permission only after this step.
+After sign-in the user sees the employer's data-protection notice for employees (required by German employment law) and taps Grant to continue. It appears once a day in the device language; German is binding. Decline keeps the app closed and offers Sign Out. The same text is public at https://deepcleaninghub.de/privacy (Profile → Privacy policy). Notification permission is asked only after this step.
 
 ACCOUNT DELETION
-The user can delete their account in the app: Profile → Delete account → confirm. The account is deactivated and the user signed out at once, and can no longer sign in. A deletion request goes to their regional manager, who completes it from the Deletion requests screen; the account's data is then handled under the employer's GDPR retention policy. Managers and regional managers also complete their own staff's requests in this app (More → Deletion requests).
+Profile → Delete account → confirm. The account is deactivated and signed out at once and can no longer sign in. A deletion request goes to their regional manager, who completes it under Deletion requests; data is then handled under the employer's GDPR retention policy. Managers and regional managers complete their own staff's requests here too (More → Deletion requests). Please do not confirm deletion on the demo accounts.
 
-Demo account (role: Manager), in a demo company with fictional data only:
+DEMO ACCOUNTS (fictional demo company)
+Manager
 Email: <MANAGER_DEMO_EMAIL>
-Password: <MANAGER_DEMO_PASSWORD>
-Optional second account (role: Regional Manager, sees every hotel in the demo group):
+Password: <PASSWORD>
+Regional Manager (optional; sees every hotel in the demo group)
 Email: <RM_DEMO_EMAIL>
-Password: <RM_DEMO_PASSWORD>
-Worker and checker accounts are refused by this app by design. They have their own apps.
+Password: <PASSWORD>
+Worker and checker accounts are refused by this app by design; they have their own apps.
 
 EXTERNAL SERVICES
-- Our own backend API, hosted on Amazon Web Services (EC2, RDS, S3) in the Frankfurt region (eu-central-1).
-- Orla, an AI assistant (Assistant screen). It answers questions about the manager's own hotels and team, and can prepare actions such as placing staff on the calendar plan or raising a job request. Changes to staff, shifts or attendance are shown to the manager and applied only after they tap Confirm. It runs on a large language model hosted by Amazon Web Services on Amazon Bedrock in eu-central-1 (currently Qwen3, an open-weight model, with OpenAI's open-weight gpt-oss model as a fallback on the same AWS service). Requests go only to AWS, never to the model developers, and AWS does not use them to train models. Only the user's message and the data needed to answer it are sent, and the server re-checks the user's permissions for every action.
-- Apple's Speech framework, only if the user taps the microphone to dictate to Orla.
+- Our backend API on Amazon Web Services (EC2, RDS, S3), Frankfurt (eu-central-1).
+- Orla, an AI assistant (Assistant screen). It answers questions about the manager's own hotels and team and can prepare actions such as placing staff on the calendar plan or raising a job request. Changes to staff, shifts or attendance apply only after the manager taps Confirm. It runs on a large language model on Amazon Bedrock in eu-central-1 (currently Qwen3, open-weight, with OpenAI's open-weight gpt-oss as fallback on the same AWS service). Requests go only to AWS, never to the model developers, and are not used for training. Only the message and the data needed to answer are sent, and the server re-checks the user's permissions for every action.
+- Apple Speech, only when the user taps the microphone to dictate to Orla.
 - Apple Push Notification service.
-- Expo (EAS Update) to deliver JavaScript bug-fix updates under Guideline 2.5.2.
-No advertising, analytics or tracking SDKs are included.
+- Expo EAS Update for JavaScript bug fixes (Guideline 2.5.2).
+No advertising, analytics or tracking SDKs.
 
 USER CONTENT
-Photos and documents are visible only inside the employer's organisation. There is no public or social content.
+Photos and documents are visible only inside the employer's organisation. No public or social content.
 
 REGIONS AND LANGUAGES
-Used in Germany. The app follows the device language (English, German, French, Ukrainian, Urdu, Arabic). Features are the same in all regions.
+Used in Germany. Follows the device language (English, German, French, Ukrainian, Urdu, Arabic). Same features in all regions.
 
-REGULATED INDUSTRY
-Not applicable. No medical, financial, legal, gambling or other regulated services. Payroll is run by the employer outside the app.
-
-IN-APP PURCHASES
-None. The app is free, with no paid content or subscriptions.
+REGULATED INDUSTRY / IN-APP PURCHASES
+Not applicable. Payroll is run by the employer outside the app. No purchases, paid content or subscriptions.
 
 SCREEN RECORDING
-A recording made on a physical iPhone, starting at launch and covering sign-in, the dashboard, the calendar plan, raising a job request, attendance, the team, the assistant and sign-out, is attached / available at: <RECORDING_LINK>
+Physical iPhone, from launch: sign-in, dashboard, calendar plan, a job request, attendance, team, Orla, sign-out: <RECORDING_LINK>
 ```
 
 ### FHM Checker (`com.fhmhotelservices.checkerapp`)
@@ -228,47 +228,45 @@ This app was not in the rejection. Submit it with this block from the start.
 
 ```text
 PURPOSE AND AUDIENCE
-FHM Checker is an internal app for quality inspectors employed by FHM Hotel Services, a contract cleaning company in Germany. Inspectors use it during their shift to inspect rooms cleaned by housekeepers, rate the work with photos, send rooms back for rework, check in and out of their own shifts, and see their inspection history. It is not for the general public.
+FHM Checker is an internal app for quality inspectors employed by FHM Hotel Services, a contract cleaning company in Germany. During a shift they inspect rooms cleaned by housekeepers, rate the work with photos, send rooms back for rework, check in and out of their own shifts, and see their inspection history. It is not for the general public.
 
 DISTRIBUTION
-Because the app serves one company's employees, we are requesting Unlisted App Distribution and will file the request form after this submission.
+The app serves one company's employees; we are requesting Unlisted App Distribution and will file the request form after this submission.
 
 ACCOUNTS AND SIGN-IN
-There is no sign-up in the app. The employer creates each account. For that reason there is no in-app registration.
+No sign-up in the app. The employer creates each account.
 
 DATA-PROTECTION NOTICE
-After signing in, the user sees the employer's data-protection notice for employees, which German employment law requires, and taps Grant to continue. It is shown once a day, in the device language, with German as the binding version. Decline keeps the app closed and offers Sign Out. The same information is public at https://deepcleaninghub.de/privacy, linked from Settings → Privacy policy. The app asks for notification permission only after this step.
+After sign-in the user sees the employer's data-protection notice for employees (required by German employment law) and taps Grant to continue. It appears once a day in the device language; German is binding. Decline keeps the app closed and offers Sign Out. The same text is public at https://deepcleaninghub.de/privacy (Settings → Privacy policy). Notification permission is asked only after this step.
 
 ACCOUNT DELETION
-The user can delete their account in the app: Settings → Delete account → confirm. The account is deactivated and the user signed out at once, and can no longer sign in. A deletion request goes to their manager, who completes it from the Deletion requests screen; the account's data is then handled under the employer's GDPR retention policy.
+Settings → Delete account → confirm. The account is deactivated and signed out at once and can no longer sign in. A deletion request goes to their manager, who completes it under Deletion requests; data is then handled under the employer's GDPR retention policy. Please do not confirm deletion on the demo account.
 
-Demo account (role: Checker), in a demo company with fictional data only:
+DEMO ACCOUNT (fictional demo company)
+Checker
 Email: <CHECKER_DEMO_EMAIL>
-Password: <CHECKER_DEMO_PASSWORD>
-A shift is scheduled at the demo hotel ("test hotel", Pacific time) for every day, so check-in works at any hour. Location permission is optional.
+Password: <PASSWORD>
+The demo checker has a shift at "test hotel" (Pacific time) every day, so check-in works at any hour. Location permission is optional; the demo hotel has no location check.
 
 EXTERNAL SERVICES
-- Our own backend API, hosted on Amazon Web Services (EC2, RDS, S3) in the Frankfurt region (eu-central-1).
-- Orla, an AI assistant (Assistant screen). It answers questions about the inspector's own shifts and inspections. Before changing a shift or attendance it shows the change and waits for the user to tap Confirm. It runs on a large language model hosted by Amazon Web Services on Amazon Bedrock in eu-central-1 (currently Qwen3, an open-weight model, with OpenAI's open-weight gpt-oss model as a fallback on the same AWS service). Requests go only to AWS, never to the model developers, and AWS does not use them to train models. Only the user's message and the data needed to answer it are sent, and the server re-checks the user's permissions for every action.
-- Apple's Speech framework, only if the user taps the microphone to dictate to Orla.
+- Our backend API on Amazon Web Services (EC2, RDS, S3), Frankfurt (eu-central-1).
+- Orla, an AI assistant (Assistant screen). It answers questions about the inspector's own shifts and inspections. Before changing a shift or attendance it shows the change and waits for Confirm. It runs on a large language model on Amazon Bedrock in eu-central-1 (currently Qwen3, open-weight, with OpenAI's open-weight gpt-oss as fallback on the same AWS service). Requests go only to AWS, never to the model developers, and are not used for training. Only the message and the data needed to answer are sent, and the server re-checks the user's permissions for every action.
+- Apple Speech, only when the user taps the microphone to dictate to Orla.
 - Apple Push Notification service.
-- Expo (EAS Update) to deliver JavaScript bug-fix updates under Guideline 2.5.2.
-No advertising, analytics or tracking SDKs are included.
+- Expo EAS Update for JavaScript bug fixes (Guideline 2.5.2).
+No advertising, analytics or tracking SDKs.
 
 USER CONTENT
-Inspection photos are visible only inside the employer's organisation. There is no public or social content.
+Inspection photos are visible only inside the employer's organisation. No public or social content.
 
 REGIONS AND LANGUAGES
-Used in Germany. The app follows the device language (English, German, French, Ukrainian, Urdu, Arabic). Features are the same in all regions.
+Used in Germany. Follows the device language (English, German, French, Ukrainian, Urdu, Arabic). Same features in all regions.
 
-REGULATED INDUSTRY
-Not applicable.
-
-IN-APP PURCHASES
-None. The app is free, with no paid content or subscriptions.
+REGULATED INDUSTRY / IN-APP PURCHASES
+Not applicable. No purchases, paid content or subscriptions.
 
 SCREEN RECORDING
-Available at: <RECORDING_LINK>
+Physical iPhone, from launch: sign-in, an inspection, Orla, sign-out: <RECORDING_LINK>
 ```
 
 ## 3. The screen recording
