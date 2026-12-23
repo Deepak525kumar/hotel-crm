@@ -34,11 +34,27 @@ describe('checker-app permission strings', () => {
     expect(text).not.toMatch(/without typing/);
   });
 
-  it('does not request Always location, Face ID or motion, which the app never uses', () => {
+  // 2026-12-24, App Store processing refused 1.0.6 (7) of all three apps with
+  // ITMS-90683 "Missing purpose string … NSMotionUsageDescription". Batch 4
+  // (APPLE-6/8) had set motionUsagePermission to false to drop Expo's default
+  // "Allow … to access your motion" text, which removed the key altogether.
+  // ExpoLocation links CMMotionActivityManager whether the app uses it or not,
+  // and Apple's binary scan requires the key for that symbol alone. The build
+  // uploads "successfully" and then never appears in TestFlight; the only
+  // signal is an email to the uploader. So the key stays, with text that says
+  // plainly the app never reads motion data and never asks.
+  it('carries an honest motion purpose string, because ExpoLocation links CoreMotion (ITMS-90683)', () => {
+    const text = pluginOptions('expo-location').motionUsagePermission;
+    expect(typeof text).toBe('string');
+    expect(String(text)).toMatch(/never reads motion/);
+    expect(String(text)).toMatch(/never asks/);
+    expect(String(text)).not.toMatch(/Allow \$\(PRODUCT_NAME\)/);
+  });
+
+  it('does not request Always location or Face ID, which the app never uses', () => {
     const location = pluginOptions('expo-location');
     expect(location.locationAlwaysPermission).toBe(false);
     expect(location.locationAlwaysAndWhenInUsePermission).toBe(false);
-    expect(location.motionUsagePermission).toBe(false);
     expect(pluginOptions('expo-secure-store').faceIDPermission).toBe(false);
   });
 });

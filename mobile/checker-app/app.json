@@ -20,7 +20,7 @@
     "ios": {
       "icon": "./assets/images/icon.png",
       "bundleIdentifier": "com.fhmhotelservices.checkerapp",
-      "buildNumber": "7",
+      "buildNumber": "8",
       "infoPlist": {
         "NSMicrophoneUsageDescription": "Orla uses the microphone so you can speak a message to the assistant instead of typing it.",
         "NSSpeechRecognitionUsageDescription": "Used only when you tap the microphone to dictate a message to Orla. Speech may be processed by Apple to turn it into text.",
@@ -70,7 +70,7 @@
           "locationWhenInUsePermission": "Used only when you check in or out of your shift, to confirm you are at the hotel.",
           "locationAlwaysPermission": false,
           "locationAlwaysAndWhenInUsePermission": false,
-          "motionUsagePermission": false
+          "motionUsagePermission": "FHM Checker never reads motion or fitness data and never asks for it. iOS requires this note because the location component used for shift check-in can access motion data."
         }
       ],
       "expo-font",

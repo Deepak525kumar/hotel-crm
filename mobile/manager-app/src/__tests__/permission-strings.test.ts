@@ -25,15 +25,32 @@ describe('manager-app permission strings', () => {
   // location" text. The package is still a dependency, and an installed
   // package's config plugin runs whether app.json lists it or not. Listing
   // it with every key set to false is what removes them.
-  it('turns off every location and motion key the installed expo-location plugin would add', () => {
+  it('turns off every location key the installed expo-location plugin would add', () => {
     expect(pluginNames).toContain('expo-location');
     expect(pluginOptions('expo-location')).toEqual({
       locationWhenInUsePermission: false,
       locationAlwaysPermission: false,
       locationAlwaysAndWhenInUsePermission: false,
-      motionUsagePermission: false,
+      motionUsagePermission: expect.any(String),
     });
-    expect(Object.keys(infoPlist).filter((k) => k.startsWith('NSLocation') || k === 'NSMotionUsageDescription')).toEqual([]);
+    expect(Object.keys(infoPlist).filter((k) => k.startsWith('NSLocation'))).toEqual([]);
+  });
+
+  // 2026-12-24, App Store processing refused 1.0.6 (7) of all three apps with
+  // ITMS-90683 "Missing purpose string … NSMotionUsageDescription". Batch 4
+  // (APPLE-6/8) had set motionUsagePermission to false to drop Expo's default
+  // "Allow … to access your motion" text, which removed the key altogether.
+  // ExpoLocation links CMMotionActivityManager whether the app uses it or not,
+  // and Apple's binary scan requires the key for that symbol alone. The build
+  // uploads "successfully" and then never appears in TestFlight; the only
+  // signal is an email to the uploader. So the key stays, with text that says
+  // plainly the app never reads motion data and never asks.
+  it('carries an honest motion purpose string, because ExpoLocation links CoreMotion (ITMS-90683)', () => {
+    const text = pluginOptions('expo-location').motionUsagePermission;
+    expect(typeof text).toBe('string');
+    expect(String(text)).toMatch(/never reads motion/);
+    expect(String(text)).toMatch(/never asks/);
+    expect(String(text)).not.toMatch(/Allow \$\(PRODUCT_NAME\)/);
   });
 
   it('speech says it is only on tap and that Apple may process it', () => {

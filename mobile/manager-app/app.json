@@ -20,7 +20,7 @@
     "ios": {
       "icon": "./assets/images/icon.png",
       "bundleIdentifier": "com.fhmhotelservices.managerapp",
-      "buildNumber": "7",
+      "buildNumber": "8",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSMicrophoneUsageDescription": "Orla uses the microphone so you can speak a message to the assistant instead of typing it.",
@@ -81,7 +81,7 @@
           "locationWhenInUsePermission": false,
           "locationAlwaysPermission": false,
           "locationAlwaysAndWhenInUsePermission": false,
-          "motionUsagePermission": false
+          "motionUsagePermission": "FHM Manager never reads motion or fitness data and never asks for it. iOS requires this note because a component included in the app can access motion data."
         }
       ],
       "./plugins/withDisableUserScriptSandboxing.js",
